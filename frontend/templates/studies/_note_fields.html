@@ -31,7 +31,7 @@
           {% endfor %}
           {% for key, e in entries.items() %}
           <li><button type="button" class="reference-insert w-full text-left px-2 py-1 hover:bg-blue-50 {{ 'font-medium' if key.startswith('sample:') else 'text-gray-600' }}"
-                      style="padding-left: {{ 0.5 + 1.25 * e.depth }}rem" data-label="{{ e.label }}" data-url="{{ e.url }}">{{ e.label }}</button></li>
+                      style="padding-left: {{ 0.5 + 1.25 * e.depth }}rem" data-label="{{ e.label }}" data-url="{{ e.url }}">{{ e.label }}{% if e.summary %} <span class="font-normal text-gray-400">— {{ e.summary }}</span>{% endif %}</button></li>
           {% endfor %}
         </ul>
       </div>
@@ -80,7 +80,7 @@
     {% if entries %}
     <optgroup label="{{ _("Samples") }}">
       {% for key, e in entries.items() %}
-      <option value="{{ key }}" {% if key == about %}selected{% endif %}>{{ ("&nbsp;" * 4 * e.depth)|safe }}{{ e.label }}</option>
+      <option value="{{ key }}" {% if key == about %}selected{% endif %}>{{ ("&nbsp;" * 4 * e.depth)|safe }}{{ e.label }}{% if e.summary %} — {{ e.summary|truncate(90, True, '…') }}{% endif %}</option>
       {% endfor %}
     </optgroup>
     {% endif %}

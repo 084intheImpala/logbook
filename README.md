@@ -734,7 +734,9 @@ the Studies list shows it and filters by it) and four parts:
   optional title, photos and files. They are ordered like a timeline: a new
   or re-dated note goes after the others of its day, and ↑/↓ move it. A note
   can be **about** one of the study's references, one of its samples, or
-  one of their steps or analyses, and links to it. The list also offers, under each sample, the
+  one of their steps or analyses, and links to it. Each sample in the list (and in
+  *Insert reference*) has a short summary after its code (label, type, film / substrate,
+  researcher) to tell them apart. The list also offers, under each sample, the
   pieces cut from it (and pieces of those) that you can see, with their own
   steps and analyses; a piece that is itself in the study also offers the
   steps it inherited from the sample it was cut from. The text is Markdown,

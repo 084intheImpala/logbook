@@ -74,21 +74,27 @@ async def _entries(request: Request, db: AsyncSession, user: User, samples: list
     "analysis:<id>"), and under it every piece cut from it that `user` can
     see (pieces of pieces too) with the pieces' own entries.
     Each key → {"label", "sample_id" (where the entry is recorded), "depth",
-    "url" (the sample's page, at the entry)}."""
+    "url" (the sample's page, at the entry), "summary" (for a sample: its
+    label, type, film on substrate and researcher, to tell them apart)}."""
     choices: dict[str, dict] = {}
     if not samples:
         return choices
     family, pieces = await _family(db, samples)
 
-    def add(key: str, label: str, sample_id: int, depth: int):
+    def add(key: str, label: str, sample_id: int, depth: int, summary: str = ""):
         kind, _, entry_id = key.partition(":")
         url = f"/samples/{sample_id}" + (f"#{kind}-{entry_id}" if kind != "sample" else "")
-        choices.setdefault(key, {"label": label, "sample_id": sample_id, "depth": depth, "url": url})
+        choices.setdefault(key, {"label": label, "sample_id": sample_id, "depth": depth, "url": url,
+                                 "summary": summary})
+
+    def summary(sample: Sample) -> str:
+        stack = " / ".join(m for m in (sample.film_material, sample.substrate_material) if m)
+        return " · ".join(p for p in (sample.label, t(request, sample.type_label), stack, sample.researcher) if p)
 
     def walk(sample: Sample, depth: int, parent: Sample | None = None):
         if can_view(user, sample):
             add(f"sample:{sample.id}", f"{sample.title} ({t(request, 'piece of')} {parent.title})" if parent
-                else sample.title, sample.id, depth)
+                else sample.title, sample.id, depth, summary(sample))
             # A piece listed under its parent only adds its own entries: the
             # ones it inherited are its parent's, listed just above
             items = own_items(sample, planned=True) if parent else family.timeline(sample, planned=True)
