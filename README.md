@@ -1010,7 +1010,9 @@ Filtering by a technique also lists that technique's entries on the matching
 samples above them, newest first (undated ones last): date, sample, one
 column per parameter (with units), where, performed by and notes. Entries
 on samples you can't view are left out, unless you performed them; an entry a
-piece inherits is listed once, under the sample it is recorded on.
+piece inherits is listed once, under the sample it is recorded on. Each entry
+row has a tick box for its sample, the same as the sample's box in the list
+below (for the Manifesto, sharing and keeping the selection).
 
 The search form then also shows **<technique> parameters**, one filter per
 field of that technique that some listed entry has (long texts aside, and
