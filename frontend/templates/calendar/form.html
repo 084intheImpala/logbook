@@ -23,6 +23,15 @@
   <form method="post" action="{% if saved %}/calendar/{{ booking.id }}{% else %}/calendar/new{% endif %}"
         class="bg-white rounded-xl border border-gray-200 shadow-sm p-6 space-y-4">
     <fieldset {% if not editable %}disabled{% endif %} class="space-y-4">
+    {% if people and editable %}
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Booked for") }}</label>
+      <select name="user_id" class="{{ input_cls }} bg-white">
+        {% for u in people %}<option value="{{ u.id }}" {% if values.user_id|string == u.id|string %}selected{% endif %}>{{ u.display_name }}{% if u.id == current_user.id %} ({{ _("me") }}){% endif %}</option>{% endfor %}
+      </select>
+      <p class="text-xs text-gray-400 mt-1">{{ _("Admins can book for anyone, or give a booking to someone else; they are told by e-mail.") }}</p>
+    </div>
+    {% endif %}
     <div>
       <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Equipment") }} <span class="text-red-500">*</span></label>
       <select name="equipment_id" required class="{{ input_cls }} bg-white">

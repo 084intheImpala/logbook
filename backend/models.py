@@ -668,6 +668,8 @@ class Equipment(Base):
     # Looks after it: may change or cancel anyone's booking on it
     responsible_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Off: no booking may touch a Saturday or Sunday (bookings.on_weekend)
+    weekends: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     responsible: Mapped["User | None"] = relationship("User", lazy="selectin")

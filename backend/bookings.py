@@ -3,8 +3,9 @@
 Times are lab time (Europe/Lisbon) stored without a zone. "All day" on the
 form books DAY_START–DAY_END (08:00–20:00) of one day (`Booking.all_day`). Two bookings on
 the same equipment may not overlap; one may start when the other ends.
-Anyone logged in can book; the booker, an admin or the person responsible
-for the equipment can change or cancel a booking.
+Anyone logged in can book; admins can also book for someone else, or give a
+booking to someone else. The booker, an admin or the person responsible for
+the equipment can change or cancel a booking.
 
 The calendar feeds (.ics) let a calendar app, e.g. the logbook's Google
 Calendar, subscribe to the bookings: no login, a key made from SECRET_KEY
@@ -32,6 +33,17 @@ FEED_PAST = timedelta(days=90)   # how far back a feed goes
 def can_change(user: User | None, booking: Booking) -> bool:
     return user is not None and (user.is_admin or booking.user_id == user.id
                                  or booking.equipment.responsible_id == user.id)
+
+
+def on_weekend(start: datetime, end: datetime) -> bool:
+    """Whether start–end takes in any of a Saturday or Sunday (ending at
+    Saturday 00:00 doesn't)."""
+    day = start.date()
+    while datetime.combine(day, datetime.min.time()) < end:
+        if day.weekday() >= 5:
+            return True
+        day += timedelta(days=1)
+    return False
 
 
 async def clash(db: AsyncSession, equipment_id: int, start: datetime, end: datetime,
@@ -177,7 +189,7 @@ def ics(bookings: list[Booking], name: str) -> str:
         description = [b.purpose or ""]
         if b.samples:
             description.append("Samples: " + ", ".join(s.code or s.label or str(s.id) for s in b.samples))
-        description.append(f"{settings.BASE_URL.rstrip('/')}/calendar/{b.id}/edit")
+        description.append(f"{settings.BASE_URL.rstrip('/')}/calendar/{b.id}")
         lines += ["BEGIN:VEVENT", f"UID:booking-{b.id}@{host}", f"DTSTAMP:{now}",
                   f"DTSTART:{_utc(b.start)}", f"DTEND:{_utc(b.end)}",
                   f"SUMMARY:{_escape(f'{b.equipment.name}: {who}')}",

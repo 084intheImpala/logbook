@@ -49,6 +49,7 @@ async def _read(request: Request, db: AsyncSession, equipment: Equipment) -> str
     responsible = form.get("responsible_id") or ""
     equipment.responsible_id = int(responsible) if responsible.isdigit() else None
     equipment.active = form.get("active", "1") == "1"
+    equipment.weekends = form.get("weekends") == "1"
     return None
 
 

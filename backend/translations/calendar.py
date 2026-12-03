@@ -48,6 +48,13 @@ PT = {
     "{equipment} booked.": "{equipment} reservado.",
     "Booking saved.": "Reserva guardada.",
     "Booking cancelled.": "Reserva cancelada.",
+    "Booked for": "Reservado para",
+    "Admins can book for anyone, or give a booking to someone else; they are told by e-mail.":
+        "Os administradores podem reservar para qualquer pessoa, ou passar uma reserva a outra; essa pessoa é avisada por e-mail.",
+    "Choose who it is for.": "Escolha para quem é.",
+    "{equipment} can't be booked at weekends.": "{equipment} não pode ser reservado ao fim de semana.",
+    "Can be booked at weekends": "Pode ser reservado ao fim de semana",
+    "weekdays only": "só dias úteis",
     # Sample page
     "Book equipment for it": "Reservar equipamento para ela",
     "and {n} more": "e mais {n}",
@@ -73,6 +80,7 @@ PT = {
         "{name} tem reservas: retire-o em vez de o eliminar, para que fiquem no calendário.",
 
     # Activity log (activity.py)
+    "Booking made for someone else": "Reserva feita para outra pessoa",
     "Booking changed by someone else": "Reserva alterada por outra pessoa",
     "Booking cancelled by someone else": "Reserva cancelada por outra pessoa",
     "Equipment added": "Equipamento acrescentado",
