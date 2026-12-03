@@ -154,6 +154,9 @@ Study             (several samples; co-owners; personal / team / public)
       └── Attachment (photos, files)
 Procedure         (how someone does a technique, written in Markdown, with files; co-owners;
                    for a step / analysis type or general; steps and analyses can say they followed one)
+Equipment         (what people book on the Calendar: name, where, colour, who's responsible; can be retired)
+ └── Booking      (from–to on one piece of equipment, by one person, what for; never overlapping)
+      └── BookingSample (a sample the booking is for)
 ```
 
 ### Sample IDs
@@ -841,6 +844,54 @@ renamed), has its files and a `procedure.json`, written like `sample.json`:
 `summary`, `text` (the Markdown as written), `visibility`, `created_at`,
 `updated_at`, `created_by`, `owners` and `files`. Which entries followed it
 is in their samples' `sample.json` (`procedure` on each entry).
+
+## Calendar: booking equipment
+
+The **Calendar** tab (`/calendar`, `routers/calendar.py`, rules in
+`backend/bookings.py`) is where people book time on the lab's equipment. It
+shows a week (Monday to Sunday, 08:00–20:00), each booking a block in its
+equipment's colour with who booked it and what for; bookings at the same time
+on different equipment sit side by side, and your own are outlined. Tick
+pieces of equipment above it to see only those; **‹ Today ›** and the date
+box move between weeks.
+
+**Booking.** **+ New booking**, or a click on a free hour (with the
+equipment filled in if only one is ticked), opens the form: equipment, from,
+to (they can be on different days, e.g. an overnight anneal), what for, and
+optionally the IDs of the samples it is for (only samples you can see).
+**All day** instead books 08:00–20:00 on one day (`DAY_START`/`DAY_END` in
+`models.py`, also the hours the week shows), with just the day to pick. Two
+bookings on the same equipment can't overlap: the form says who already has
+it and when. One may start when the other ends. Times are lab time
+(Europe/Lisbon).
+
+**Who can change it.** Anyone logged in can book and see every booking.
+Only whoever booked it, the equipment's **responsible** person, or an admin
+can change or cancel a booking; when one of the last two does, the booker is
+told by e-mail and the activity log records it. The sample page has a
+**Bookings** row listing the bookings that name the sample, with **Book
+equipment for it**.
+
+**Equipment.** Admins keep the list under **Admin → Equipment for the
+calendar** (`/admin/equipment`, `routers/equipment.py`): name, where it is,
+who is responsible, colour, notes. Equipment that has bookings can't be
+deleted, only **retired**: it can't be booked any more, but its bookings stay.
+The list starts (migration `0027`) with the Agilent B1500A only. It is
+separate from the equipment dropdowns on the step and analysis forms:
+adding equipment here doesn't change them, and the other way round.
+
+**In Google Calendar (or Outlook, or a phone).** The bottom of the Calendar
+page lists calendar feed addresses (iCalendar `.ics`): one with all the
+equipment and one per piece. In Google Calendar (e.g. the logbook's Google
+account): *Other calendars → + → From URL*, paste the address. The feed is
+read-only and Google refreshes it every few hours, so bookings are made in
+the logbook, not in Google. A feed needs no login: its address carries a key
+made from `SECRET_KEY` (changing `SECRET_KEY` changes the addresses), so
+share it only inside the lab. Feeds go back 90 days.
+
+The tables are `equipment`, `bookings` and `booking_samples` (migration
+`0027`). Bookings aren't in `sample.json`: they are scheduling, not the
+sample's history.
 
 ## Access and sharing
 

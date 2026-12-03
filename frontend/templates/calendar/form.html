@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% set saved = booking is not none %}
+{% block title %}{{ booking.equipment.name if saved else _("New booking") }} — Logbook{% endblock %}
+{% block content %}
+{% set input_cls = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50" %}
+<div class="max-w-2xl">
+  <div class="text-xs text-gray-400 mb-4">
+    <a href="/calendar/{% if saved %}?week={{ booking.start.strftime('%Y-%m-%d') }}{% endif %}" class="hover:underline">{{ _("Calendar") }}</a> /
+    {{ booking.equipment.name if saved else _("New booking") }}
+  </div>
+  <h1 class="text-2xl font-bold mb-1">{{ (_("Booking") if not editable else _("Edit booking")) if saved else _("New booking") }}</h1>
+  {% if saved %}
+  <p class="text-sm text-gray-500 mb-6">{{ _("Booked by {name}", name=booking.user.display_name) }}{% if booking.equipment.responsible %} · {{ _("Responsible: {name}", name=booking.equipment.responsible.display_name) }}{% endif %}</p>
+  {% else %}<div class="mb-6"></div>{% endif %}
+
+  {% if error %}
+  <div class="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{{ error }}</div>
+  {% endif %}
+  {% if not editable %}
+  <div class="mb-4 bg-gray-50 border border-gray-200 text-gray-600 text-sm px-4 py-3 rounded-lg">{{ _("Only who booked it, the person responsible for the equipment or an admin can change it.") }}</div>
+  {% endif %}
+
+  <form method="post" action="{% if saved %}/calendar/{{ booking.id }}{% else %}/calendar/new{% endif %}"
+        class="bg-white rounded-xl border border-gray-200 shadow-sm p-6 space-y-4">
+    <fieldset {% if not editable %}disabled{% endif %} class="space-y-4">
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Equipment") }} <span class="text-red-500">*</span></label>
+      <select name="equipment_id" required class="{{ input_cls }} bg-white">
+        <option value="">—</option>
+        {% for e in equipment %}<option value="{{ e.id }}" {% if values.equipment_id|string == e.id|string %}selected{% endif %}>{{ e.name }}{% if e.location %} ({{ e.location }}){% endif %}</option>{% endfor %}
+        {% if saved and not booking.equipment.active %}<option value="{{ booking.equipment.id }}" {% if values.equipment_id|string == booking.equipment.id|string %}selected{% endif %}>{{ booking.equipment.name }} ({{ _("retired") }})</option>{% endif %}
+      </select>
+    </div>
+    <label class="inline-flex items-center gap-2 text-sm text-gray-700">
+      <input type="checkbox" name="all_day" value="1" id="all-day" {% if values.all_day %}checked{% endif %}>
+      {{ _("All day ({start} to {end})", start="%02d:00"|format(day_start), end="%02d:00"|format(day_end)) }}
+    </label>
+    <div id="whole-day" class="{% if not values.all_day %}hidden{% endif %}">
+      <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Day") }} <span class="text-red-500">*</span></label>
+      <input type="date" name="day" value="{{ values.day }}" class="{{ input_cls }} max-w-[14rem]">
+    </div>
+    <div id="times" class="grid grid-cols-2 gap-4 {% if values.all_day %}hidden{% endif %}">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("From") }} <span class="text-red-500">*</span></label>
+        <input type="datetime-local" name="start" step="900" value="{{ values.start }}" class="{{ input_cls }}">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("To") }} <span class="text-red-500">*</span></label>
+        <input type="datetime-local" name="end" step="900" value="{{ values.end }}" class="{{ input_cls }}">
+      </div>
+    </div>
+    <script>
+      (() => {
+        const tick = document.getElementById("all-day"), whole = document.getElementById("whole-day"),
+              times = document.getElementById("times"), day = whole.querySelector("input"),
+              start = times.querySelector("[name=start]");
+        const show = () => {
+          whole.classList.toggle("hidden", !tick.checked);
+          times.classList.toggle("hidden", tick.checked);
+          day.required = tick.checked;
+          times.querySelectorAll("input").forEach(i => i.required = !tick.checked);
+          // The day follows the start already chosen
+          if (tick.checked && start.value) day.value = start.value.slice(0, 10);
+        };
+        tick.addEventListener("change", show);
+        show();
+      })();
+    </script>
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("What for") }}</label>
+      <textarea name="purpose" rows="2" class="{{ input_cls }}" placeholder="{{ _("e.g. XRD of the new ZnO films") }}">{{ values.purpose }}</textarea>
+    </div>
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Samples") }}</label>
+      <input name="samples" value="{{ values.samples }}" class="{{ input_cls }} font-mono" placeholder="ASS-2026-001 ASS-2026-002">
+      <p class="text-xs text-gray-400 mt-1">{{ _("The IDs of the samples it is for, separated by spaces (optional).") }}</p>
+      {% if saved and booking.samples %}
+      <p class="text-xs mt-1">{% for s in booking.samples %}<a href="/samples/{{ s.id }}" class="text-blue-600 hover:underline font-mono">{{ s.code }}</a>{{ ", " if not loop.last }}{% endfor %}</p>
+      {% endif %}
+    </div>
+    </fieldset>
+    {% if editable %}
+    <div class="flex items-center gap-3 pt-2">
+      <button class="bg-blue-600 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-blue-700">{{ _("Save") if saved else _("Book") }}</button>
+      <a href="/calendar/" class="text-sm text-gray-500 hover:underline">{{ _("Cancel") }}</a>
+    </div>
+    {% endif %}
+  </form>
+
+  {% if saved and editable %}
+  <form method="post" action="/calendar/{{ booking.id }}/delete" class="mt-4"
+        onsubmit="return confirm('{{ _("Cancel this booking?") }}')">
+    <button class="text-sm text-red-600 hover:underline">{{ _("Cancel the booking") }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

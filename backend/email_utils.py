@@ -361,3 +361,31 @@ without access to the rest of the {'samples' if many else 'sample'}.
 """
     titles = ", ".join(s.title for s in samples)
     await send_email(to, f"CTN Logbook — {entry_name}: {titles}", _bilingual(pt, en))
+
+
+async def send_booking_email(to: str, by: str, booking, cancelled: bool) -> None:
+    """Sent to whoever booked equipment when someone else (an admin, or the
+    person responsible for it) changes or cancels the booking."""
+    when = booking.when
+    name = booking.equipment.name
+    link = f"{settings.BASE_URL}/calendar/?week={booking.start:%Y-%m-%d}"
+    pt = f"""\
+Olá,
+
+{by} {"cancelou" if cancelled else "alterou"} a sua reserva de {name} no CTN Thin Film Logbook:
+
+  {when}
+
+Calendário: {link}
+"""
+    en = f"""\
+Hello,
+
+{by} {"cancelled" if cancelled else "changed"} your booking of {name} in the CTN Thin Film Logbook:
+
+  {when}
+
+Calendar: {link}
+"""
+    what = "reserva cancelada / booking cancelled" if cancelled else "reserva alterada / booking changed"
+    await send_email(to, f"CTN Logbook — {name}: {what}", _bilingual(pt, en))
