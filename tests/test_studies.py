@@ -217,6 +217,20 @@ def test_notes_are_ordered_by_date_can_be_moved_and_point_at_a_step(world):
     assert "Read about Pt" not in client.get(f"/studies/{study_id}").text
 
 
+def test_the_note_form_tells_the_samples_apart(world):
+    owner = world.user("note-summary")
+    client = world.client(owner)
+    study_id = _study(client)
+    sample = world.sample(owner, label="Ni contacts, run 2", sample_type="bulk", film_material="NiO")
+    client.post(f"/studies/{study_id}/samples", data={"code": sample.code})
+
+    page = client.get(f"/studies/{study_id}").text
+    option = page[page.index(f'value="sample:{sample.id}"'):]
+    option = option[:option.index("</option>")]
+    assert "Ni contacts, run 2" in option and "NiO" in option and owner.display_name in option
+    assert "Bulk" in option
+
+
 def test_note_files_follow_the_study(world):
     owner, stranger = world.user("nf-owner"), world.user("nf-stranger")
     client = world.client(owner)

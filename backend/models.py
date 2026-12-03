@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Any
 from sqlalchemy import Integer, String, Text, Date, DateTime, ForeignKey, JSON, BigInteger, Boolean, Float, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -649,3 +649,76 @@ class ProcedureOwner(Base):
 
     procedure: Mapped["Procedure"] = relationship("Procedure", back_populates="owners")
     user: Mapped["User"] = relationship("User", lazy="selectin")
+
+
+# The lab's day (Calendar tab): the hours the week shows, and what "All day" books
+DAY_START, DAY_END = 8, 20
+
+
+class Equipment(Base):
+    """A machine people book time on (Calendar tab). Admins keep the list;
+    one with bookings is retired (`active` off) rather than deleted."""
+    __tablename__ = "equipment"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
+    location: Mapped[str | None] = mapped_column(String(120))   # where it is, e.g. INESC MN
+    notes: Mapped[str | None] = mapped_column(Text)
+    colour: Mapped[str | None] = mapped_column(String(7))       # #rrggbb, its bookings' colour on the calendar
+    # Looks after it: may change or cancel anyone's booking on it
+    responsible_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    responsible: Mapped["User | None"] = relationship("User", lazy="selectin")
+
+
+class Booking(Base):
+    """Time booked on a piece of equipment, from `start` to `end` (lab time,
+    Europe/Lisbon, without a zone). Bookings on the same equipment never
+    overlap (see backend/bookings.py). It can name the samples it is for."""
+    __tablename__ = "bookings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    start: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+    end: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    purpose: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    equipment: Mapped["Equipment"] = relationship("Equipment", lazy="selectin")
+    user: Mapped["User"] = relationship("User", lazy="selectin")
+    sample_links: Mapped[list["BookingSample"]] = relationship(
+        "BookingSample", back_populates="booking", lazy="selectin", cascade="all, delete-orphan",
+        order_by="BookingSample.id")
+
+    @property
+    def samples(self) -> list["Sample"]:
+        return [link.sample for link in self.sample_links]
+
+    @property
+    def all_day(self) -> bool:
+        """Booked for the lab's whole day on one day (DAY_START–DAY_END), as the form's "All day" tick does."""
+        return (self.start.date() == self.end.date() and self.start.time() == time(DAY_START)
+                and self.end.time() == time(DAY_END))
+
+    @property
+    def when(self) -> str:
+        """E.g. "2026-12-07 10:00 – 12:30" or "2026-12-07 22:00 – 2026-12-08 06:00"."""
+        end = f"{self.end:%H:%M}" if self.end.date() == self.start.date() else f"{self.end:%Y-%m-%d %H:%M}"
+        return f"{self.start:%Y-%m-%d %H:%M} – {end}"
+
+
+class BookingSample(Base):
+    """A sample a booking is for."""
+    __tablename__ = "booking_samples"
+    __table_args__ = (UniqueConstraint("booking_id", "sample_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    booking_id: Mapped[int] = mapped_column(ForeignKey("bookings.id", ondelete="CASCADE"), index=True)
+    sample_id: Mapped[int] = mapped_column(ForeignKey("samples.id", ondelete="CASCADE"), index=True)
+
+    booking: Mapped["Booking"] = relationship("Booking", back_populates="sample_links")
+    sample: Mapped["Sample"] = relationship("Sample", lazy="selectin")

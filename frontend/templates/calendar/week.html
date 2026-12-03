@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Calendar") }} — Logbook{% endblock %}
+{% block content %}
+{% set weekdays = [_("Mon"), _("Tue"), _("Wed"), _("Thu"), _("Fri"), _("Sat"), _("Sun")] %}
+{% set only = equipment|selectattr("id", "in", chosen)|list if chosen else [] %}
+<div class="flex items-start justify-between gap-4 mb-6">
+  <div class="min-w-0">
+    <h1 class="text-2xl font-bold text-gray-900">{{ _("Calendar") }}</h1>
+    <p class="text-sm text-gray-500 mt-1">{{ _("Book time on the equipment. Click a free hour to book it; two bookings on the same equipment can't overlap.") }}</p>
+  </div>
+  <a href="/calendar/new{% if only|length == 1 %}?equipment={{ only[0].id }}{% endif %}"
+     class="shrink-0 whitespace-nowrap inline-flex items-center gap-2 bg-blue-600 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-blue-700">
+    + {{ _("New booking") }}
+  </a>
+</div>
+
+{% if flash %}<div class="mb-4 bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3 rounded-lg">{{ flash }}</div>{% endif %}
+{% if flash_error %}<div class="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{{ flash_error }}</div>{% endif %}
+
+{% if not equipment %}
+<div class="text-center py-12 bg-white rounded-xl border border-dashed border-gray-300 text-sm text-gray-500">
+  {{ _("No equipment to book yet.") }}
+  {% if current_user.is_admin %}<a href="/admin/equipment" class="text-blue-600 hover:underline">{{ _("Add equipment") }}</a>{% else %}{{ _("An admin adds it.") }}{% endif %}
+</div>
+{% else %}
+
+<form method="get" action="/calendar/" class="flex flex-wrap items-center gap-2 mb-4 text-sm">
+  <input type="hidden" name="week" value="{{ monday.isoformat() }}">
+  {% for e in equipment if e.active or e.id in chosen %}
+  <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-gray-300 bg-white cursor-pointer">
+    <input type="checkbox" name="eq" value="{{ e.id }}" {% if e.id in chosen %}checked{% endif %} onchange="this.form.submit()">
+    <span class="w-2.5 h-2.5 rounded-full" style="background: {{ e.colour or '#6b7280' }}"></span>
+    {{ e.name }}{% if e.location %} <span class="text-xs text-gray-400">{{ e.location }}</span>{% endif %}
+  </label>
+  {% endfor %}
+  {% if chosen %}<a href="/calendar/?week={{ monday.isoformat() }}" class="text-xs text-blue-600 hover:underline">{{ _("Show all") }}</a>{% endif %}
+  <noscript><button class="text-xs text-blue-600">{{ _("Show") }}</button></noscript>
+</form>
+
+<div class="flex items-center gap-2 mb-3 text-sm">
+  <a href="/calendar/?week={{ prev_week.isoformat() }}{{ eq_query }}" class="px-2.5 py-1 rounded-lg border border-gray-300 bg-white hover:bg-gray-50" title="{{ _("Previous week") }}">‹</a>
+  <a href="/calendar/?week={{ today.isoformat() }}{{ eq_query }}" class="px-2.5 py-1 rounded-lg border border-gray-300 bg-white hover:bg-gray-50">{{ _("Today") }}</a>
+  <a href="/calendar/?week={{ next_week.isoformat() }}{{ eq_query }}" class="px-2.5 py-1 rounded-lg border border-gray-300 bg-white hover:bg-gray-50" title="{{ _("Next week") }}">›</a>
+  <span class="font-semibold text-gray-700 ml-2">{{ monday.strftime("%d/%m/%Y") }} – {{ days[-1].date.strftime("%d/%m/%Y") }}</span>
+  <form method="get" action="/calendar/" class="ml-auto flex items-center gap-1">
+    {% for i in chosen %}<input type="hidden" name="eq" value="{{ i }}">{% endfor %}
+    <input type="date" name="week" value="{{ monday.isoformat() }}" onchange="this.form.submit()"
+           class="border border-gray-300 rounded-lg px-2 py-1 text-sm bg-white">
+  </form>
+</div>
+
+{% set row_h = 3 %}{# rem per hour #}
+<style>
+  /* Today's column and header, and your own bookings, in each theme */
+  .cal-today { background-color: rgba(59,130,246,.05); }
+  .cal-today-head { background-color: #eff6ff; color: #1d4ed8; box-shadow: inset 0 2px 0 #3b82f6; }
+  .cal-mine { box-shadow: 0 0 0 2px rgba(17,24,39,.55); }
+  html.dark main .cal-today { background-color: rgba(59,130,246,.07); }
+  html.dark main .cal-today-head { background-color: rgba(59,130,246,.12); color: #93c5fd; box-shadow: inset 0 2px 0 #60a5fa; }
+  html.dark main .cal-mine { box-shadow: 0 0 0 2px rgba(255,255,255,.7); }
+</style>
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto mb-8">
+  <div class="grid min-w-[56rem]" style="grid-template-columns: 3.5rem repeat(7, minmax(0, 1fr));">
+    <div class="border-b border-gray-200"></div>
+    {% for d in days %}
+    <div class="border-b border-l border-gray-200 px-2 py-2 text-center text-xs {% if d.date == today %}cal-today-head font-semibold{% else %}text-gray-600{% endif %}">
+      {{ weekdays[loop.index0] }} {{ d.date.strftime("%d/%m") }}
+    </div>
+    {% endfor %}
+
+    <div class="relative" style="height: {{ hours|length * row_h }}rem">
+      {% for h in hours %}
+      <div class="absolute right-1 text-[10px] text-gray-400" style="top: {{ loop.index0 * row_h }}rem">{{ "%02d:00"|format(h) }}</div>
+      {% endfor %}
+    </div>
+    {% for d in days %}
+    <div class="relative border-l border-gray-200 {% if d.date == today %}cal-today{% endif %}" style="height: {{ hours|length * row_h }}rem">
+      {% for h in hours %}
+      <a href="/calendar/new?start={{ d.date.isoformat() }}T{{ "%02d:00"|format(h) }}{% if only|length == 1 %}&equipment={{ only[0].id }}{% endif %}"
+         class="absolute inset-x-0 border-t border-gray-100 hover:bg-blue-50" style="top: {{ loop.index0 * row_h }}rem; height: {{ row_h }}rem"
+         title="{{ _("Book from {time}", time="%02d:00"|format(h)) }}"></a>
+      {% endfor %}
+      {% for p in d.bookings %}
+      {% set b = p.booking %}
+      <a href="/calendar/{{ b.id }}"
+         class="absolute rounded-md px-1.5 py-0.5 text-[11px] leading-tight text-white overflow-hidden shadow-sm hover:ring-2 hover:ring-gray-900/30 {% if b.user_id == current_user.id %}cal-mine{% endif %}"
+         style="top: {{ p.top }}%; height: calc({{ p.height }}% - 1px); left: calc({{ 100 * p.lane / p.lanes }}% + 1px); width: calc({{ 100 / p.lanes }}% - 2px); background: {{ b.equipment.colour or '#6b7280' }}"
+         title="{{ b.equipment.name }} · {{ b.user.display_name }} · {{ b.start.strftime('%d/%m %H:%M') }}–{{ b.end.strftime('%d/%m %H:%M') }}{% if b.purpose %} · {{ b.purpose }}{% endif %}">
+        <div class="font-semibold truncate">{% if p.before %}↑ {% endif %}{{ b.equipment.name }}</div>
+        <div class="truncate">{% if b.all_day %}{{ _("All day") }}{% else %}{{ b.start.strftime("%H:%M") }}–{{ b.end.strftime("%H:%M") }}{% endif %} {{ b.user.display_name }}{% if p.after %} ↓{% endif %}</div>
+        {% if b.purpose %}<div class="truncate opacity-90">{{ b.purpose }}</div>{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="grid md:grid-cols-2 gap-6">
+  <section>
+    <h2 class="text-base font-semibold text-gray-700 mb-2">{{ _("My upcoming bookings") }}</h2>
+    {% if mine %}
+    <ul class="bg-white rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-100 text-sm">
+      {% for b in mine %}
+      <li class="px-4 py-2 flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {{ b.equipment.colour or '#6b7280' }}"></span>
+        <a href="/calendar/{{ b.id }}" class="text-blue-600 hover:underline">{{ b.equipment.name }}</a>
+        <span class="text-gray-600">{% if b.all_day %}{{ b.start.strftime("%d/%m/%Y") }}, {{ _("all day") }}{% else %}{{ b.start.strftime("%d/%m/%Y %H:%M") }} – {{ b.end.strftime("%d/%m/%Y %H:%M") if b.end.date() != b.start.date() else b.end.strftime("%H:%M") }}{% endif %}</span>
+        {% if b.samples %}<span class="text-xs text-gray-400 font-mono truncate">{{ b.samples|map(attribute="code")|join(", ") }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-sm text-gray-400">{{ _("None.") }}</p>
+    {% endif %}
+  </section>
+
+  <section id="feeds">
+    <h2 class="text-base font-semibold text-gray-700 mb-2">{{ _("In your calendar app") }}</h2>
+    <p class="text-sm text-gray-500 mb-2">{{ _("Subscribe to these addresses to see the bookings in Google Calendar, Outlook or on your phone. In Google Calendar: Other calendars → + → From URL, and paste the address. Google refreshes it every few hours, so book here, not there.") }}</p>
+    <details class="bg-white rounded-xl border border-gray-200 shadow-sm text-sm">
+      <summary class="px-4 py-2 cursor-pointer text-blue-600">{{ _("Show the addresses") }}</summary>
+      <ul class="px-4 pb-3 space-y-2">
+        {% for e, url in feeds %}
+        <li>
+          <div class="text-xs text-gray-500">{{ e.name if e else _("All equipment") }}</div>
+          <input readonly value="{{ url }}" onclick="this.select()" class="w-full font-mono text-xs border border-gray-200 rounded px-2 py-1 bg-gray-50">
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="px-4 pb-3 text-xs text-gray-400">{{ _("Anyone with an address can read the bookings in it: share it only inside the lab.") }}</p>
+    </details>
+  </section>
+</div>
+{% endblock %}

@@ -171,7 +171,7 @@
             <input type="checkbox" name="sample_ids" value="{{ s.id }}">
             <span class="font-mono text-blue-700 w-44 shrink-0">{{ s.title }}</span>
             <span class="flex-1 min-w-0 truncate text-gray-700">{{ s.label or '' }}</span>
-            <span class="text-xs text-gray-400 shrink-0">{{ [s.film_material, s.researcher]|select|join(" · ") }}</span>
+            <span class="text-xs text-gray-400 shrink-0">{{ [_(s.type_label), [s.film_material, s.substrate_material]|select|join(" / "), s.researcher]|select|join(" · ") }}</span>
           </label>
         </li>
         {% endfor %}

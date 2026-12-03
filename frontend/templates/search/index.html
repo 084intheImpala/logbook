@@ -156,6 +156,7 @@
     <table class="w-full text-sm">
       <thead>
         <tr class="bg-gray-50 border-b border-gray-200 text-left">
+          <th class="w-8 pl-3"><input type="checkbox" class="sleeve-all" title="{{ _("select all shown") }}" aria-label="{{ _("select all shown") }}"></th>
           <th class="px-3 py-2 font-semibold text-gray-600 whitespace-nowrap">{{ _("Date") }}</th>
           <th class="px-3 py-2 font-semibold text-gray-600 whitespace-nowrap">{{ _("Sample") }}</th>
           {% for c in entry_view.columns %}<th data-col="{{ c.id }}" class="px-3 py-2 font-semibold text-gray-600 whitespace-nowrap">{{ c.label }}</th>{% endfor %}
@@ -167,6 +168,8 @@
       <tbody class="divide-y divide-gray-100">
         {% for r in entry_view.rows %}
         <tr class="hover:bg-gray-50 align-top">
+          {# Ticks the entry's sample, like its box in the sample list below (kept alike by _sleeve_button.html) #}
+          <td class="pl-3 py-2"><input type="checkbox" form="sleeve-form" name="ids" value="{{ r.sample.id }}" class="sleeve-box" aria-label="{{ r.sample.title }}" data-ancestors="{{ ancestor_ids(r.sample)|join(' ') }}" {% if r.sample.id in selected_ids %}checked{% endif %}></td>
           <td class="px-3 py-2 text-gray-500 text-xs whitespace-nowrap">{{ r.entry.performed_at.isoformat() if r.entry.performed_at else '—' }}</td>
           <td class="px-3 py-2 whitespace-nowrap"><a href="/samples/{{ r.sample.id }}#{{ 'step' if r.kind == 'process' else 'analysis' }}-{{ r.entry.id }}" class="font-mono font-semibold text-blue-600 hover:underline">{{ r.sample.title }}</a></td>
           {% for c in entry_view.columns %}<td data-col="{{ c.id }}" class="px-3 py-2 text-gray-700"><div class="max-w-xs line-clamp-3 whitespace-pre-line" title="{{ r['values'][c.id] or '' }}">{{ r['values'][c.id] or '—' }}</div></td>{% endfor %}

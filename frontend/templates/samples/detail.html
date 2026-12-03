@@ -95,6 +95,15 @@
         {% endif %}
       </dd>
       {% endif %}
+      {% if can_view %}
+      <dt class="text-gray-400">{{ _("Bookings") }}</dt>
+      <dd id="bookings" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-gray-700">
+        {% for b in bookings[:5] %}<a href="/calendar/{{ b.id }}" class="hover:underline {% if b.end < now %}text-gray-500{% else %}text-blue-600{% endif %}">{{ b.equipment.name }}, {{ b.start.strftime("%Y-%m-%d %H:%M") }}</a>{{ "," if not loop.last }}{% endfor %}
+        {% if bookings|length > 5 %}<span class="text-xs text-gray-400">{{ _("and {n} more", n=bookings|length - 5) }}</span>{% endif %}
+        {% if not bookings %}<span class="text-gray-400">—</span>{% endif %}
+        <a href="/calendar/new?sample={{ sample.code|urlencode }}" class="text-xs text-blue-600 hover:underline">{{ _("Book equipment for it") }}</a>
+      </dd>
+      {% endif %}
       {% if sample.external_id %}
       <dt class="text-gray-400">{% if sample.sample_type == "project" %}{{ _("Their sample ID, or product / batch no.") }}{% else %}{{ _("External ID") }}{% endif %}</dt>
       <dd class="text-gray-700 font-mono">{{ sample.external_id }}</dd>

@@ -108,3 +108,20 @@ def test_a_sample_with_only_some_matching_entries_shows_only_those(world):
 async def _owner(sample):
     async with AsyncSessionLocal() as db:
         return await db.get(User, sample.owner_id)
+
+
+def test_entry_rows_have_tick_boxes_for_their_samples(world):
+    owner = world.user("search-ticks")
+    client = world.client(owner)
+    sample, other = world.sample(owner), world.sample(owner)
+    _deposit(client, sample, "2026-02-01", power="90")
+    _deposit(client, other, "2026-02-02", power="95")
+
+    html = client.get("/search", params={"technique": "Deposition", "sel": [str(sample.id)]}).text
+    entries = html[html.index('id="technique-entries"'):html.index("</section>", html.index('id="technique-entries"'))]
+    assert 'class="sleeve-all"' in entries
+    assert f'name="ids" value="{sample.id}" class="sleeve-box"' in entries
+    assert f'name="ids" value="{other.id}" class="sleeve-box"' in entries
+    # Ticked on an earlier search: ticked here too
+    box = entries[entries.index(f'value="{sample.id}" class="sleeve-box"'):]
+    assert box[:box.index(">")].rstrip().endswith("checked")

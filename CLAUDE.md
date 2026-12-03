@@ -8,7 +8,7 @@
   changes also go in the README's data model / `sample.json` table (bump `FORMAT` in `backend/sample_backup.py`).
 - Every user-visible string is translated: English in the code/templates, Portuguese in `backend/translations/`.
   In templates, don't put `"` inside a `_("...")` string.
-- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0027`).
+- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0028`).
 - Add tests in `tests/` for new behaviour. They run on a throwaway SQLite DB; never touch the real DB or `uploads/`.
   This machine isn't the DB host: say what needs running there (e.g. migrations).
 - Each new feature gets its own branch, always branched from `main`; commit on that branch. Only commit when asked.
@@ -86,6 +86,12 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
 - **Missing / destroyed** (`Sample.condition` `missing`/`destroyed`, `condition_on`, `condition_note`; `POST /samples/{id}/condition`,
   anyone who can edit): a badge and notice on the page, list, printout and manifesto; the record stays. In `sample.json`,
   CSV, Import and Update; logged as `sample_condition`.
+- **Calendar** (`routers/calendar.py`, rules in `bookings.py`, `models.Equipment`/`Booking`/`BookingSample`): book
+  equipment from–to (lab time, naive Europe/Lisbon), or "All day" = `DAY_START`–`DAY_END` (08–20, `models.py`) of one day; no overlap on the same equipment (`bookings.clash`); booker,
+  equipment's responsible or admin may change/cancel (others → e-mail + activity log). Week grid server-rendered
+  (`week_grid` lanes). Equipment kept by admins at `/admin/equipment` (`routers/equipment.py`, retire if booked).
+  Read-only `.ics` feeds `/calendar/feed/{all|<id>}.ics?key=` (HMAC of `SECRET_KEY`) for Google Calendar to subscribe.
+  Sample page "Bookings" row; not in `sample.json`.
 - **Search and CSV export** (`routers/search.py`, `export.py`), suggestions inbox, e-mail notifications. Search filters
   by study too; ticked samples survive a new search (`sel` in the form, "Also selected" box above the results).
 - **Backup**: each sample's `sample.json` is rewritten next to its files in `uploads/` (`sample_backup.py`).
