@@ -32,6 +32,7 @@ ACTIONS = {
     "team_deleted": "Team deleted",
     "user_deleted": "Account deleted",
     "admin_set": "Admin rights changed",
+    "booking_made": "Booking made for someone else",
     "booking_changed": "Booking changed by someone else",
     "booking_cancelled": "Booking cancelled by someone else",
     "equipment_added": "Equipment added",

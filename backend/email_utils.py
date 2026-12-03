@@ -363,16 +363,20 @@ without access to the rest of the {'samples' if many else 'sample'}.
     await send_email(to, f"CTN Logbook — {entry_name}: {titles}", _bilingual(pt, en))
 
 
-async def send_booking_email(to: str, by: str, booking, cancelled: bool) -> None:
-    """Sent to whoever booked equipment when someone else (an admin, or the
-    person responsible for it) changes or cancels the booking."""
+async def send_booking_email(to: str, by: str, booking, action: str) -> None:
+    """Sent to whoever a booking is for when someone else (an admin, or the
+    person responsible for the equipment) made ("made"), changed or cancelled it."""
     when = booking.when
     name = booking.equipment.name
     link = f"{settings.BASE_URL}/calendar/?week={booking.start:%Y-%m-%d}"
+    did_pt = {"made": "fez uma reserva de {name} para si", "changed": "alterou a sua reserva de {name}",
+              "cancelled": "cancelou a sua reserva de {name}"}[action].format(name=name)
+    did_en = {"made": "booked {name} for you", "changed": "changed your booking of {name}",
+              "cancelled": "cancelled your booking of {name}"}[action].format(name=name)
     pt = f"""\
 Olá,
 
-{by} {"cancelou" if cancelled else "alterou"} a sua reserva de {name} no CTN Thin Film Logbook:
+{by} {did_pt} no CTN Thin Film Logbook:
 
   {when}
 
@@ -381,11 +385,12 @@ Calendário: {link}
     en = f"""\
 Hello,
 
-{by} {"cancelled" if cancelled else "changed"} your booking of {name} in the CTN Thin Film Logbook:
+{by} {did_en} in the CTN Thin Film Logbook:
 
   {when}
 
 Calendar: {link}
 """
-    what = "reserva cancelada / booking cancelled" if cancelled else "reserva alterada / booking changed"
+    what = {"made": "reserva feita / booked for you", "changed": "reserva alterada / booking changed",
+            "cancelled": "reserva cancelada / booking cancelled"}[action]
     await send_email(to, f"CTN Logbook — {name}: {what}", _bilingual(pt, en))

@@ -169,3 +169,82 @@ def test_all_day_books_eight_to_eight(world):
     _book(client, eq, "", "", status=400, all_day="1", day="")
     feed = world.client(None).get(f"/calendar/feed/{eq}.ics?key={feed_key(str(eq))}").text
     assert "DTSTART:20270203T080000Z" in feed and "DTEND:20270203T200000Z" in feed
+
+
+def test_admins_book_for_others(world):
+    admin, someone, other = (world.user("cal-chief", admin=True), world.user("cal-student"),
+                             world.user("cal-postdoc"))
+    eq = _equipment("Cal profilometer")
+    boss = world.client(admin)
+    assert 'name="user_id"' in boss.get("/calendar/new").text
+    assert 'name="user_id"' not in world.client(someone).get("/calendar/new").text
+
+    # Booked for someone else: theirs, and logged
+    _book(boss, eq, "2027-03-01T10:00", "2027-03-01T11:00", user_id=str(someone.id))
+    bid = _booking_id(boss, eq, "2027-03-01")
+    page = world.client(someone).get("/calendar/?week=2027-03-01").text
+    assert "Cal-Student" in page and f'href="/calendar/{bid}"' in page   # among their upcoming bookings
+    assert "Reserva feita para outra pessoa" in boss.get("/activity").text
+    # ... and they can change it themselves
+    data = {"equipment_id": str(eq), "start": "2027-03-01T10:00", "end": "2027-03-01T12:00"}
+    assert world.client(someone).post(f"/calendar/{bid}", data=data).status_code == 303
+
+    # A non-admin can't book for anyone else, or take a booking over: the field is ignored
+    _book(world.client(other), eq, "2027-03-02T10:00", "2027-03-02T11:00", user_id=str(someone.id))
+    assert "Reservado por Cal-Postdoc" in boss.get(f"/calendar/{_booking_id(boss, eq, '2027-03-02')}").text
+    world.client(someone).post(f"/calendar/{bid}", data=data | {"user_id": str(other.id)})
+    assert "Reservado por Cal-Student" in boss.get(f"/calendar/{bid}").text
+
+    # An admin gives it to someone else; an unknown person is refused
+    assert boss.post(f"/calendar/{bid}", data=data | {"user_id": str(other.id)}).status_code == 303
+    assert "Reservado por Cal-Postdoc" in boss.get(f"/calendar/{bid}").text
+    assert "Reserva cancelada por outra pessoa" in boss.get("/activity").text
+    r = boss.post(f"/calendar/{bid}", data=data | {"user_id": "999999"})
+    assert r.status_code == 400 and "Escolha para quem é" in r.text
+
+
+def test_equipment_without_weekends(world):
+    me, admin = world.user("cal-weekday"), world.user("cal-weekboss", admin=True)
+    eq = _equipment("Cal Agilent")
+    boss = world.client(admin)
+    # The admin unticks "at weekends" (2027-03-06 is a Saturday)
+    boss.post(f"/admin/equipment/{eq}", data={"name": "Cal Agilent", "active": "1"})
+    assert "só dias úteis" in boss.get("/admin/equipment").text
+    client = world.client(me)
+    r = _book(client, eq, "2027-03-06T10:00", "2027-03-06T11:00", status=400)
+    assert "não pode ser reservado ao fim de semana" in r.text
+    _book(client, eq, "2027-03-05T18:00", "2027-03-08T09:00", status=400)   # Friday to Monday
+    _book(client, eq, "", "", status=400, all_day="1", day="2027-03-07")
+    _book(client, eq, "2027-03-05T18:00", "2027-03-06T00:00")               # up to Saturday 00:00 is fine
+    _book(client, eq, "2027-03-08T10:00", "2027-03-08T11:00")
+    # Ticked again: weekends are open
+    boss.post(f"/admin/equipment/{eq}", data={"name": "Cal Agilent", "active": "1", "weekends": "1"})
+    _book(client, eq, "2027-03-06T10:00", "2027-03-06T11:00")
+
+
+def test_on_weekend():
+    from datetime import datetime
+    from backend.bookings import on_weekend
+    d = datetime.fromisoformat
+    assert not on_weekend(d("2027-03-05T10:00"), d("2027-03-06T00:00"))
+    assert on_weekend(d("2027-03-05T10:00"), d("2027-03-06T00:01"))
+    assert on_weekend(d("2027-03-07T23:00"), d("2027-03-08T01:00"))
+    assert not on_weekend(d("2027-03-08T00:00"), d("2027-03-12T23:00"))
+
+
+def test_migration_0028_closes_the_agilent_at_weekends():
+    import importlib.util
+    import sqlalchemy as sa
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    spec = importlib.util.spec_from_file_location("migration_0028", "backend/migrations/versions/0028_equipment_weekends.py")
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.execute(sa.text("CREATE TABLE equipment (id INTEGER PRIMARY KEY, name TEXT)"))
+        conn.execute(sa.text("INSERT INTO equipment VALUES (1, 'Agilent B1500A'), (2, 'XRD')"))
+        with Operations.context(MigrationContext.configure(conn)):
+            migration.upgrade()
+        rows = dict(conn.execute(sa.text("SELECT name, weekends FROM equipment")).all())
+    assert not rows["Agilent B1500A"] and rows["XRD"]

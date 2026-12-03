@@ -868,13 +868,20 @@ it and when. One may start when the other ends. Times are lab time
 **Who can change it.** Anyone logged in can book and see every booking.
 Only whoever booked it, the equipment's **responsible** person, or an admin
 can change or cancel a booking; when one of the last two does, the booker is
-told by e-mail and the activity log records it. The sample page has a
+told by e-mail and the activity log records it. Admins also get a **Booked
+for** list on the form: they can book for someone else, or give an existing
+booking to someone else. The booking is then that person's as if they had made
+it (they can change it, it's among their upcoming bookings). They get an
+e-mail, and the old booker is told theirs was cancelled. The sample page has a
 **Bookings** row listing the bookings that name the sample, with **Book
 equipment for it**.
 
 **Equipment.** Admins keep the list under **Admin → Equipment for the
 calendar** (`/admin/equipment`, `routers/equipment.py`): name, where it is,
-who is responsible, colour, notes. Equipment that has bookings can't be
+who is responsible, colour, notes, and **Can be booked at weekends**. Without
+that tick, no booking on it may take in any of a Saturday or Sunday (ending at
+Saturday 00:00 is fine): the form says so. The Agilent B1500A starts without
+it (migration `0028`). Equipment that has bookings can't be
 deleted, only **retired**: it can't be booked any more, but its bookings stay.
 The list starts (migration `0027`) with the Agilent B1500A only. It is
 separate from the equipment dropdowns on the step and analysis forms:
@@ -889,8 +896,8 @@ the logbook, not in Google. A feed needs no login: its address carries a key
 made from `SECRET_KEY` (changing `SECRET_KEY` changes the addresses), so
 share it only inside the lab. Feeds go back 90 days.
 
-The tables are `equipment`, `bookings` and `booking_samples` (migration
-`0027`). Bookings aren't in `sample.json`: they are scheduling, not the
+The tables are `equipment`, `bookings` and `booking_samples` (migrations
+`0027`, `0028`). Bookings aren't in `sample.json`: they are scheduling, not the
 sample's history.
 
 ## Access and sharing

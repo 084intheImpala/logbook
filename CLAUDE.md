@@ -8,7 +8,7 @@
   changes also go in the README's data model / `sample.json` table (bump `FORMAT` in `backend/sample_backup.py`).
 - Every user-visible string is translated: English in the code/templates, Portuguese in `backend/translations/`.
   In templates, don't put `"` inside a `_("...")` string.
-- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0028`).
+- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0029`).
 - Add tests in `tests/` for new behaviour. They run on a throwaway SQLite DB; never touch the real DB or `uploads/`.
   This machine isn't the DB host: say what needs running there (e.g. migrations).
 - Each new feature gets its own branch, always branched from `main`; commit on that branch. Only commit when asked.
@@ -88,7 +88,8 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   CSV, Import and Update; logged as `sample_condition`.
 - **Calendar** (`routers/calendar.py`, rules in `bookings.py`, `models.Equipment`/`Booking`/`BookingSample`): book
   equipment from–to (lab time, naive Europe/Lisbon), or "All day" = `DAY_START`–`DAY_END` (08–20, `models.py`) of one day; no overlap on the same equipment (`bookings.clash`); booker,
-  equipment's responsible or admin may change/cancel (others → e-mail + activity log). Week grid server-rendered
+  equipment's responsible or admin may change/cancel (others → e-mail + activity log); admins can book for, or
+  give a booking to, someone else ("Booked for"). `Equipment.weekends` off (the Agilent): no booking touching Sat/Sun. Week grid server-rendered
   (`week_grid` lanes). Equipment kept by admins at `/admin/equipment` (`routers/equipment.py`, retire if booked).
   Read-only `.ics` feeds `/calendar/feed/{all|<id>}.ics?key=` (HMAC of `SECRET_KEY`) for Google Calendar to subscribe.
   Sample page "Bookings" row; not in `sample.json`.

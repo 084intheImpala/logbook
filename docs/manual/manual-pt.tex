@@ -1159,12 +1159,17 @@ recozimento durante a noite), para quê e, se quiser, os IDs das amostras a
 que se destina (só amostras que pode ver). Com \ui{O dia todo} marcado
 basta escolher o dia: a reserva fica das 8h às 20h. Duas reservas do mesmo
 equipamento não se podem sobrepor: o formulário diz quem já o tem e quando.
-Uma pode começar à hora em que a outra acaba. As horas são as de Lisboa.
+Uma pode começar à hora em que a outra acaba. Alguns equipamentos (o Agilent
+B1500A) não se reservam ao fim de semana. As horas são as de Lisboa.
 
 \paragraph{Quem pode alterar.} Todos veem todas as reservas e podem
 reservar. Só quem fez a reserva, o \ui{Responsável} pelo equipamento ou um
 administrador a pode alterar ou cancelar; quando são estes dois últimos, quem
-a fez recebe um email e fica registado na atividade. A página da amostra tem
+a fez recebe um email e fica registado na atividade. Os administradores têm
+ainda, no formulário, a lista \ui{Reservado para}: podem reservar para outra
+pessoa, ou passar uma reserva existente a outra pessoa. A reserva fica dessa
+pessoa como se a tivesse feito ela (pode alterá-la e aparece nas suas próximas
+reservas); recebe um email, e quem a tinha é avisado de que foi cancelada. A página da amostra tem
 uma linha \ui{Reservas} com as reservas que a indicam, e \ui{Reservar
 equipamento para ela}.
 
@@ -1263,8 +1268,10 @@ As \menu{Configurações} têm estas partes.
     da partilha.
   \item[Equipamentos do calendário] Os equipamentos que se podem reservar no
     \menu{Calendário} (Secção~\ref{sec:calendar}): nome, onde está, o
-    responsável (que pode alterar ou cancelar qualquer reserva dele), cor e
-    notas. Um equipamento com reservas não se elimina: \ui{Retirado} deixa de
+    responsável (que pode alterar ou cancelar qualquer reserva dele), cor,
+    notas e \ui{Pode ser reservado ao fim de semana}. Sem esta opção nenhuma
+    reserva dele pode apanhar um sábado ou um domingo (é o caso do Agilent
+    B1500A). Um equipamento com reservas não se elimina: \ui{Retirado} deixa de
     poder ser reservado, mas as reservas ficam.
 \end{description}
 

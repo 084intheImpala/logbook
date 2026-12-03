@@ -23,6 +23,7 @@
   </label>
   <label class="text-xs text-gray-600">{{ _("Colour") }}<input type="color" name="colour" value="{{ e.colour if e and e.colour else colours[0] }}" class="block w-full h-8 border border-gray-300 rounded"></label>
 </div>
+<label class="inline-flex items-center gap-1.5 text-xs text-gray-600 mt-2"><input type="checkbox" name="weekends" value="1" {% if not e or e.weekends %}checked{% endif %}> {{ _("Can be booked at weekends") }}</label>
 <label class="block text-xs text-gray-600 mt-2">{{ _("Notes") }}<textarea name="notes" rows="1" class="{{ input_cls }} w-full">{{ e.notes or '' if e else '' }}</textarea></label>
 {% endmacro %}
 
@@ -35,6 +36,7 @@
       {% if e.location %}<span class="text-xs text-gray-500">📍 {{ e.location }}</span>{% endif %}
       {% if e.responsible %}<span class="text-xs text-gray-500">· {{ e.responsible.display_name }}</span>{% endif %}
       {% if not e.active %}<span class="text-xs text-gray-400">{{ _("retired") }}</span>{% endif %}
+      {% if not e.weekends %}<span class="text-xs text-gray-400">· {{ _("weekdays only") }}</span>{% endif %}
       <span class="ml-auto text-xs text-gray-400">{{ _("{count} bookings", count=counts.get(e.id, 0)) }}</span>
       <span class="text-xs text-blue-600 group-open:hidden">{{ _("Edit") }}</span>
     </summary>
