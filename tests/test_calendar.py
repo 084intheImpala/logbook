@@ -108,6 +108,10 @@ def test_calendar_feed(world):
     assert "BEGIN:VEVENT" in body and "DTSTART:20270110T100000Z" in body and "DTEND:20270110T123000Z" in body
     assert "DTSTART:20270710T090000Z" in body
     assert "SUMMARY:Cal sputter: Cal-Feeder" in body and "Ti\\, then Au" in body
+    bid = _booking_id(client, eq, "2027-01-10")
+    link = f"/calendar/{bid}"
+    assert link in body.replace("\r\n ", "") and f"{link}/edit" not in body
+    assert client.get(link).status_code == 200
     assert all(len(line.encode()) <= 75 for line in body.split("\r\n"))
     every = anyone.get(f"/calendar/feed/all.ics?key={feed_key('all')}").text
     assert "Cal sputter" in every

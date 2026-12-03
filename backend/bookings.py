@@ -189,7 +189,7 @@ def ics(bookings: list[Booking], name: str) -> str:
         description = [b.purpose or ""]
         if b.samples:
             description.append("Samples: " + ", ".join(s.code or s.label or str(s.id) for s in b.samples))
-        description.append(f"{settings.BASE_URL.rstrip('/')}/calendar/{b.id}/edit")
+        description.append(f"{settings.BASE_URL.rstrip('/')}/calendar/{b.id}")
         lines += ["BEGIN:VEVENT", f"UID:booking-{b.id}@{host}", f"DTSTAMP:{now}",
                   f"DTSTART:{_utc(b.start)}", f"DTEND:{_utc(b.end)}",
                   f"SUMMARY:{_escape(f'{b.equipment.name}: {who}')}",
