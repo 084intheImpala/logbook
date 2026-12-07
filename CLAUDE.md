@@ -31,7 +31,7 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   collaboration projects, reference samples.
 - **Timeline**: process steps and analyses share one ordered list (`timeline.py`, `position`, optional date).
   Entries have typed parameters (`params.py`, schemas in `seed_data.py`, admin-editable), shared dropdown lists
-  (`choices.py`), performer, location, photos/files. One entry can be added to several samples (a "run").
+  (`choices.py`), performer, location, photos/files. One entry can be added to several samples (a "run"); the picker shows pieces as sample › piece › sub-piece label (`lineage.full_labels`).
 - **Cut into pieces** (`lineage.py`, `samples.py`): a `Cut` step creates piece samples (`-A`, `-B`, `-REF`) that
   inherit the parent's timeline up to the cut; entries are never copied.
 - **Devices** (`routers/devices.py`, `models.Device`): "Process done: make devices" adds a `Devices made` step and
@@ -43,6 +43,10 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
 - **Activity log** of management actions for admins/coordinators (`activity.py`).
 - **Add files** tab (`routers/attach.py`): find entries across samples (type, dates, done by me) and attach the
   same photos/files to all ticked ones; stored once and shared (`copy_attachment`).
+- **Manage files** (`routers/sample_files.py`, `samples/files.html`): `/samples/{id}/files` lists a sample's own files by
+  entry; tick to delete or move to another of its entries, or rename (`utils.relocate_file` moves the file on disk
+  unless shared). Photo vs file is `images.is_photo` / `PHOTO_TYPES` (Jinja test `is photo`), not any `image/*`
+  (Windows sends XRD `.raw` as camera raw).
 - **Planned entries** (`planned` on steps and analyses): "Plan a step" on the sample page; shown dashed on the
   timeline, left out of search, exports, rates and inheritance (`lineage.own_items(planned=False)` by default) until
   "Mark as done". The Deposition form works the duration out from Target thickness ÷ Rate used for the time, with

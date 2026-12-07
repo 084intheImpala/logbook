@@ -299,8 +299,24 @@ Duration, keeping any changes an admin made to it.
 Each step and analysis card on a sample's page has **📷 Add photos** (opens
 the camera or gallery on a phone; pick several at once) and **📎 Attach
 files**. Uploads start as soon as files are chosen, and you can also drag
-files onto a card (images count as photos). The step and analysis forms take
+files onto a card (pictures count as photos). The step and analysis forms take
 photos and files too.
+
+Only pictures (JPEG, PNG, GIF, WebP, BMP, TIFF, HEIC, AVIF, SVG:
+`images.PHOTO_TYPES`) are shown as photos; anything else is a file, whatever
+type the browser says it is. Windows calls `.raw` a camera-raw image, so
+browsers send XRD `.raw` scans as `image/x-…-raw`: they are stored as files.
+
+**📎 Manage files** on a sample's page (`/samples/{id}/files`,
+`routers/sample_files.py`) lists all its photos and files on one page, grouped
+by the sample itself (spec sheet) and each of its steps and analyses. Tick
+several (or a whole entry, or all) to **Delete ticked** (to the trash, as
+below) or to **Move** them to another of its entries (e.g. uploaded to the
+wrong step); or change names in their boxes and **Save names** (a name with
+no extension keeps the old one). Moving or renaming also moves the file in
+`uploads/` to match, unless other entries share it. Only the files you could
+change on the sample page can be ticked; a piece's inherited entries are
+managed on the sample they're recorded on.
 
 To add the same photos or files to several entries at once, across samples,
 use the **Add files** tab (`/attach`, `routers/attach.py`). Filter by type
@@ -1251,7 +1267,9 @@ That copies the whole form onto them, so if it would change or clear a value
 another sample already has, you're shown which and asked first;
 each copy keeps its own place in its sample's timeline.
 The list starts with sibling samples (cut from the same step), then the
-same researcher's newest samples, then the rest. For a series where one
+same researcher's newest samples, then the rest. Pieces show their whole
+label, sample › piece › sub-piece (`lineage.full_labels`), and the filter
+searches it. For a series where one
 parameter changes, tick **What differs between samples?** in that section:
 every ticked sample (and the current one) gets a box for it, and Enter moves
 to the next sample's box. Empty boxes keep the common value. Only the chosen

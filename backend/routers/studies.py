@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.images import is_photo
 from backend import doi as doi_lookup
 from backend.auth import can_view, require_login
 from backend.config import settings
@@ -28,8 +29,6 @@ def _back(study: Study, anchor: str = "") -> RedirectResponse:
     return RedirectResponse(f"/studies/{study.id}{anchor}", status_code=303)
 
 
-def _is_image(attachment: Attachment) -> bool:
-    return (attachment.mime_type or "").startswith("image/")
 
 
 async def _note(db: AsyncSession, study: Study, note_id: int) -> StudyNote:
@@ -322,8 +321,8 @@ async def _page(request: Request, db: AsyncSession, study_id: int, current_user:
             "note": n, "first": i == 0, "last": i == len(notes) - 1,
             "about": about[key]["label"] if key in about else None,
             "about_url": about[key]["url"] if key in about else None,
-            "photos": [a for a in attachments[n.id] if _is_image(a)],
-            "files": [a for a in attachments[n.id] if not _is_image(a)],
+            "photos": [a for a in attachments[n.id] if is_photo(a)],
+            "files": [a for a in attachments[n.id] if not is_photo(a)],
         })
     study_files = (await db.execute(select(Attachment).where(
         Attachment.entity_type == STUDY_FILES, Attachment.entity_id == study.id)
@@ -336,8 +335,8 @@ async def _page(request: Request, db: AsyncSession, study_id: int, current_user:
         "references": [r for r in references if not r.published],
         "publications": [r for r in references if r.published], "papers": references,
         "notes_on": notes_on, "reference_files": reference_files,
-        "study_photos": [a for a in study_files if _is_image(a)],
-        "study_files": [a for a in study_files if not _is_image(a)],
+        "study_photos": [a for a in study_files if is_photo(a)],
+        "study_files": [a for a in study_files if not is_photo(a)],
         "notes": note_rows, "entries": entries, "today": date.today(),
         "owner_candidates": [u for u in (await db.execute(
             select(User).order_by(User.name, User.username))).scalars() if u.id not in taken] if owner else [],

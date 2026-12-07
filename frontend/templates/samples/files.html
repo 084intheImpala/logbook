@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Manage files") }} — {{ sample.title }} — Logbook{% endblock %}
+{% block content %}
+<div class="mb-6">
+  <a href="/samples/{{ sample.id }}" class="text-sm text-gray-500 hover:underline">← {{ sample.title }}</a>
+  <h1 class="text-2xl font-bold text-gray-900 mt-1">{{ _("Manage files of {sample}", sample=sample.title) }}</h1>
+  <p class="text-sm text-gray-500 mt-1">{{ _("All the photos and files of this sample. Tick several to delete them or move them to another step or analysis, or change their names and save.") }}</p>
+  {% if sample.cut_step_id %}
+  <p class="text-sm text-gray-500 mt-1">{{ _("Files of the steps it inherited are changed on the sample they were recorded on.") }}</p>
+  {% endif %}
+</div>
+
+{% if flash %}
+<div class="mb-6 bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3 rounded-lg">{{ flash }}</div>
+{% endif %}
+{% if flash_error %}
+<div class="mb-6 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{{ flash_error }}</div>
+{% endif %}
+
+{% set has_files = groups|selectattr("attachments")|list %}
+{% if not has_files %}
+<p class="bg-white rounded-xl border border-gray-200 p-6 text-sm text-gray-500">{{ _("This sample has no photos or files yet.") }}</p>
+{% else %}
+<form method="post" action="/samples/{{ sample.id }}/files" id="files-form">
+  {% if any_editable %}
+  <div class="sticky top-0 z-10 bg-white rounded-xl border border-gray-200 shadow-sm p-3 mb-4 flex flex-wrap items-center gap-3 text-sm">
+    {# First submit button: pressing Enter in a name box saves the names #}
+    <button name="action" value="rename"
+            class="border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50">{{ _("Save names") }}</button>
+    <span class="text-gray-300">|</span>
+    <label class="flex items-center gap-2 cursor-pointer text-gray-700">
+      <input type="checkbox" id="tick-all"> {{ _("Tick all") }}</label>
+    <span id="tick-count" class="text-xs text-gray-500"></span>
+    <span class="flex-1"></span>
+    <select name="target" class="border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white max-w-xs">
+      <option value="">{{ _("Move to…") }}</option>
+      {% for g in targets %}
+      <option value="{{ g.key }}">{% if g.kind == "sample" %}{{ _("The sample itself (spec sheet)") }}{% else %}{{ g.date or "—" }} · {{ g.label }}{% if g.planned %} ({{ _("planned") }}){% endif %}{% endif %}</option>
+      {% endfor %}
+    </select>
+    <button name="action" value="move" class="needs-tick bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700 disabled:opacity-40">{{ _("Move") }}</button>
+    <button name="action" value="delete" id="delete-ticked"
+            class="needs-tick border border-red-200 text-red-600 px-3 py-1.5 rounded-lg hover:bg-red-50 disabled:opacity-40">{{ _("Delete ticked") }}</button>
+  </div>
+  {% endif %}
+
+  <div class="space-y-4">
+  {% for g in groups if g.attachments %}
+  <section class="bg-white rounded-xl border border-gray-200 shadow-sm" id="{{ g.key|replace(':', '-') }}">
+    <div class="px-4 py-2 border-b border-gray-100 flex items-center gap-2 text-sm">
+      {% if g.editable %}<input type="checkbox" class="group-tick" title="{{ _('Tick all') }}">{% endif %}
+      {% if g.kind == "sample" %}
+      <span class="font-medium text-gray-800">{{ _("The sample itself (spec sheet)") }}</span>
+      {% else %}
+      <span class="text-gray-500">{{ g.date or "—" }}</span>
+      <span class="font-medium {% if g.kind == 'step' %}text-blue-700{% else %}text-emerald-700{% endif %}">{{ g.label }}</span>
+      {% if g.planned %}<span class="text-xs text-gray-400">({{ _("planned") }})</span>{% endif %}
+      {% endif %}
+    </div>
+    <ul class="divide-y divide-gray-50">
+      {% for att in g.attachments %}
+      <li class="px-4 py-2 flex items-center gap-3 text-sm">
+        {% if g.editable %}<input type="checkbox" name="att" value="{{ att.id }}" class="att-tick">{% endif %}
+        <a href="/files/{{ att.id }}" target="_blank" class="shrink-0">
+          {% if att is photo %}
+          <img src="/files/{{ att.id }}/thumb" alt="" loading="lazy" class="h-14 w-14 object-cover rounded border border-gray-200">
+          {% else %}
+          <span class="h-14 w-14 flex items-center justify-center rounded border border-gray-200 bg-gray-50 text-xl">📎</span>
+          {% endif %}
+        </a>
+        {% if g.editable %}
+        <input type="text" name="name-{{ att.id }}" value="{{ att.original_filename }}" maxlength="200"
+               class="grow min-w-0 border border-gray-300 rounded px-2 py-1 text-sm">
+        {% else %}
+        <a href="/files/{{ att.id }}" target="_blank" class="grow min-w-0 truncate text-blue-600 hover:underline">{{ att.original_filename }}</a>
+        {% endif %}
+        <span class="shrink-0 text-xs text-gray-400 text-right">
+          {% if att.file_size %}{{ (att.file_size / 1024)|round(1) }} KB<br>{% endif %}
+          {{ att.uploaded_by or "" }}{% if att.uploaded_at %} · {{ att.uploaded_at.strftime("%Y-%m-%d") }}{% endif %}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+  </div>
+</form>
+{% endif %}
+
+<script>
+(() => {
+  const form = document.getElementById('files-form');
+  if (!form) return;
+  const ticks = [...form.querySelectorAll('.att-tick')];
+  const all = document.getElementById('tick-all');
+  const count = document.getElementById('tick-count');
+  const label = {{ _("{n} ticked")|tojson }};
+  function update() {
+    const n = ticks.filter(t => t.checked).length;
+    form.querySelectorAll('.needs-tick').forEach(b => { b.disabled = n === 0; });
+    if (count) count.textContent = n ? label.replace('{n}', n) : '';
+    if (all) all.checked = n > 0 && n === ticks.length;
+    form.querySelectorAll('section').forEach(s => {
+      const own = [...s.querySelectorAll('.att-tick')], box = s.querySelector('.group-tick');
+      if (box) box.checked = own.length > 0 && own.every(t => t.checked);
+    });
+  }
+  ticks.forEach(t => t.addEventListener('change', update));
+  if (all) all.addEventListener('change', () => { ticks.forEach(t => { t.checked = all.checked; }); update(); });
+  form.querySelectorAll('.group-tick').forEach(box => box.addEventListener('change', () => {
+    box.closest('section').querySelectorAll('.att-tick').forEach(t => { t.checked = box.checked; });
+    update();
+  }));
+  const del = document.getElementById('delete-ticked');
+  const question = {{ _("Delete the {n} ticked file(s)? They wait in the trash for a while.")|tojson }};
+  if (del) del.addEventListener('click', e => {
+    if (!confirm(question.replace('{n}', ticks.filter(t => t.checked).length))) e.preventDefault();
+  });
+  update();
+})();
+</script>
+{% endblock %}

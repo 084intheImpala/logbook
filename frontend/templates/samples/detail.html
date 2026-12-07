@@ -166,6 +166,11 @@
     <a href="/samples/{{ sample.id }}/print" target="_blank"
        title="{{ _("Everything on this page, laid out to print or save as a PDF to go with the sample") }}"
        class="text-sm border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50">🖨 {{ _("Print / PDF") }}</a>
+    {% if can_view %}
+    <a href="/samples/{{ sample.id }}/files"
+       title="{{ _("All this sample's photos and files on one page: tick several to delete or move them, or rename them") }}"
+       class="text-sm border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50">📎 {{ _("Manage files") }}</a>
+    {% endif %}
     {% if can_edit %}
     <a href="/samples/{{ sample.id }}/edit"
        class="text-sm border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50">{{ _("Edit") }}</a>
@@ -775,11 +780,13 @@
       if (input.files.length) submit(input.form, input.files.length);
     }));
 
-  // Dropped files: images are treated as photos, everything else as files.
+  // Dropped files: pictures are treated as photos, everything else as files.
+  // Not every image/*: Windows calls .raw (XRD scans) a camera-raw image.
+  const photoTypes = new Set({{ PHOTO_TYPES|tojson }});
   function drop(form, files) {
     if (!files.length) return;
     const photos = new DataTransfer(), others = new DataTransfer();
-    [...files].forEach(f => (f.type.startsWith('image/') ? photos : others).items.add(f));
+    [...files].forEach(f => (photoTypes.has(f.type.toLowerCase()) ? photos : others).items.add(f));
     form.querySelector('input[name=photos]').files = photos.files;
     form.querySelector('input[name=files]').files = others.files;
     submit(form, files.length);

@@ -15,6 +15,7 @@ from backend.lineage import can_view_entry
 from backend.routers.substrates import can_edit_substrate
 from backend.studies import NOTE_FILES, REFERENCE_FILES, STUDY_FILES, is_study_owner, load_study
 from backend.procedures import FILES as PROCEDURE_FILES, load_procedure
+from backend.images import INLINE_TYPES
 from backend.utils import save_upload, delete_attachment, chosen_files, ensure_thumbnail
 
 router = APIRouter(prefix="/files", tags=["files"], dependencies=[Depends(require_login)])
@@ -138,7 +139,7 @@ async def download_file(attachment_id: int, db: AsyncSession = Depends(get_db),
         filename=attachment.original_filename,
         media_type=mime,
         # Show images (and PDFs) in the browser instead of downloading them
-        content_disposition_type="inline" if mime.startswith("image/") or mime == "application/pdf" else "attachment",
+        content_disposition_type="inline" if mime.split(";")[0].strip().lower() in INLINE_TYPES else "attachment",
     )
 
 

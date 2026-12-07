@@ -1,5 +1,6 @@
 """Shared utilities."""
 import hashlib
+import os
 import re
 import mimetypes
 import unicodedata
@@ -48,6 +49,9 @@ async def save_upload(
         return None
     filename = file.filename
     mime = file.content_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    if mime.startswith("image/") and mime.split(";")[0].strip().lower() not in images.PHOTO_TYPES:
+        # e.g. Windows sends "image/x-…-raw" for an XRD .raw scan: not a picture
+        mime = mimetypes.guess_type(filename)[0] or "application/octet-stream"
     if photo:
         processed = await run_in_threadpool(images.process_photo, content, filename)
         if processed:
@@ -183,23 +187,54 @@ def clean_filename(filename: str) -> str:
 MAX_STORED_NAME = 240   # Attachment.stored_filename is 255, and thumbnails add "thumbs/" and ".jpg"
 
 
-def write_new_file(folder: str, name: str, content: bytes) -> str:
-    """Write `content` to UPLOAD_DIR/folder/name, adding " (2)", " (3)", … to
-    the name if it's taken. Returns the path relative to UPLOAD_DIR."""
-    directory = settings.UPLOAD_DIR / folder
-    directory.mkdir(parents=True, exist_ok=True)
+def _candidate_names(folder: str, name: str):
+    """name, then name (2), name (3), … each cut to fit in MAX_STORED_NAME with the folder."""
     stem, suffix = Path(name).stem, Path(name).suffix
     n = 1
     while True:
         tag = "" if n == 1 else f" ({n})"
         room = MAX_STORED_NAME - len(folder) - 1 - len(suffix) - len(tag)   # very long names only
-        candidate = f"{stem[:room]}{tag}{suffix}"
+        yield f"{stem[:room]}{tag}{suffix}"
+        n += 1
+
+
+def write_new_file(folder: str, name: str, content: bytes) -> str:
+    """Write `content` to UPLOAD_DIR/folder/name, adding " (2)", " (3)", … to
+    the name if it's taken. Returns the path relative to UPLOAD_DIR."""
+    directory = settings.UPLOAD_DIR / folder
+    directory.mkdir(parents=True, exist_ok=True)
+    for candidate in _candidate_names(folder, name):
         try:
             with open(directory / candidate, "xb") as f:   # "x": fails if it exists, so two uploads can't collide
                 f.write(content)
             return f"{folder}/{candidate}"
         except FileExistsError:
-            n += 1
+            continue
+
+
+async def relocate_file(attachment: Attachment, db: AsyncSession, folder: str, name: str) -> None:
+    """After an attachment is renamed or moved to another entry, move its file
+    on disk to UPLOAD_DIR/folder/name (with " (2)", … if taken), thumbnail
+    too, so uploads/ keeps matching the logbook. A file other attachments
+    share (see copy_attachment) stays where it is, as does a missing one."""
+    source = settings.UPLOAD_DIR / attachment.stored_filename
+    shared = (await db.execute(select(func.count()).select_from(Attachment).where(
+        Attachment.stored_filename == attachment.stored_filename, Attachment.id != attachment.id))).scalar()
+    if shared or not source.is_file():
+        return
+    target = next(f"{folder}/{c}" for c in _candidate_names(folder, clean_filename(name))
+                  if f"{folder}/{c}" == attachment.stored_filename or not (settings.UPLOAD_DIR / folder / c).exists())
+    if target == attachment.stored_filename:
+        return
+    (settings.UPLOAD_DIR / folder).mkdir(parents=True, exist_ok=True)
+    os.replace(source, settings.UPLOAD_DIR / target)
+    attachment.stored_filename = target
+    old_thumb = attachment.thumbnail_filename
+    if old_thumb and (settings.UPLOAD_DIR / old_thumb).is_file():
+        new_thumb = thumbnail_name(target)
+        (settings.UPLOAD_DIR / new_thumb).parent.mkdir(parents=True, exist_ok=True)
+        os.replace(settings.UPLOAD_DIR / old_thumb, settings.UPLOAD_DIR / new_thumb)
+        attachment.thumbnail_filename = new_thumb
 
 
 def thumbnail_name(stored_name: str) -> str:
