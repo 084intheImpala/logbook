@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from backend.images import is_photo
 from backend.database import get_db
 from backend.models import (DEFAULT_VISIBILITY, SAMPLE_CONDITIONS, Sample, SampleShare, ProcessStep, ProcessStepType, Analysis, Attachment,
-                            Substrate, Project, StudySample, User, Suggestion, SAMPLE_TYPES, SAMPLE_TYPE_HELP, VISIBILITY, AccessRequest)
+                            Substrate, Project, StudySample, BookingSample, User, Suggestion, SAMPLE_TYPES, SAMPLE_TYPE_HELP, VISIBILITY, AccessRequest)
 from backend.sample_ids import next_code, piece_codes
 from backend import recode
 from backend.activity import log as log_activity
@@ -26,6 +26,7 @@ from backend.seed import PROCESS_STEP_TYPES
 from backend.config import settings
 from backend.email_utils import send_confirm_samples_email, send_declined_email, send_recoded_email
 from backend.i18n import t
+from backend.bookings import of_sample as bookings_of_sample
 from backend.studies import can_view_study, owned_studies, studies_of_sample
 
 router = APIRouter()
@@ -499,6 +500,7 @@ async def _page(request: Request, db: AsyncSession, sample_id: int, current_user
         "share_candidates": await _share_candidates(db, sample) if owner else [],
         "owner_user": (await db.get(User, sample.owner_id)) if sample.owner_id else None,
         **await _studies(db, current_user, sample, viewable),
+        "bookings": await bookings_of_sample(db, sample.id) if viewable else [], "now": datetime.now(),
     }
 
 
@@ -743,6 +745,7 @@ async def _delete_one(db: AsyncSession, sample: Sample, current_user):
         analysis_ids=(await db.execute(select(Analysis.id).where(Analysis.sample_id == sample.id))).scalars().all())
     # The database drops it from its studies too (ON DELETE CASCADE); done here as well for SQLite
     await db.execute(sa_delete(StudySample).where(StudySample.sample_id == sample.id))
+    await db.execute(sa_delete(BookingSample).where(BookingSample.sample_id == sample.id))   # and its bookings
     await db.delete(sample)
     await db.flush()
 

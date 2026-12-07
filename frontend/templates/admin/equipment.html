@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Equipment") }} — Logbook{% endblock %}
+{% block content %}
+{% set input_cls = "border border-gray-300 rounded px-2 py-1.5 text-sm bg-white" %}
+<div class="text-xs text-gray-400 mb-4"><a href="/admin/" class="hover:underline">{{ _("Admin") }}</a> / {{ _("Equipment") }}</div>
+<h1 class="text-2xl font-bold mb-1">{{ _("Equipment") }}</h1>
+<p class="text-sm text-gray-500 mb-6">{{ _("What people can book on the Calendar tab. The person responsible can change or cancel anyone's booking on it. Retired equipment can't be booked, but its bookings stay.") }}</p>
+
+{% if flash %}<div class="mb-4 bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3 rounded-lg">{{ flash }}</div>{% endif %}
+{% if flash_error %}<div class="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{{ flash_error }}</div>{% endif %}
+
+<datalist id="places">{% for p in places %}<option value="{{ p }}">{% endfor %}</datalist>
+
+{% macro fields(e) %}
+<div class="grid grid-cols-[1fr_10rem_12rem_4rem] gap-2 items-end">
+  <label class="text-xs text-gray-600">{{ _("Name") }}<input name="name" required maxlength="200" value="{{ e.name if e else '' }}" class="{{ input_cls }} w-full"></label>
+  <label class="text-xs text-gray-600">{{ _("Where") }}<input name="location" list="places" maxlength="120" value="{{ e.location or '' if e else '' }}" class="{{ input_cls }} w-full"></label>
+  <label class="text-xs text-gray-600">{{ _("Responsible") }}
+    <select name="responsible_id" class="{{ input_cls }} w-full">
+      <option value="">—</option>
+      {% for u in users %}<option value="{{ u.id }}" {% if e and e.responsible_id == u.id %}selected{% endif %}>{{ u.display_name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="text-xs text-gray-600">{{ _("Colour") }}<input type="color" name="colour" value="{{ e.colour if e and e.colour else colours[0] }}" class="block w-full h-8 border border-gray-300 rounded"></label>
+</div>
+<label class="inline-flex items-center gap-1.5 text-xs text-gray-600 mt-2"><input type="checkbox" name="weekends" value="1" {% if not e or e.weekends %}checked{% endif %}> {{ _("Can be booked at weekends") }}</label>
+<label class="block text-xs text-gray-600 mt-2">{{ _("Notes") }}<textarea name="notes" rows="1" class="{{ input_cls }} w-full">{{ e.notes or '' if e else '' }}</textarea></label>
+{% endmacro %}
+
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-100 mb-6">
+  {% for e in equipment %}
+  <details class="group">
+    <summary class="px-4 py-3 cursor-pointer list-none flex items-center gap-2 text-sm">
+      <span class="w-3 h-3 rounded-full" style="background: {{ e.colour or '#6b7280' }}"></span>
+      <span class="font-medium {% if not e.active %}text-gray-400 line-through{% endif %}">{{ e.name }}</span>
+      {% if e.location %}<span class="text-xs text-gray-500">📍 {{ e.location }}</span>{% endif %}
+      {% if e.responsible %}<span class="text-xs text-gray-500">· {{ e.responsible.display_name }}</span>{% endif %}
+      {% if not e.active %}<span class="text-xs text-gray-400">{{ _("retired") }}</span>{% endif %}
+      {% if not e.weekends %}<span class="text-xs text-gray-400">· {{ _("weekdays only") }}</span>{% endif %}
+      <span class="ml-auto text-xs text-gray-400">{{ _("{count} bookings", count=counts.get(e.id, 0)) }}</span>
+      <span class="text-xs text-blue-600 group-open:hidden">{{ _("Edit") }}</span>
+    </summary>
+    <div class="px-4 pb-4">
+      <form method="post" action="/admin/equipment/{{ e.id }}">
+        {{ fields(e) }}
+        <div class="flex items-center gap-4 mt-3">
+          <label class="text-sm inline-flex items-center gap-1.5"><input type="radio" name="active" value="1" {% if e.active %}checked{% endif %}> {{ _("Can be booked") }}</label>
+          <label class="text-sm inline-flex items-center gap-1.5"><input type="radio" name="active" value="0" {% if not e.active %}checked{% endif %}> {{ _("Retired") }}</label>
+          <button class="ml-auto bg-blue-600 text-white text-sm px-3 py-1.5 rounded-lg hover:bg-blue-700">{{ _("Save") }}</button>
+        </div>
+      </form>
+      {% if not counts.get(e.id) %}
+      <form method="post" action="/admin/equipment/{{ e.id }}/delete" class="mt-2 text-right"
+            onsubmit="return confirm('{{ _("Delete this equipment?") }}')">
+        <button class="text-xs text-red-600 hover:underline">{{ _("Delete") }}</button>
+      </form>
+      {% endif %}
+    </div>
+  </details>
+  {% else %}
+  <p class="px-4 py-6 text-sm text-gray-400">{{ _("No equipment yet.") }}</p>
+  {% endfor %}
+</div>
+
+<h2 class="text-base font-semibold text-gray-700 mb-2">{{ _("Add equipment") }}</h2>
+<form method="post" action="/admin/equipment/new" class="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
+  {{ fields(none) }}
+  <div class="text-right mt-3"><button class="bg-blue-600 text-white text-sm px-3 py-1.5 rounded-lg hover:bg-blue-700">{{ _("Add") }}</button></div>
+</form>
+{% endblock %}

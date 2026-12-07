@@ -6,8 +6,12 @@
     <h1 class="text-2xl font-bold mb-1">{{ _("Admin Panel") }}</h1>
     <p class="text-sm text-gray-500">{{ _("Manage users and configurations.") }}</p>
   </div>
-  <a href="/admin/export.csv"
-     class="text-sm border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50">{{ _("Export full database (CSV)") }}</a>
+  <div class="flex items-center gap-2">
+    <a href="/admin/equipment"
+       class="text-sm border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50">{{ _("Equipment for the calendar") }}</a>
+    <a href="/admin/export.csv"
+       class="text-sm border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50">{{ _("Export full database (CSV)") }}</a>
+  </div>
 </div>
 
 {% if flash %}
