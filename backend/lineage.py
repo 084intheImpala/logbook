@@ -164,3 +164,33 @@ async def can_view_entry(db: AsyncSession, user, sample: Sample, entry) -> bool:
     if can_view(user, sample) or is_performer(user, entry) or is_proposer(user, entry):
         return True
     return any(can_view(user, p) for p in await pieces_of(db, sample.id, _pos(entry)))
+
+
+async def full_labels(db: AsyncSession) -> dict[int, str]:
+    """Every sample's label with its ancestors', for telling pieces apart:
+    sample label › piece label › sub-piece label (empty ones left out; a
+    piece label that already starts with its parent's isn't repeated)."""
+    samples = {i: (label, cut) for i, label, cut in (await db.execute(
+        select(Sample.id, Sample.label, Sample.cut_step_id))).all()}
+    cut_sample = dict((await db.execute(select(ProcessStep.id, ProcessStep.sample_id).where(
+        ProcessStep.id.in_({c for _, c in samples.values() if c})))).all())
+    done: dict[int, str] = {}
+
+    def label_of(sample_id: int, seen: frozenset = frozenset()) -> str:
+        if sample_id in done:
+            return done[sample_id]
+        label, cut = samples.get(sample_id, (None, None))
+        own = (label or "").strip()
+        parent = cut_sample.get(cut) if cut else None
+        above = label_of(parent, seen | {sample_id}) if parent and parent not in seen | {sample_id} else ""
+        if above and own.startswith(above):
+            full = own
+        else:
+            full = " › ".join(p for p in (above, own) if p)
+        done[sample_id] = full
+        return full
+
+    for sample_id in samples:
+        label_of(sample_id)
+    return done
+

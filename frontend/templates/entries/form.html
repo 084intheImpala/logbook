@@ -176,6 +176,7 @@
         {% for other, other_sample in run %}
         <div class="flex items-center gap-3 px-3 py-1.5">
           <a href="/samples/{{ other_sample.id }}" class="font-mono text-xs text-blue-600 hover:underline w-36 shrink-0">{{ other_sample.title }}</a>
+          {% if full_labels[other_sample.id] %}<span class="text-xs text-gray-500 w-56 shrink-0 truncate" title="{{ full_labels[other_sample.id] }}">{{ full_labels[other_sample.id] }}</span>{% endif %}
           <input type="file" name="files_for_{{ other_sample.id }}" multiple class="min-w-0 text-xs text-gray-500 file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:bg-gray-100 file:text-gray-600 hover:file:bg-gray-200 cursor-pointer">
         </div>
         {% endfor %}
@@ -198,7 +199,7 @@
       </div>
       {% if not entry %}
       <div class="run-vary-row flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-xs px-3" data-sample="{{ sample.id }}">
-        <span class="font-mono w-56 shrink-0">{{ sample.title }} <span class="text-gray-400">({{ _("this one") }})</span></span>
+        <span class="font-mono w-80 shrink-0 truncate" title="{{ full_labels[sample.id] }}">{{ sample.title }} <span class="text-gray-400">({{ _("this one") }})</span>{% if full_labels[sample.id] %} <span class="font-sans text-gray-500">{{ full_labels[sample.id] }}</span>{% endif %}</span>
         <span class="vary-cell flex flex-wrap gap-2"></span>
         <span class="text-gray-600">{{ _("Files only for {title}", title=sample.title) }}</span>
         <input type="file" name="files_for_{{ sample.id }}" multiple class="min-w-0 text-xs text-gray-500 file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:bg-gray-100 file:text-gray-600 hover:file:bg-gray-200 cursor-pointer">
@@ -212,11 +213,11 @@
           {{ {"sibling": _("Siblings (cut from the same step)"), "owner": _("Recent samples of the same researcher"), "other": _("Other samples")}[group] }}
         </div>
         {% endif %}
-        <div class="run-option run-vary-row flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 hover:bg-gray-50" data-sample="{{ s.id }}" data-search="{{ (s.title ~ ' ' ~ (s.label or ''))|lower }}">
-          <label class="flex items-center gap-2 cursor-pointer w-56 shrink-0">
+        <div class="run-option run-vary-row flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 hover:bg-gray-50" data-sample="{{ s.id }}" data-search="{{ (s.title ~ ' ' ~ full_labels[s.id])|lower }}">
+          <label class="flex items-center gap-2 cursor-pointer w-80 shrink-0 min-w-0">
             <input type="checkbox" name="run_samples" value="{{ s.id }}" class="run-check">
-            <span class="font-mono text-xs">{{ s.title }}</span>
-            {% if s.label %}<span class="text-xs text-gray-500 truncate">{{ s.label }}</span>{% endif %}
+            <span class="font-mono text-xs shrink-0">{{ s.title }}</span>
+            {% if full_labels[s.id] %}<span class="text-xs text-gray-500 truncate" title="{{ full_labels[s.id] }}">{{ full_labels[s.id] }}</span>{% endif %}
           </label>
           <span class="vary-cell flex flex-wrap gap-2"></span>
           <input type="file" name="files_for_{{ s.id }}" multiple disabled class="run-files hidden min-w-0 text-xs text-gray-500 file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:bg-gray-100 file:text-gray-600 hover:file:bg-gray-200 cursor-pointer">

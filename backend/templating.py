@@ -3,6 +3,7 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 
 from backend.i18n import LANGS, get_lang, t
+from backend.images import PHOTO_TYPES, is_photo
 from backend.markdown import render as render_markdown
 
 
@@ -14,3 +15,5 @@ def _gettext(ctx, text: str, **values) -> str:
 templates = Jinja2Templates(directory="frontend/templates")
 templates.env.globals.update(_=_gettext, get_lang=get_lang, LANGS=LANGS)
 templates.env.filters["markdown"] = render_markdown
+templates.env.tests["photo"] = is_photo   # {% if att is photo %}
+templates.env.globals["PHOTO_TYPES"] = sorted(PHOTO_TYPES)

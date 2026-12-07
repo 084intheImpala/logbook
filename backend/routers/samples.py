@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import delete as sa_delete, func, select
 from sqlalchemy.exc import IntegrityError
 
+from backend.images import is_photo
 from backend.database import get_db
 from backend.models import (DEFAULT_VISIBILITY, SAMPLE_CONDITIONS, Sample, SampleShare, ProcessStep, ProcessStepType, Analysis, Attachment,
                             Substrate, Project, StudySample, BookingSample, User, Suggestion, SAMPLE_TYPES, SAMPLE_TYPE_HELP, VISIBILITY, AccessRequest)
@@ -49,8 +50,6 @@ async def all_tags(db: AsyncSession) -> list[str]:
     return sorted({t for tags in rows for t in tags or []}, key=str.lower)
 
 
-def _is_image(attachment: Attachment) -> bool:
-    return (attachment.mime_type or "").startswith("image/")
 
 
 async def _attachments_for(db: AsyncSession, entity_type: str, entity_ids: list[int]) -> dict[int, list]:
@@ -449,8 +448,8 @@ async def _page(request: Request, db: AsyncSession, sample_id: int, current_user
             "first_own": not inherited and own_index == 0,
             "last_own": not inherited and own_index == own_count - 1,
             "pieces": fam["pieces_by_cut"].get(e.id, []) if not inherited else [],
-            "photos": [a for a in attachments.get(e.id, []) if _is_image(a)],
-            "files": [a for a in attachments.get(e.id, []) if not _is_image(a)],
+            "photos": [a for a in attachments.get(e.id, []) if is_photo(a)],
+            "files": [a for a in attachments.get(e.id, []) if not is_photo(a)],
             "planned": e.planned,
             "procedure": e.procedure,   # the procedure followed, if recorded
             "edit_url": f"/samples/{sample_id}/{path}/{e.id}/edit",
