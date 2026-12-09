@@ -24,7 +24,7 @@ from backend.config import settings
 from backend.deposition_rate import DEPOSITION_TYPE_NAME, after_measurement
 from backend.i18n import t
 from backend.layers import stack as layer_stack
-from backend.lineage import CUT_TYPE_NAME, SPECIAL_STEP_TYPES, load_family, load_sample_full
+from backend.lineage import CUT_TYPE_NAME, SPECIAL_STEP_TYPES, full_labels, load_family, load_sample_full
 from backend.models import Analysis, AnalysisType, Attachment, Procedure, ProcessStep, ProcessStepType, Sample, User
 from backend.params import (describe, extra_params, located_lists, located_methods, params_to_text, parse_date, parse_form,
                             parse_params, schema_keys, varied_params, vary_choices)
@@ -184,6 +184,8 @@ async def form_page(request: Request, db: AsyncSession, kind: Kind, sample, entr
                                  if f.get("type") == "choice" else None, "when": when}
                                 for f, when in vary_choices(ty.parameter_schema)] for ty in types},
         "run_candidates": await _run_candidates(db, user, sample, run),
+        # Pieces show their sample's label too: sample › piece › sub-piece
+        "full_labels": await full_labels(db),
         "photo_max_px": settings.PHOTO_MAX_PX,
         # Planned, not done yet: ticked on a new entry from "Plan a step" (?planned=1),
         # unticked by "Mark as done" (?done=1)

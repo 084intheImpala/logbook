@@ -8,7 +8,7 @@
   changes also go in the README's data model / `sample.json` table (bump `FORMAT` in `backend/sample_backup.py`).
 - Every user-visible string is translated: English in the code/templates, Portuguese in `backend/translations/`.
   In templates, don't put `"` inside a `_("...")` string.
-- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0027`).
+- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0029`).
 - Add tests in `tests/` for new behaviour. They run on a throwaway SQLite DB; never touch the real DB or `uploads/`.
   This machine isn't the DB host: say what needs running there (e.g. migrations).
 - Each new feature gets its own branch, always branched from `main`; commit on that branch. Only commit when asked.
@@ -31,7 +31,7 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   collaboration projects, reference samples.
 - **Timeline**: process steps and analyses share one ordered list (`timeline.py`, `position`, optional date).
   Entries have typed parameters (`params.py`, schemas in `seed_data.py`, admin-editable), shared dropdown lists
-  (`choices.py`), performer, location, photos/files. One entry can be added to several samples (a "run").
+  (`choices.py`), performer, location, photos/files. One entry can be added to several samples (a "run"); the picker shows pieces as sample › piece › sub-piece label (`lineage.full_labels`).
   The entry form's "Save" next to Notes (Ctrl+S; hidden `stay` field) saves and returns to the edit form
   (`?saved=1`) for note-taking; a pasted screenshot is added to the Photos input (`entries/form.html`).
 - **Cut into pieces** (`lineage.py`, `samples.py`): a `Cut` step creates piece samples (`-A`, `-B`, `-REF`) that
@@ -45,6 +45,10 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
 - **Activity log** of management actions for admins/coordinators (`activity.py`).
 - **Add files** tab (`routers/attach.py`): find entries across samples (type, dates, done by me) and attach the
   same photos/files to all ticked ones; stored once and shared (`copy_attachment`).
+- **Manage files** (`routers/sample_files.py`, `samples/files.html`): `/samples/{id}/files` lists a sample's own files by
+  entry; tick to delete or move to another of its entries, or rename (`utils.relocate_file` moves the file on disk
+  unless shared). Photo vs file is `images.is_photo` / `PHOTO_TYPES` (Jinja test `is photo`), not any `image/*`
+  (Windows sends XRD `.raw` as camera raw).
 - **Planned entries** (`planned` on steps and analyses): "Plan a step" on the sample page; shown dashed on the
   timeline, left out of search, exports, rates and inheritance (`lineage.own_items(planned=False)` by default) until
   "Mark as done". The Deposition form works the duration out from Target thickness ÷ Rate used for the time, with
@@ -88,6 +92,13 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
 - **Missing / destroyed** (`Sample.condition` `missing`/`destroyed`, `condition_on`, `condition_note`; `POST /samples/{id}/condition`,
   anyone who can edit): a badge and notice on the page, list, printout and manifesto; the record stays. In `sample.json`,
   CSV, Import and Update; logged as `sample_condition`.
+- **Calendar** (`routers/calendar.py`, rules in `bookings.py`, `models.Equipment`/`Booking`/`BookingSample`): book
+  equipment from–to (lab time, naive Europe/Lisbon), or "All day" = `DAY_START`–`DAY_END` (08–20, `models.py`) of one day; no overlap on the same equipment (`bookings.clash`); booker,
+  equipment's responsible or admin may change/cancel (others → e-mail + activity log); admins can book for, or
+  give a booking to, someone else ("Booked for"). `Equipment.weekends` off (the Agilent): no booking touching Sat/Sun. Week grid server-rendered
+  (`week_grid` lanes). Equipment kept by admins at `/admin/equipment` (`routers/equipment.py`, retire if booked).
+  Read-only `.ics` feeds `/calendar/feed/{all|<id>}.ics?key=` (HMAC of `SECRET_KEY`) for Google Calendar to subscribe.
+  Sample page "Bookings" row; not in `sample.json`.
 - **Search and CSV export** (`routers/search.py`, `export.py`), suggestions inbox, e-mail notifications. Search filters
   by study too; ticked samples survive a new search (`sel` in the form, "Also selected" box above the results).
 - **Backup**: each sample's `sample.json` is rewritten next to its files in `uploads/` (`sample_backup.py`).

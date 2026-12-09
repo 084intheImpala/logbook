@@ -27,6 +27,20 @@ except ImportError:  # pragma: no cover - depends on the environment
 # Formats every browser can display directly
 BROWSER_FORMATS = {"JPEG", "PNG", "GIF", "WEBP"}
 
+# MIME types shown as photos (a preview in the gallery); anything else is a
+# file. Not every image/*: Windows calls .raw "image/x-…-raw" (camera raw), and
+# browsers send that for XRD scans and other data files with the same ending.
+PHOTO_TYPES = {"image/jpeg", "image/pjpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/tiff",
+               "image/heic", "image/heif", "image/avif", "image/svg+xml"}
+# Of those, what a browser shows by itself (the rest are downloaded)
+INLINE_TYPES = {"image/jpeg", "image/pjpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/avif",
+                "image/svg+xml", "application/pdf"}
+
+
+def is_photo(attachment) -> bool:
+    """Whether an attachment (anything with a mime_type) is shown as a photo."""
+    return (attachment.mime_type or "").split(";")[0].strip().lower() in PHOTO_TYPES
+
 
 def available() -> bool:
     return Image is not None

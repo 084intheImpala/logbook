@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.images import is_photo
 from backend.auth import can_view, can_view_shared, is_co_owner, require_login
 from backend.config import settings
 from backend.database import get_db
@@ -25,8 +26,6 @@ def _back(procedure: Procedure, anchor: str = "") -> RedirectResponse:
     return RedirectResponse(f"/procedures/{procedure.id}{anchor}", status_code=303)
 
 
-def _is_image(attachment: Attachment) -> bool:
-    return (attachment.mime_type or "").startswith("image/")
 
 
 async def _attachments(db: AsyncSession, procedure_id: int) -> list[Attachment]:
@@ -92,7 +91,7 @@ async def _form(request, db, current_user, procedure, error=None, status_code=20
         "technique": procedure.technique_key if procedure is not None and procedure.id else technique,
         "attachments": attachments,
         # The photos "Insert figure" can put in the text, as ![name](/files/<id>)
-        "figures": [a for a in attachments if _is_image(a)],
+        "figures": [a for a in attachments if is_photo(a)],
     }, status_code=status_code)
 
 
@@ -175,7 +174,7 @@ async def _page(request: Request, db: AsyncSession, procedure_id: int, current_u
     owner = is_co_owner(current_user, procedure)
     return {
         "request": request, "current_user": current_user, "procedure": procedure, "is_owner": owner,
-        "photos": [a for a in attachments if _is_image(a)], "files": [a for a in attachments if not _is_image(a)],
+        "photos": [a for a in attachments if is_photo(a)], "files": [a for a in attachments if not is_photo(a)],
         "uses": (await _uses(db, current_user, [procedure_id]))[procedure_id],
         "owner_candidates": [u for u in (await db.execute(
             select(User).order_by(User.name, User.username))).scalars() if u.id not in taken] if owner else [],

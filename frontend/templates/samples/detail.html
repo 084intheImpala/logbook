@@ -95,6 +95,15 @@
         {% endif %}
       </dd>
       {% endif %}
+      {% if can_view %}
+      <dt class="text-gray-400">{{ _("Bookings") }}</dt>
+      <dd id="bookings" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-gray-700">
+        {% for b in bookings[:5] %}<a href="/calendar/{{ b.id }}" class="hover:underline {% if b.end < now %}text-gray-500{% else %}text-blue-600{% endif %}">{{ b.equipment.name }}, {{ b.start.strftime("%Y-%m-%d %H:%M") }}</a>{{ "," if not loop.last }}{% endfor %}
+        {% if bookings|length > 5 %}<span class="text-xs text-gray-400">{{ _("and {n} more", n=bookings|length - 5) }}</span>{% endif %}
+        {% if not bookings %}<span class="text-gray-400">—</span>{% endif %}
+        <a href="/calendar/new?sample={{ sample.code|urlencode }}" class="text-xs text-blue-600 hover:underline">{{ _("Book equipment for it") }}</a>
+      </dd>
+      {% endif %}
       {% if sample.external_id %}
       <dt class="text-gray-400">{% if sample.sample_type == "project" %}{{ _("Their sample ID, or product / batch no.") }}{% else %}{{ _("External ID") }}{% endif %}</dt>
       <dd class="text-gray-700 font-mono">{{ sample.external_id }}</dd>
@@ -166,6 +175,11 @@
     <a href="/samples/{{ sample.id }}/print" target="_blank"
        title="{{ _("Everything on this page, laid out to print or save as a PDF to go with the sample") }}"
        class="text-sm border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50">🖨 {{ _("Print / PDF") }}</a>
+    {% if can_view %}
+    <a href="/samples/{{ sample.id }}/files"
+       title="{{ _("All this sample's photos and files on one page: tick several to delete or move them, or rename them") }}"
+       class="text-sm border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50">📎 {{ _("Manage files") }}</a>
+    {% endif %}
     {% if can_edit %}
     <a href="/samples/{{ sample.id }}/edit"
        class="text-sm border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50">{{ _("Edit") }}</a>
@@ -775,11 +789,13 @@
       if (input.files.length) submit(input.form, input.files.length);
     }));
 
-  // Dropped files: images are treated as photos, everything else as files.
+  // Dropped files: pictures are treated as photos, everything else as files.
+  // Not every image/*: Windows calls .raw (XRD scans) a camera-raw image.
+  const photoTypes = new Set({{ PHOTO_TYPES|tojson }});
   function drop(form, files) {
     if (!files.length) return;
     const photos = new DataTransfer(), others = new DataTransfer();
-    [...files].forEach(f => (f.type.startsWith('image/') ? photos : others).items.add(f));
+    [...files].forEach(f => (photoTypes.has(f.type.toLowerCase()) ? photos : others).items.add(f));
     form.querySelector('input[name=photos]').files = photos.files;
     form.querySelector('input[name=files]').files = others.files;
     submit(form, files.length);

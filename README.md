@@ -154,6 +154,9 @@ Study             (several samples; co-owners; personal / team / public)
       └── Attachment (photos, files)
 Procedure         (how someone does a technique, written in Markdown, with files; co-owners;
                    for a step / analysis type or general; steps and analyses can say they followed one)
+Equipment         (what people book on the Calendar: name, where, colour, who's responsible; can be retired)
+ └── Booking      (from–to on one piece of equipment, by one person, what for; never overlapping)
+      └── BookingSample (a sample the booking is for)
 ```
 
 ### Sample IDs
@@ -299,8 +302,24 @@ Duration, keeping any changes an admin made to it.
 Each step and analysis card on a sample's page has **📷 Add photos** (opens
 the camera or gallery on a phone; pick several at once) and **📎 Attach
 files**. Uploads start as soon as files are chosen, and you can also drag
-files onto a card (images count as photos). The step and analysis forms take
+files onto a card (pictures count as photos). The step and analysis forms take
 photos and files too.
+
+Only pictures (JPEG, PNG, GIF, WebP, BMP, TIFF, HEIC, AVIF, SVG:
+`images.PHOTO_TYPES`) are shown as photos; anything else is a file, whatever
+type the browser says it is. Windows calls `.raw` a camera-raw image, so
+browsers send XRD `.raw` scans as `image/x-…-raw`: they are stored as files.
+
+**📎 Manage files** on a sample's page (`/samples/{id}/files`,
+`routers/sample_files.py`) lists all its photos and files on one page, grouped
+by the sample itself (spec sheet) and each of its steps and analyses. Tick
+several (or a whole entry, or all) to **Delete ticked** (to the trash, as
+below) or to **Move** them to another of its entries (e.g. uploaded to the
+wrong step); or change names in their boxes and **Save names** (a name with
+no extension keeps the old one). Moving or renaming also moves the file in
+`uploads/` to match, unless other entries share it. Only the files you could
+change on the sample page can be ticked; a piece's inherited entries are
+managed on the sample they're recorded on.
 
 To take notes while an analysis is running, use **💾 Save** next to **Notes**
 on the step or analysis form (or Ctrl+S): it saves and brings you back to the
@@ -849,6 +868,61 @@ renamed), has its files and a `procedure.json`, written like `sample.json`:
 `updated_at`, `created_by`, `owners` and `files`. Which entries followed it
 is in their samples' `sample.json` (`procedure` on each entry).
 
+## Calendar: booking equipment
+
+The **Calendar** tab (`/calendar`, `routers/calendar.py`, rules in
+`backend/bookings.py`) is where people book time on the lab's equipment. It
+shows a week (Monday to Sunday, 08:00–20:00), each booking a block in its
+equipment's colour with who booked it and what for; bookings at the same time
+on different equipment sit side by side, and your own are outlined. Tick
+pieces of equipment above it to see only those; **‹ Today ›** and the date
+box move between weeks.
+
+**Booking.** **+ New booking**, or a click on a free hour (with the
+equipment filled in if only one is ticked), opens the form: equipment, from,
+to (they can be on different days, e.g. an overnight anneal), what for, and
+optionally the IDs of the samples it is for (only samples you can see).
+**All day** instead books 08:00–20:00 on one day (`DAY_START`/`DAY_END` in
+`models.py`, also the hours the week shows), with just the day to pick. Two
+bookings on the same equipment can't overlap: the form says who already has
+it and when. One may start when the other ends. Times are lab time
+(Europe/Lisbon).
+
+**Who can change it.** Anyone logged in can book and see every booking.
+Only whoever booked it, the equipment's **responsible** person, or an admin
+can change or cancel a booking; when one of the last two does, the booker is
+told by e-mail and the activity log records it. Admins also get a **Booked
+for** list on the form: they can book for someone else, or give an existing
+booking to someone else. The booking is then that person's as if they had made
+it (they can change it, it's among their upcoming bookings). They get an
+e-mail, and the old booker is told theirs was cancelled. The sample page has a
+**Bookings** row listing the bookings that name the sample, with **Book
+equipment for it**.
+
+**Equipment.** Admins keep the list under **Admin → Equipment for the
+calendar** (`/admin/equipment`, `routers/equipment.py`): name, where it is,
+who is responsible, colour, notes, and **Can be booked at weekends**. Without
+that tick, no booking on it may take in any of a Saturday or Sunday (ending at
+Saturday 00:00 is fine): the form says so. The Agilent B1500A starts without
+it (migration `0028`). Equipment that has bookings can't be
+deleted, only **retired**: it can't be booked any more, but its bookings stay.
+The list starts (migration `0027`) with the Agilent B1500A only. It is
+separate from the equipment dropdowns on the step and analysis forms:
+adding equipment here doesn't change them, and the other way round.
+
+**In Google Calendar (or Outlook, or a phone).** The bottom of the Calendar
+page lists calendar feed addresses (iCalendar `.ics`): one with all the
+equipment and one per piece. In Google Calendar (e.g. the logbook's Google
+account): *Other calendars → + → From URL*, paste the address. The feed is
+read-only and Google refreshes it every few hours, so bookings are made in
+the logbook, not in Google. A feed needs no login: its address carries a key
+made from `SECRET_KEY` (changing `SECRET_KEY` changes the addresses), so
+share it only inside the lab. Feeds go back 90 days.
+
+The tables are `equipment`, `bookings` and `booking_samples` (migrations
+`0027`, `0028`). Bookings aren't in `sample.json`: they are scheduling, not the
+sample's history.
+
 ## Access and sharing
 
 Every logged-in user sees every sample's summary: ID, label, type,
@@ -1258,7 +1332,9 @@ That copies the whole form onto them, so if it would change or clear a value
 another sample already has, you're shown which and asked first;
 each copy keeps its own place in its sample's timeline.
 The list starts with sibling samples (cut from the same step), then the
-same researcher's newest samples, then the rest. For a series where one
+same researcher's newest samples, then the rest. Pieces show their whole
+label, sample › piece › sub-piece (`lineage.full_labels`), and the filter
+searches it. For a series where one
 parameter changes, tick **What differs between samples?** in that section:
 every ticked sample (and the current one) gets a box for it, and Enter moves
 to the next sample's box. Empty boxes keep the common value. Only the chosen

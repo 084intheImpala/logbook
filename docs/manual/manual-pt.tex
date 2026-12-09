@@ -106,6 +106,7 @@ A barra lateral à esquerda (um botão de menu no telemóvel) tem:
 \menu{Amostras}       & Todas as amostras do laboratório, das mais recentes para as mais antigas, com os pedaços agrupados sob a amostra de que foram cortados. \\
 \menu{Estudos}        & Estudos que reúnem várias amostras, referências e notas (Secção~\ref{sec:studies}). \\
 \menu{Procedimentos}  & Como cada pessoa faz uma técnica, passo a passo (Secção~\ref{sec:procedures}). \\
+\menu{Calendário}     & Reservar tempo nos equipamentos (Secção~\ref{sec:calendar}). \\
 \menu{Pesquisa}       & Filtrar, agrupar, partilhar e exportar amostras. \\
 \menu{Adicionar ficheiros} & Juntar as mesmas fotografias ou ficheiros a várias entradas de uma vez (Secção~\ref{sec:files}). \\
 \menu{Substratos}     & A biblioteca partilhada de substratos a partir dos quais se fazem as amostras. \\
@@ -587,6 +588,8 @@ si como um ensaio (``Também em: \ldots'' na página da amostra).
         dessa amostra (por exemplo, os seus dados).
   \item A lista começa pelas amostras irmãs (cortadas do mesmo passo),
         depois as mais recentes do mesmo investigador, e por fim as outras.
+        Os pedaços mostram o rótulo completo, amostra › pedaço › sub-pedaço,
+        e o filtro procura também nele.
   \item Numa série em que um parâmetro muda, marque-o em \ui{O que difere
         entre amostras?}: cada amostra marcada (e a atual) ganha uma caixa
         para esse parâmetro, e Enter passa à caixa da amostra seguinte. Uma
@@ -621,7 +624,20 @@ assim que os ficheiros são escolhidos.
 \end{description}
 
 As imagens têm uma miniatura na cronologia; clique nela para abrir o
-ficheiro completo.
+ficheiro completo. Só as imagens propriamente ditas (JPEG, PNG, GIF, WebP,
+BMP, TIFF, HEIC, AVIF, SVG) aparecem como fotografias: os \texttt{.raw} de
+XRD, que o Windows apresenta como imagens de câmara, ficam como ficheiros.
+
+\paragraph{Gerir ficheiros.} O botão \ui{Gerir ficheiros} na página da
+amostra mostra todas as suas fotografias e ficheiros numa só página,
+agrupados pela própria amostra (ficha técnica) e por cada passo e análise.
+Marque vários (ou uma entrada inteira, ou todos) e carregue em \ui{Apagar
+os marcados} (vão para o lixo, como abaixo) ou escolha uma entrada em
+\ui{Passar para\ldots} e carregue em \ui{Passar}, por exemplo para
+ficheiros enviados para o passo errado. Para mudar nomes, altere-os nas
+caixas e carregue em \ui{Gravar nomes}; um nome sem extensão mantém a
+anterior. Os ficheiros dos passos herdados de um pedaço gerem-se na amostra
+onde foram registados.
 
 Cada ficheiro é guardado uma só vez. Se enviar um ficheiro igual a um que já
 está no logbook, mesmo com outro nome ou noutra amostra, a entrada passa a
@@ -1147,6 +1163,47 @@ tem uma pasta \texttt{uploads/procedures/<id>-<título>/} com os seus
 ficheiros e um \texttt{procedure.json}.
 
 %=====================================================================
+\section{Calendário: reservar equipamentos}\label{sec:calendar}
+%=====================================================================
+
+O separador \menu{Calendário} serve para reservar tempo nos equipamentos do
+laboratório. Mostra uma semana (de segunda a domingo, das 8h às 20h); cada
+reserva é um bloco com a cor do equipamento, quem o reservou e para quê. As
+reservas à mesma hora em equipamentos diferentes ficam lado a lado, e as suas
+têm um contorno. Marque equipamentos por cima do calendário para ver só
+esses; \ui{‹}, \ui{Hoje}, \ui{›} e a caixa de data mudam de semana.
+
+\paragraph{Reservar.} \ui{+ Nova reserva}, ou um clique numa hora livre
+(com o equipamento já escolhido se só estiver um marcado), abre o
+formulário: equipamento, de, até (podem ser dias diferentes, por exemplo um
+recozimento durante a noite), para quê e, se quiser, os IDs das amostras a
+que se destina (só amostras que pode ver). Com \ui{O dia todo} marcado
+basta escolher o dia: a reserva fica das 8h às 20h. Duas reservas do mesmo
+equipamento não se podem sobrepor: o formulário diz quem já o tem e quando.
+Uma pode começar à hora em que a outra acaba. Alguns equipamentos (o Agilent
+B1500A) não se reservam ao fim de semana. As horas são as de Lisboa.
+
+\paragraph{Quem pode alterar.} Todos veem todas as reservas e podem
+reservar. Só quem fez a reserva, o \ui{Responsável} pelo equipamento ou um
+administrador a pode alterar ou cancelar; quando são estes dois últimos, quem
+a fez recebe um email e fica registado na atividade. Os administradores têm
+ainda, no formulário, a lista \ui{Reservado para}: podem reservar para outra
+pessoa, ou passar uma reserva existente a outra pessoa. A reserva fica dessa
+pessoa como se a tivesse feito ela (pode alterá-la e aparece nas suas próximas
+reservas); recebe um email, e quem a tinha é avisado de que foi cancelada. A página da amostra tem
+uma linha \ui{Reservas} com as reservas que a indicam, e \ui{Reservar
+equipamento para ela}.
+
+\paragraph{No Google Calendar (ou no Outlook, ou no telemóvel).} No fundo da
+página do calendário, \ui{Mostrar os endereços} dá um endereço com todos os
+equipamentos e um por equipamento. No Google Calendar (por exemplo na conta
+Google do logbook): \emph{Outros calendários} $\rightarrow$ \ui{+}
+$\rightarrow$ \emph{A partir do URL}, e cole o endereço. Só serve para ver:
+o Google atualiza-o de poucas em poucas horas, por isso as reservas fazem-se
+no logbook. Quem tiver um endereço pode ler as reservas sem entrar no
+logbook, por isso partilhe-o só dentro do laboratório.
+
+%=====================================================================
 \section{Pesquisa e exportação}\label{sec:search}
 %=====================================================================
 
@@ -1212,7 +1269,7 @@ quando o fizerem, e pode responder de volta.
 \label{sec:admin}
 %=====================================================================
 
-As \menu{Configurações} têm três partes.
+As \menu{Configurações} têm estas partes.
 
 \begin{description}
   \item[Utilizadores] Criar contas (a palavra-passe temporária é enviada
@@ -1230,6 +1287,13 @@ As \menu{Configurações} têm três partes.
     altera os dados já guardados.
   \item[Exportar a base de dados completa (CSV)] Tudo, independentemente
     da partilha.
+  \item[Equipamentos do calendário] Os equipamentos que se podem reservar no
+    \menu{Calendário} (Secção~\ref{sec:calendar}): nome, onde está, o
+    responsável (que pode alterar ou cancelar qualquer reserva dele), cor,
+    notas e \ui{Pode ser reservado ao fim de semana}. Sem esta opção nenhuma
+    reserva dele pode apanhar um sábado ou um domingo (é o caso do Agilent
+    B1500A). Um equipamento com reservas não se elimina: \ui{Retirado} deixa de
+    poder ser reservado, mas as reservas ficam.
 \end{description}
 
 A \menu{Caixa de entrada} reúne as sugestões de todos; responda, e
