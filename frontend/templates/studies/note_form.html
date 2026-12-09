@@ -7,7 +7,7 @@
     <a href="/studies/{{ study.id }}" class="hover:underline">{{ study.title }}</a>
   </div>
   <h1 class="text-2xl font-bold mb-6">{{ _("Edit note") }}</h1>
-  <form method="post" action="/studies/{{ study.id }}/notes/{{ note.id }}/edit" enctype="multipart/form-data"
+  <form method="post" id="study-note-form" action="/studies/{{ study.id }}/notes/{{ note.id }}/edit" enctype="multipart/form-data"
         class="bg-white rounded-xl border border-gray-200 shadow-sm p-6 space-y-4">
     {% set today = None %}
     {% include "studies/_note_fields.html" %}
@@ -21,4 +21,6 @@
     </div>
   </form>
 </div>
+{% import "_save_stay.html" as save_stay with context %}
+{{ save_stay.script('study-note-form', 'study-note-text', 'study-note-photos', markdown=True) }}
 {% endblock %}

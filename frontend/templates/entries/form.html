@@ -7,6 +7,7 @@
 {% block content %}
 {% from "_performer.html" import performer_field, date_field with context %}
 {% from "_params.html" import fields, choice_input with context %}
+{% import "_save_stay.html" as save_stay with context %}
 {% set input_cls = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 " ~ ring %}
 <div class="max-w-2xl">
   <div class="text-xs text-gray-400 mb-4">
@@ -145,18 +146,12 @@
     <div id="notes">
       <div class="flex items-center gap-3 mb-1">
         <label for="notes-text" class="text-sm font-medium text-gray-700">{{ _("Notes") }}</label>
-        <input type="hidden" name="stay" id="stay" value="">
-        <button type="button" id="save-stay"
-                title="{{ _("Save and stay on this page, to go on writing (Ctrl+S)") }}"
-                class="text-xs font-medium px-3 py-1 rounded-lg border {{ 'border-blue-300 text-blue-700 hover:bg-blue-50' if is_step else 'border-emerald-300 text-emerald-700 hover:bg-emerald-50' }}">
-          💾 {{ _("Save") }}
-        </button>
-        {% if saved %}<span id="saved-at" class="text-xs text-gray-400">{{ _("Saved") }}</span>{% endif %}
+        {{ save_stay.save_button(saved, 'border-blue-300 text-blue-700 hover:bg-blue-50' if is_step else 'border-emerald-300 text-emerald-700 hover:bg-emerald-50') }}
       </div>
       <textarea id="notes-text" name="notes" rows="{{ 8 if saved else 3 }}" placeholder="{{ _("Additional observations") }}"
                 class="{{ input_cls }}">{{ entry.notes or '' if entry else '' }}</textarea>
       <p class="text-xs text-gray-400 mt-1">{{ _("Paste a screenshot (Ctrl+V) to add it to the photos; Save keeps you here while you take notes.") }}</p>
-      <div id="pasted" class="hidden flex-wrap gap-2 mt-2"></div>
+      {{ save_stay.pasted_previews() }}
     </div>
 
     <!-- Photos and files -->
@@ -550,74 +545,8 @@
   })();
   {% endif %}
 
-  // Taking notes during an analysis: "Save" next to Notes (or Ctrl+S) saves and
-  // comes back here; a pasted screenshot goes into the Photos field, shown below the notes.
-  const photosInput = document.getElementById('photos-input');
-  const pasted = document.getElementById('pasted');
-  const notes = document.getElementById('notes-text');
-  const stay = document.getElementById('stay');
-  function saveAndStay() {
-    stay.value = '1';
-    form.requestSubmit();   // checks the required fields first
-  }
-  // The main button (also Enter in a field) saves and goes back to the sample, as before
-  form.querySelectorAll('button[type="submit"]').forEach(b => b.addEventListener('click', () => { stay.value = ''; }));
-  document.getElementById('save-stay').addEventListener('click', saveAndStay);
-  document.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveAndStay(); }
-  });
-  if (new URLSearchParams(location.search).has('saved')) {
-    const at = document.getElementById('saved-at');
-    if (at) at.textContent += ' ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
-    history.replaceState(null, '', location.pathname + location.hash);   // a reload doesn't say it again
-    notes.focus();
-    notes.setSelectionRange(notes.value.length, notes.value.length);
-    notes.scrollTop = notes.scrollHeight;
-  }
-  function stamp() {
-    const d = new Date(), p = n => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-  }
-  function showPasted() {
-    pasted.replaceChildren(...[...photosInput.files].map((file, i) => {
-      const box = Object.assign(document.createElement('div'), {className: 'relative border border-gray-200 rounded p-1 bg-gray-50 text-xs'});
-      const img = Object.assign(document.createElement('img'), {src: URL.createObjectURL(file), className: 'h-20 rounded', alt: file.name});
-      const name = Object.assign(document.createElement('div'), {className: 'text-gray-500 max-w-[10rem] truncate', textContent: file.name});
-      const remove = Object.assign(document.createElement('button'), {
-        type: 'button', className: 'absolute top-0 right-1 text-gray-400 hover:text-red-500 font-bold',
-        textContent: '×', title: {{ _("Remove")|tojson }}});
-      remove.addEventListener('click', () => {
-        const keep = new DataTransfer();
-        [...photosInput.files].forEach((f, j) => { if (j !== i) keep.items.add(f); });
-        photosInput.files = keep.files;
-        showPasted();
-      });
-      box.append(img, name, remove);
-      return box;
-    }).filter((_, i) => photosInput.files[i].type.startsWith('image/')));
-    pasted.classList.toggle('hidden', !pasted.children.length);
-    pasted.classList.toggle('flex', !!pasted.children.length);
-  }
-  photosInput.addEventListener('change', showPasted);
-  document.addEventListener('paste', e => {
-    const images = [...(e.clipboardData ? e.clipboardData.files : [])].filter(f => f.type.startsWith('image/'));
-    if (!images.length) return;   // text is pasted as usual
-    e.preventDefault();
-    const all = new DataTransfer();
-    [...photosInput.files].forEach(f => all.items.add(f));
-    const taken = new Set([...photosInput.files].map(f => f.name));
-    images.forEach(f => {
-      const ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
-      let name = `screenshot_${stamp()}.${ext}`;
-      for (let n = 2; taken.has(name); n++) name = `screenshot_${stamp()}_${n}.${ext}`;
-      taken.add(name);
-      all.items.add(new File([f], name, {type: f.type}));
-    });
-    photosInput.files = all.files;
-    showPasted();
-  });
-
   sync();
 })();
 </script>
+{{ save_stay.script('entry-form', 'notes-text', 'photos-input') }}
 {% endblock %}

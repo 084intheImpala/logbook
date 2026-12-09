@@ -1,0 +1,116 @@
+{# "Save" that keeps you on the form (to go on writing notes), and screenshots pasted with Ctrl+V.
+   Used by the step/analysis form, procedures and study notes.
+
+   save_button(saved, colors): a hidden `stay` field and the button; the server sends a form saved
+     with stay=1 back to its edit page with ?saved=1, and `saved` shows "Saved <time>".
+   pasted_previews(): where pasted screenshots are shown, with × to take one out.
+   script(form_id, text_id, photos_id, markdown=False, whole_page=True): wires it up. A screenshot goes
+     into the photos field as screenshot_<date>_<time>.png; with `markdown` it is also put in the text at
+     the cursor as ![name](pasted:<file name>), which the server turns into /files/<id> (utils.link_pasted).
+     With whole_page=False (a form on a bigger page) Ctrl+S and Ctrl+V only work inside the form. #}
+
+{% macro save_button(saved=False, colors="border-blue-300 text-blue-700 hover:bg-blue-50") %}
+<input type="hidden" name="stay" class="stay" value="">
+<button type="button" class="save-stay text-xs font-medium px-3 py-1 rounded-lg border {{ colors }}"
+        title="{{ _("Save and stay on this page, to go on writing (Ctrl+S)") }}">💾 {{ _("Save") }}</button>
+{% if saved %}<span class="saved-at text-xs text-gray-400">{{ _("Saved") }}</span>{% endif %}
+{% endmacro %}
+
+{% macro pasted_previews() %}
+<div class="pasted hidden flex-wrap gap-2 mt-2"></div>
+{% endmacro %}
+
+{% macro script(form_id, text_id, photos_id, markdown=False, whole_page=True) %}
+<script>
+(() => {
+  const form = document.getElementById({{ form_id|tojson }});
+  const text = document.getElementById({{ text_id|tojson }});
+  const photos = document.getElementById({{ photos_id|tojson }});
+  const stay = form.querySelector('.stay'), pasted = form.querySelector('.pasted');
+  const wholePage = {{ whole_page|tojson }};
+
+  function saveAndStay() {
+    stay.value = '1';
+    form.requestSubmit();   // checks the required fields first
+  }
+  form.querySelector('.save-stay').addEventListener('click', saveAndStay);
+  // The form's own button (also Enter in a field) saves and leaves, as before
+  form.querySelectorAll('button[type="submit"], button:not([type])').forEach(b =>
+    b.addEventListener('click', () => { stay.value = ''; }));
+  document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return;
+    if (!wholePage && !form.contains(document.activeElement)) return;
+    e.preventDefault();
+    saveAndStay();
+  });
+
+  // Back from Save: say when, and put the cursor at the end of the text
+  const savedAt = form.querySelector('.saved-at');
+  if (savedAt && new URLSearchParams(location.search).has('saved')) {
+    savedAt.textContent += ' ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+    history.replaceState(null, '', location.pathname + location.hash);   // a reload doesn't say it again
+    text.focus();
+    text.setSelectionRange(text.value.length, text.value.length);
+    text.scrollTop = text.scrollHeight;
+  }
+
+  function stamp() {
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  }
+  function showPasted() {
+    const boxes = [];
+    [...photos.files].forEach((file, i) => {
+      if (!file.type.startsWith('image/')) return;
+      const box = Object.assign(document.createElement('div'), {className: 'relative border border-gray-200 rounded p-1 bg-gray-50 text-xs'});
+      const img = Object.assign(document.createElement('img'), {src: URL.createObjectURL(file), className: 'h-20 rounded', alt: file.name});
+      const name = Object.assign(document.createElement('div'), {className: 'text-gray-500 max-w-[10rem] truncate', textContent: file.name});
+      const remove = Object.assign(document.createElement('button'), {
+        type: 'button', className: 'absolute top-0 right-1 text-gray-400 hover:text-red-500 font-bold',
+        textContent: '×', title: {{ _("Remove")|tojson }}});
+      remove.addEventListener('click', () => {
+        const keep = new DataTransfer();
+        [...photos.files].forEach((f, j) => { if (j !== i) keep.items.add(f); });
+        photos.files = keep.files;
+        showPasted();
+      });
+      box.append(img, name, remove);
+      boxes.push(box);
+    });
+    pasted.replaceChildren(...boxes);
+    pasted.classList.toggle('hidden', !boxes.length);
+    pasted.classList.toggle('flex', !!boxes.length);
+  }
+  photos.addEventListener('change', showPasted);
+
+  document.addEventListener('paste', e => {
+    if (!wholePage && !form.contains(e.target)) return;
+    const images = [...(e.clipboardData ? e.clipboardData.files : [])].filter(f => f.type.startsWith('image/'));
+    if (!images.length) return;   // text is pasted as usual
+    e.preventDefault();
+    const all = new DataTransfer();
+    [...photos.files].forEach(f => all.items.add(f));
+    const taken = new Set([...photos.files].map(f => f.name));
+    const names = [];
+    images.forEach(f => {
+      const ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+      let name = `screenshot_${stamp()}.${ext}`;
+      for (let n = 2; taken.has(name); n++) name = `screenshot_${stamp()}_${n}.${ext}`;
+      taken.add(name);
+      names.push(name);
+      all.items.add(new File([f], name, {type: f.type}));
+    });
+    photos.files = all.files;
+    showPasted();
+    {% if markdown %}
+    // In the text where the cursor is, as a paragraph of its own
+    const start = text.selectionStart, end = text.selectionEnd, before = text.value.slice(0, start);
+    const lead = before === '' ? '' : before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
+    const tail = text.value.slice(end).startsWith('\n') ? '\n' : '\n\n';
+    const links = names.map(n => `![${n.replace(/\.[^.]+$/, '')}](pasted:${n})`).join('\n\n');
+    text.setRangeText(lead + links + tail, start, end, 'end');
+    {% endif %}
+  });
+})();
+</script>
+{% endmacro %}

@@ -389,12 +389,14 @@
   {% if is_owner %}
   <details class="mt-4 bg-white rounded-xl border border-gray-200 shadow-sm">
     <summary class="px-4 py-2.5 text-sm font-medium text-blue-600 cursor-pointer">+ {{ _("Add a note") }}</summary>
-    <form method="post" action="/studies/{{ study.id }}/notes" enctype="multipart/form-data" class="px-4 pb-4 space-y-3">
+    <form method="post" id="study-note-form" action="/studies/{{ study.id }}/notes" enctype="multipart/form-data" class="px-4 pb-4 space-y-3">
       {% set note, about = None, None %}
       {% include "studies/_note_fields.html" %}
       <button class="bg-blue-600 text-white text-sm px-4 py-2 rounded-lg hover:bg-blue-700">{{ _("Add note") }}</button>
     </form>
   </details>
+  {% import "_save_stay.html" as save_stay with context %}
+  {{ save_stay.script('study-note-form', 'study-note-text', 'study-note-photos', markdown=True, whole_page=False) }}
   {% endif %}
 </section>
 {% endblock %}

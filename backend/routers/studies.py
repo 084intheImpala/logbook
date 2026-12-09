@@ -20,7 +20,7 @@ from backend.params import parse_date
 from backend.studies import (NOTE_FILES, REFERENCE_FILES, STUDY_FILES, can_view_study, is_study_owner, load_study, move_note,
                              ordered_notes, place_note, visible_studies)
 from backend.templating import templates
-from backend.utils import chosen_files, delete_attachment, save_upload
+from backend.utils import chosen_files, delete_attachment, link_pasted, save_upload
 
 router = APIRouter(prefix="/studies", tags=["studies"])
 
@@ -562,21 +562,35 @@ async def delete_reference(study_id: int, reference_id: int, db: AsyncSession = 
 
 # ── Notes ────────────────────────────────────────────────────────────────────
 
-async def _save_files(db, current_user, entity_type: str, entity_id: int, photos, files):
-    """Save the photos and files of a note, a reference or the study itself."""
+async def _save_files(db, current_user, entity_type: str, entity_id: int, photos, files) -> dict[str, int]:
+    """Save the photos and files of a note, a reference or the study itself.
+    Returns the photos' attachment ids by the name they were uploaded with (for utils.link_pasted)."""
     photos, files = chosen_files(photos), chosen_files(files)
     for f in photos + files:
         if f.size is not None and f.size > settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024:
             raise HTTPException(status_code=413, detail=f"{f.filename} exceeds the {settings.MAX_UPLOAD_SIZE_MB} MB limit")
+    saved = {}
     for f in photos:
-        await save_upload(f, entity_type, entity_id, db, uploaded_by=current_user.username, photo=True)
+        name = f.filename
+        att = await save_upload(f, entity_type, entity_id, db, uploaded_by=current_user.username, photo=True)
+        if att:
+            await db.flush()
+            saved[name] = att.id
     for f in files:
         await save_upload(f, entity_type, entity_id, db, uploaded_by=current_user.username)
+    return saved
+
+
+def _after_note(study: Study, note: StudyNote, stay) -> RedirectResponse:
+    """To the note on the study's page, or to its form after "Save" (stay=1), to go on writing."""
+    if stay:
+        return RedirectResponse(f"/studies/{study.id}/notes/{note.id}/edit?saved=1", status_code=303)
+    return _back(study, f"#note-{note.id}")
 
 
 @router.post("/{study_id}/notes")
 async def add_note(request: Request, study_id: int, noted_on: str = Form(""), title: str = Form(""),
-                   text: str = Form(""), about: str = Form(""),
+                   text: str = Form(""), about: str = Form(""), stay: str = Form(""),
                    photos: list[UploadFile | str] = File([]), files: list[UploadFile | str] = File([]),
                    db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
     study = await load_study(db, study_id, current_user, "owner")
@@ -589,9 +603,9 @@ async def add_note(request: Request, study_id: int, noted_on: str = Form(""), ti
     db.add(note)
     await db.flush()
     await place_note(db, note)
-    await _save_files(db, current_user, NOTE_FILES, note.id, photos, files)
+    note.text = link_pasted(note.text, await _save_files(db, current_user, NOTE_FILES, note.id, photos, files))
     await db.commit()
-    return _back(study, f"#note-{note.id}")
+    return _after_note(study, note, stay)
 
 
 @router.get("/{study_id}/notes/{note_id}/edit", response_class=HTMLResponse)
@@ -605,12 +619,13 @@ async def edit_note_form(request: Request, study_id: int, note_id: int, db: Asyn
         "request": request, "current_user": current_user, "study": study, "note": note,
         "entries": await _entries(request, db, current_user, _visible_samples(current_user, study)),
         "about": _about_key(note), "attachments": attachments, "papers": await _references(db, study_id),
+        "saved": bool(request.query_params.get("saved")),
     })
 
 
 @router.post("/{study_id}/notes/{note_id}/edit")
 async def update_note(request: Request, study_id: int, note_id: int, noted_on: str = Form(""), title: str = Form(""),
-                      text: str = Form(""), about: str = Form(""),
+                      text: str = Form(""), about: str = Form(""), stay: str = Form(""),
                       photos: list[UploadFile | str] = File([]), files: list[UploadFile | str] = File([]),
                       db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
     study = await load_study(db, study_id, current_user, "owner")
@@ -621,9 +636,9 @@ async def update_note(request: Request, study_id: int, note_id: int, noted_on: s
     await _set_about(request, db, current_user, study, note, about)
     if redate:
         await place_note(db, note)
-    await _save_files(db, current_user, NOTE_FILES, note.id, photos, files)
+    note.text = link_pasted(note.text, await _save_files(db, current_user, NOTE_FILES, note.id, photos, files))
     await db.commit()
-    return _back(study, f"#note-{note.id}")
+    return _after_note(study, note, stay)
 
 
 @router.post("/{study_id}/notes/{note_id}/move")

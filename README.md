@@ -773,6 +773,9 @@ the Studies list shows it and filters by it) and four parts:
   e.g. `[TST-2026-001-A · Annealing](/samples/12#step-34)`). What concerns a single step (its parameters,
   results, files) still belongs on the step. The study's, its notes' and its references' files are
   stored under `uploads/studies/<id>-<title>/`.
+  As on the step and analysis form, **💾 Save** next to the text (or Ctrl+S) saves the note and
+  comes back to its form, to go on writing; a screenshot pasted (Ctrl+V) goes into the photos
+  and into the text at the cursor (below).
 
 **Co-owners.** Whoever creates a study is its first co-owner and can add
 others (any user with an account). Every co-owner, and admins, can change
@@ -829,6 +832,12 @@ gives. **Insert figure** next to it lists the procedure's saved photos;
 clicking one puts `![name](/files/<id>)` in the text at the cursor, so the
 photo shows there (up to the page width) on the procedure's page and its
 printable sheet (photos added in the same save can be inserted after saving).
+**💾 Save** next to the text (or Ctrl+S) saves and comes back to the form. A
+screenshot pasted on the form (Ctrl+V) goes into the photos and into the text
+at the cursor as `![screenshot_<date>_<time>](pasted:<file name>)`; on saving,
+the server points it at the saved photo, `/files/<id>` (`utils.link_pasted`;
+one whose photo was taken out with × is dropped). Study notes do the same
+(the shared `_save_stay.html`).
 **LaTeX maths**: `$2d\sin\theta = n\lambda$` within a line, `$$ … $$` on
 lines of its own (`mdit-py-plugins`' dollarmath marks it, KaTeX from a CDN
 draws it in the browser, `_katex.html`); a `$` followed by a space or a

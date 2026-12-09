@@ -17,7 +17,7 @@ from backend.models import (VISIBILITY, Analysis, AnalysisType, Attachment, Proc
                             ProcessStepType, Sample, User)
 from backend.procedures import FILES, apply_technique, load_procedure, techniques, visible_procedures
 from backend.templating import templates
-from backend.utils import chosen_files, delete_attachment, save_upload
+from backend.utils import chosen_files, delete_attachment, link_pasted, save_upload
 
 router = APIRouter(prefix="/procedures", tags=["procedures"])
 
@@ -56,14 +56,28 @@ async def _uses(db: AsyncSession, user: User, procedure_ids: list[int]) -> dict[
 
 
 async def _save_files(db: AsyncSession, user: User, procedure: Procedure, form):
+    """Saves the photos and files, and points screenshots pasted into the text at theirs."""
     photos, files = chosen_files(form.getlist("photos")), chosen_files(form.getlist("files"))
     for f in photos + files:
         if f.size is not None and f.size > settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024:
             raise HTTPException(status_code=413, detail=f"{f.filename} exceeds the {settings.MAX_UPLOAD_SIZE_MB} MB limit")
+    saved = {}
     for f in photos:
-        await save_upload(f, FILES, procedure.id, db, uploaded_by=user.username, photo=True)
+        name = f.filename
+        att = await save_upload(f, FILES, procedure.id, db, uploaded_by=user.username, photo=True)
+        if att:
+            await db.flush()
+            saved[name] = att.id
     for f in files:
         await save_upload(f, FILES, procedure.id, db, uploaded_by=user.username)
+    procedure.text = link_pasted(procedure.text, saved)
+
+
+def _after_save(procedure: Procedure, form) -> RedirectResponse:
+    """To the procedure's page, or back to the form after "Save" (stay=1), to go on writing."""
+    if form.get("stay"):
+        return RedirectResponse(f"/procedures/{procedure.id}/edit?saved=1", status_code=303)
+    return _back(procedure)
 
 
 # ── List, new, edit, delete ──────────────────────────────────────────────────
@@ -92,6 +106,7 @@ async def _form(request, db, current_user, procedure, error=None, status_code=20
         "attachments": attachments,
         # The photos "Insert figure" can put in the text, as ![name](/files/<id>)
         "figures": [a for a in attachments if is_photo(a)],
+        "just_saved": bool(procedure is not None and procedure.id and request.query_params.get("saved")),
     }, status_code=status_code)
 
 
@@ -119,7 +134,7 @@ async def create_procedure(request: Request, db: AsyncSession = Depends(get_db),
     await db.flush()
     await _save_files(db, current_user, procedure, form)
     await db.commit()
-    return _back(procedure)
+    return _after_save(procedure, form)
 
 
 @router.get("/{procedure_id}/edit", response_class=HTMLResponse)
@@ -145,7 +160,7 @@ async def update_procedure(request: Request, procedure_id: int, db: AsyncSession
     await apply_technique(db, procedure, form.get("technique", ""))
     await _save_files(db, current_user, procedure, form)
     await db.commit()
-    return _back(procedure)
+    return _after_save(procedure, form)
 
 
 @router.post("/{procedure_id}/delete")

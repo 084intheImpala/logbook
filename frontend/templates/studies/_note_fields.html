@@ -1,5 +1,6 @@
 {# The fields of a study note, for adding one (study page) and editing one (note_form.html).
    Needs: note (or None), entries (key → {label, url, depth}), papers (the study's references and publications), about (selected key), today. #}
+{% import "_save_stay.html" as save_stay with context %}
 {% set input_cls = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" %}
 <div class="grid grid-cols-[10rem_1fr] gap-4">
   <div>
@@ -16,6 +17,7 @@
 <div>
   <div class="flex items-center gap-2 mb-1">
     <label class="text-xs font-medium text-gray-600">{{ _("Note") }}</label>
+    {{ save_stay.save_button(saved) }}
     {% if entries or papers %}
     <details class="reference-picker relative ml-auto">
       <summary class="list-none cursor-pointer text-xs text-blue-600 border border-gray-300 rounded-lg px-2 py-1 hover:bg-gray-50">🔗 {{ _("Insert reference") }}</summary>
@@ -38,9 +40,11 @@
     </details>
     {% endif %}
   </div>
-  <textarea name="text" rows="5" class="note-text {{ input_cls }}"
+  <textarea name="text" id="study-note-text" rows="{{ 12 if saved else 5 }}" class="note-text {{ input_cls }}"
             placeholder="{{ _("What you read, thought or plan to do") }}">{{ note.text or '' if note else '' }}</textarea>
-  <p class="text-xs text-gray-400 mt-1">{{ _("Markdown, as in procedures: **bold**, - for a list, $…$ for an equation. Insert reference links to a paper, sample, piece, step or analysis.") }}</p>
+  <p class="text-xs text-gray-400 mt-1">{{ _("Markdown, as in procedures: **bold**, - for a list, $…$ for an equation. Insert reference links to a paper, sample, piece, step or analysis.") }}
+    {{ _("A screenshot pasted (Ctrl+V) goes in the text and the photos; Save keeps you here while you write.") }}</p>
+  {{ save_stay.pasted_previews() }}
 </div>
 <script>
 (() => {
@@ -88,6 +92,6 @@
   <p class="text-xs text-gray-400 mt-1">{{ _("Optionally, one of the study's references, one of its samples or a piece cut from one, or one of their steps or analyses: the note links to it. Details of a step belong on the step itself.") }}</p>
 </div>
 <div class="flex flex-wrap gap-6 text-sm">
-  <label class="text-gray-600">📷 {{ _("Photos") }} <input type="file" name="photos" accept="image/*" multiple class="block text-xs mt-1"></label>
+  <label class="text-gray-600">📷 {{ _("Photos") }} <input type="file" name="photos" id="study-note-photos" accept="image/*" multiple class="block text-xs mt-1"></label>
   <label class="text-gray-600">📎 {{ _("Files") }} <input type="file" name="files" multiple class="block text-xs mt-1"></label>
 </div>
