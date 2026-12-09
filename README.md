@@ -302,6 +302,13 @@ files**. Uploads start as soon as files are chosen, and you can also drag
 files onto a card (images count as photos). The step and analysis forms take
 photos and files too.
 
+To take notes while an analysis is running, use **💾 Save** next to **Notes**
+on the step or analysis form (or Ctrl+S): it saves and brings you back to the
+form, notes in focus, instead of going to the sample's page. A new entry is
+created by the first Save and edited from then on. A screenshot pasted on the
+form (Ctrl+V) goes into the Photos field, named `screenshot_<date>_<time>.png`,
+with a preview under the notes (× takes it out); it is uploaded on the next save.
+
 To add the same photos or files to several entries at once, across samples,
 use the **Add files** tab (`/attach`, `routers/attach.py`). Filter by type
 (one step or analysis type, or any step / any analysis), date range (with

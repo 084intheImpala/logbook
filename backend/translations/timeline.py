@@ -17,6 +17,10 @@ PT = {
     "key: value": "chave: valor",
     "Notes": "Notas",
     "Additional observations": "Observações adicionais",
+    "Saved": "Guardado",
+    "Save and stay on this page, to go on writing (Ctrl+S)": "Guardar e ficar nesta página, para continuar a escrever (Ctrl+S)",
+    "Paste a screenshot (Ctrl+V) to add it to the photos; Save keeps you here while you take notes.":
+        "Cole uma captura de ecrã (Ctrl+V) para a juntar às fotografias; Guardar mantém-no aqui enquanto toma notas.",
     "Photos": "Fotografias",
     "Other files": "Outros ficheiros",
     "Pick several at once; on a phone you can use the camera. Large photos are resized to {px} px.":

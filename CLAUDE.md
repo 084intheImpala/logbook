@@ -32,6 +32,8 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
 - **Timeline**: process steps and analyses share one ordered list (`timeline.py`, `position`, optional date).
   Entries have typed parameters (`params.py`, schemas in `seed_data.py`, admin-editable), shared dropdown lists
   (`choices.py`), performer, location, photos/files. One entry can be added to several samples (a "run").
+  The entry form's "Save" next to Notes (Ctrl+S; hidden `stay` field) saves and returns to the edit form
+  (`?saved=1`) for note-taking; a pasted screenshot is added to the Photos input (`entries/form.html`).
 - **Cut into pieces** (`lineage.py`, `samples.py`): a `Cut` step creates piece samples (`-A`, `-B`, `-REF`) that
   inherit the parent's timeline up to the cut; entries are never copied.
 - **Devices** (`routers/devices.py`, `models.Device`): "Process done: make devices" adds a `Devices made` step and
