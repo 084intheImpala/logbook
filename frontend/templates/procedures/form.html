@@ -2,6 +2,7 @@
 {% set saved = procedure and procedure.id %}
 {% block title %}{{ procedure.title if saved else _("New procedure") }} — Logbook{% endblock %}
 {% block content %}
+{% import "_save_stay.html" as save_stay with context %}
 {% set input_cls = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" %}
 <div class="max-w-2xl">
   <div class="text-xs text-gray-400 mb-4">
@@ -44,7 +45,8 @@
 
     <div>
       <div class="flex items-center gap-2 mb-1">
-        <label class="text-sm font-medium text-gray-700">{{ _("Procedure") }}</label>
+        <label for="procedure-text" class="text-sm font-medium text-gray-700">{{ _("Procedure") }}</label>
+        {{ save_stay.save_button(just_saved) }}
         <details id="markdown-tips" class="relative">
           <summary class="list-none cursor-pointer w-5 h-5 rounded-full border border-gray-300 text-gray-500 text-xs font-bold flex items-center justify-center hover:bg-gray-100"
                    title="{{ _("Markdown tips") }}">?</summary>
@@ -99,11 +101,13 @@ $$</td><td class="py-1">{{ _("an equation on its own line (\\$ for a plain dolla
       <textarea name="text" id="procedure-text" rows="16" class="{{ input_cls }} font-mono"
                 placeholder="1. {{ _("Mount the sample") }}&#10;2. {{ _("Align on the substrate peak (Si 004)") }}&#10;3. …&#10;&#10;## {{ _("Notes") }}&#10;- {{ _("If the peak is cut off, close the slit") }}">{{ procedure.text or '' if procedure else '' }}</textarea>
       <p class="text-xs text-gray-400 mt-1">{{ _("Markdown: 1. 2. 3. for numbered steps, - for a list, ## for a heading, **bold**. More under ?") }}
-        {{ _("Insert figure puts a saved photo in the text.") }}</p>
+        {{ _("Insert figure puts a saved photo in the text.") }}
+        {{ _("A screenshot pasted (Ctrl+V) goes in the text and the photos; Save keeps you here while you write.") }}</p>
+      {{ save_stay.pasted_previews() }}
     </div>
 
     <div class="flex flex-wrap gap-6 text-sm">
-      <label class="text-gray-600">📷 {{ _("Photos") }} <input type="file" name="photos" accept="image/*" multiple class="block text-xs mt-1"></label>
+      <label class="text-gray-600">📷 {{ _("Photos") }} <input type="file" name="photos" id="procedure-photos" accept="image/*" multiple class="block text-xs mt-1"></label>
       <label class="text-gray-600">📎 {{ _("Files") }} <input type="file" name="files" multiple class="block text-xs mt-1"></label>
     </div>
     {% if attachments %}
@@ -151,4 +155,5 @@ $$</td><td class="py-1">{{ _("an equation on its own line (\\$ for a plain dolla
     document.getElementById('figure-picker').open = false;
   }));
 </script>
+{{ save_stay.script('procedure-form', 'procedure-text', 'procedure-photos', markdown=True) }}
 {% endblock %}

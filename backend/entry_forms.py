@@ -197,6 +197,8 @@ async def form_page(request: Request, db: AsyncSession, kind: Kind, sample, entr
         # A deposition goes on everything so far, the substrate or a given layer, covering all or part of it
         "layers_below": await _layers_below(db, sample, entry, user) if kind is STEP else [],
         "error": error,
+        # Back from "Save" next to Notes (the time is shown in the browser's clock)
+        "saved": bool(entry and request.query_params.get("saved")),
     }, status_code=status_code)
 
 
@@ -342,6 +344,10 @@ async def save(request: Request, db: AsyncSession, kind: Kind, sample, entry, us
                 sample=found["source_title"], rate=f"{found['rate']:g}", n=found["n"])
         elif found and not found["counted"]:
             request.session["rate_prompt"] = found
+    if form.get("stay") and can_edit_entry(user, sample, entry):
+        # "Save" next to Notes: saved, and back on the form to go on writing (e.g. during an analysis)
+        return RedirectResponse(f"/samples/{sample.id}/{kind.path}/{entry.id}/edit?saved=1#notes",
+                                status_code=303)
     anchor = "pending" if entry.status == "pending" else f"{kind.name}-{entry.id}"
     return RedirectResponse(f"/samples/{sample.id}#{anchor}", status_code=303)
 

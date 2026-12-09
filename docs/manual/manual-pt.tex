@@ -438,7 +438,13 @@ Escolha primeiro o tipo; o formulário mostra então os campos desse tipo.
     \ui{Outra pessoa (escreva o nome)} para alguém sem conta.
   \item[Parâmetros] Os campos próprios do tipo (ver abaixo).
   \item[Outros parâmetros] Tudo o resto, um \texttt{chave: valor} por linha.
-  \item[Notas] Texto livre.
+  \item[Notas] Texto livre. Para tomar notas durante uma análise, use
+    \ui{Guardar}, ao lado de \ui{Notas} (ou Ctrl+S): guarda e volta ao
+    formulário, com o cursor no fim das notas, em vez de ir para a página da
+    amostra. Numa entrada nova, o primeiro \ui{Guardar} cria-a. Uma captura de
+    ecrã colada no formulário (Ctrl+V) entra nas fotografias, com o nome
+    \texttt{screenshot\_<data>\_<hora>.png} e uma pré-visualização por baixo
+    das notas (o \ui{×} retira-a); é carregada ao guardar.
   \item[Fotografias e ficheiros] Podem ser adicionados aqui ou mais tarde,
     na cronologia.
 \end{description}
@@ -1079,7 +1085,9 @@ e análises; um pedaço que esteja ele próprio no estudo mostra também os pass
 que herdou da amostra de onde foi cortado.
 
 O texto de uma nota é escrito em Markdown, como nos procedimentos
-(Secção~\ref{sec:procedures}). \ui{Inserir referência}, por cima do texto,
+(Secção~\ref{sec:procedures}); como lá, \ui{Guardar} (ou Ctrl+S) guarda a
+nota e volta ao seu formulário, e uma captura de ecrã colada (Ctrl+V) entra no
+texto e nas fotografias. \ui{Inserir referência}, por cima do texto,
 mostra os artigos do estudo e todas as amostras, pedaços, passos e análises
 que a lista \ui{Sobre} oferece (escreva para filtrar); clicar num põe no
 texto, onde está o cursor, uma ligação para ele (para um artigo, a ligação vai
@@ -1127,7 +1135,11 @@ campo mostra um resumo do que escrever e do que se obtém. O botão
 clicar numa, fica no texto, onde está o cursor, a referência
 \texttt{![nome](/files/\textit{n})}, e a fotografia aparece nesse sítio na
 página do procedimento e na versão para imprimir. As fotografias
-acrescentadas numa edição só podem ser inseridas depois de guardar.
+acrescentadas numa edição só podem ser inseridas depois de guardar; uma
+captura de ecrã colada no formulário (Ctrl+V), pelo contrário, entra logo no
+texto, onde está o cursor, e nas fotografias, e fica ligada à fotografia ao
+guardar. \ui{Guardar}, ao lado do texto (ou Ctrl+S), guarda e volta ao
+formulário, para continuar a escrever.
 Equações em \LaTeX{} escrevem-se entre \texttt{\$}\ldots\texttt{\$} no meio
 da linha (por exemplo \verb|$2d\sin\theta = n\lambda$|, que dá
 $2d\sin\theta = n\lambda$) ou entre \texttt{\$\$}\ldots\texttt{\$\$}

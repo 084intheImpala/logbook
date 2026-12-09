@@ -23,6 +23,19 @@ def chosen_files(files: list) -> list[UploadFile]:
     return [f for f in files if isinstance(f, StarletteUploadFile) and f.filename]
 
 
+_PASTED = re.compile(r"!\[([^\]]*)\]\(pasted:([^)\n]+)\)")
+
+
+def link_pasted(text: str | None, saved: dict[str, int]) -> str | None:
+    """Screenshots pasted into a Markdown text go in as ![name](pasted:<file name>) (see
+    _save_stay.html), as they aren't uploaded yet: point them at the saved file, /files/<id>,
+    by the name it was uploaded with. One whose file wasn't sent (taken out) is dropped."""
+    if not text or "pasted:" not in text:
+        return text
+    linked = _PASTED.sub(lambda m: f"![{m.group(1)}](/files/{saved[m.group(2)]})" if m.group(2) in saved else "", text)
+    return re.sub(r"\n{3,}", "\n\n", linked).strip() or None
+
+
 async def save_upload(
     file: UploadFile | None,
     entity_type: str,

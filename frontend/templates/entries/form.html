@@ -7,6 +7,7 @@
 {% block content %}
 {% from "_performer.html" import performer_field, date_field with context %}
 {% from "_params.html" import fields, choice_input with context %}
+{% import "_save_stay.html" as save_stay with context %}
 {% set input_cls = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 " ~ ring %}
 <div class="max-w-2xl">
   <div class="text-xs text-gray-400 mb-4">
@@ -142,17 +143,22 @@
     </details>
 
     <!-- Notes -->
-    <div>
-      <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Notes") }}</label>
-      <textarea name="notes" rows="3" placeholder="{{ _("Additional observations") }}"
+    <div id="notes">
+      <div class="flex items-center gap-3 mb-1">
+        <label for="notes-text" class="text-sm font-medium text-gray-700">{{ _("Notes") }}</label>
+        {{ save_stay.save_button(saved, 'border-blue-300 text-blue-700 hover:bg-blue-50' if is_step else 'border-emerald-300 text-emerald-700 hover:bg-emerald-50') }}
+      </div>
+      <textarea id="notes-text" name="notes" rows="{{ 8 if saved else 3 }}" placeholder="{{ _("Additional observations") }}"
                 class="{{ input_cls }}">{{ entry.notes or '' if entry else '' }}</textarea>
+      <p class="text-xs text-gray-400 mt-1">{{ _("Paste a screenshot (Ctrl+V) to add it to the photos; Save keeps you here while you take notes.") }}</p>
+      {{ save_stay.pasted_previews() }}
     </div>
 
     <!-- Photos and files -->
     <div class="border-t border-gray-100 pt-4 grid grid-cols-2 gap-4">
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">📷 {{ _("Photos") }} <span class="text-xs font-normal text-gray-400">({{ _("optional") }})</span></label>
-        <input type="file" name="photos" accept="image/*" multiple
+        <input type="file" id="photos-input" name="photos" accept="image/*" multiple
                class="w-full text-sm text-gray-500 file:mr-3 file:py-1.5 file:px-4 file:rounded-lg file:border-0 file:text-sm file:bg-blue-50 file:text-blue-600 hover:file:bg-blue-100 cursor-pointer">
         <p class="text-xs text-gray-400 mt-1">{{ _("Pick several at once; on a phone you can use the camera. Large photos are resized to {px} px.", px=photo_max_px) }}</p>
       </div>
@@ -483,7 +489,7 @@
                     {{ _("Save anyway? Cancel to go back; you can untick “Apply these changes to them too”.")|tojson }}].join('\n'))) return;
     }
     form.dataset.confirmed = '1';
-    form.submit();
+    form.requestSubmit();
   });
   {% endif %}
 
@@ -542,4 +548,5 @@
   sync();
 })();
 </script>
+{{ save_stay.script('entry-form', 'notes-text', 'photos-input') }}
 {% endblock %}
