@@ -454,6 +454,8 @@ async def _page(request: Request, db: AsyncSession, sample_id: int, current_user
             "procedure": e.procedure,   # the procedure followed, if recorded
             "edit_url": f"/samples/{sample_id}/{path}/{e.id}/edit",
             "delete_url": f"/samples/{sample_id}/{path}/{e.id}/delete",
+            # Analyses can be duplicated onto other samples (from the sample they're on)
+            "duplicate_url": f"/samples/{item.source.id}/analyses/{e.id}/duplicate" if item.kind == "analysis" else None,
         })
         own_index += not inherited
     points = await _add_deposition_rates(db, current_user, timeline)

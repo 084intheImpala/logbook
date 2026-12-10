@@ -4,8 +4,13 @@
 <div class="mb-6">
   <a href="/samples/{{ sample.id }}" class="text-sm text-gray-500 hover:underline">← {{ sample.title }}</a>
   <h1 class="text-2xl font-bold text-gray-900 mt-1">{{ _("Manage files of {sample}", sample=sample.title) }}</h1>
+  {% if only %}
+  <p class="text-sm text-gray-500 mt-1">{{ _("The photos and files of this {entry} only. Tick several to delete them or move them to another step or analysis, or change their names and save.", entry=only.label or _("sample")) }}
+    <a href="/samples/{{ sample.id }}/files" class="text-blue-600 hover:underline whitespace-nowrap">{{ _("All the sample's files") }}</a></p>
+  {% else %}
   <p class="text-sm text-gray-500 mt-1">{{ _("All the photos and files of this sample. Tick several to delete them or move them to another step or analysis, or change their names and save.") }}</p>
-  {% if sample.cut_step_id %}
+  {% endif %}
+  {% if sample.cut_step_id and not only %}
   <p class="text-sm text-gray-500 mt-1">{{ _("Files of the steps it inherited are changed on the sample they were recorded on.") }}</p>
   {% endif %}
 </div>
@@ -19,9 +24,10 @@
 
 {% set has_files = groups|selectattr("attachments")|list %}
 {% if not has_files %}
-<p class="bg-white rounded-xl border border-gray-200 p-6 text-sm text-gray-500">{{ _("This sample has no photos or files yet.") }}</p>
+<p class="bg-white rounded-xl border border-gray-200 p-6 text-sm text-gray-500">{{ _("No photos or files here (any more).") if only else _("This sample has no photos or files yet.") }}</p>
 {% else %}
 <form method="post" action="/samples/{{ sample.id }}/files" id="files-form">
+  {% if only %}<input type="hidden" name="only" value="{{ only.key }}">{% endif %}
   {% if any_editable %}
   <div class="sticky top-0 z-10 bg-white rounded-xl border border-gray-200 shadow-sm p-3 mb-4 flex flex-wrap items-center gap-3 text-sm">
     {# First submit button: pressing Enter in a name box saves the names #}
@@ -30,6 +36,10 @@
     <span class="text-gray-300">|</span>
     <label class="flex items-center gap-2 cursor-pointer text-gray-700">
       <input type="checkbox" id="tick-all"> {{ _("Tick all") }}</label>
+    {% if any_extra %}
+    <button type="button" id="tick-extra" class="border border-amber-300 text-amber-800 bg-amber-50 px-3 py-1.5 rounded-lg hover:bg-amber-100"
+            title="{{ _("Tick the files uploaded more than once (same content), leaving the first of each") }}">{{ _("Tick the extra copies") }}</button>
+    {% endif %}
     <span id="tick-count" class="text-xs text-gray-500"></span>
     <span class="flex-1"></span>
     <select name="target" class="border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white max-w-xs">
@@ -60,7 +70,7 @@
     <ul class="divide-y divide-gray-50">
       {% for att in g.attachments %}
       <li class="px-4 py-2 flex items-center gap-3 text-sm">
-        {% if g.editable %}<input type="checkbox" name="att" value="{{ att.id }}" class="att-tick">{% endif %}
+        {% if g.editable %}<input type="checkbox" name="att" value="{{ att.id }}" class="att-tick{% if att.id in g.extra_copies %} extra-copy{% endif %}">{% endif %}
         <a href="/files/{{ att.id }}" target="_blank" class="shrink-0">
           {% if att is photo %}
           <img src="/files/{{ att.id }}/thumb" alt="" loading="lazy" class="h-14 w-14 object-cover rounded border border-gray-200">
@@ -73,6 +83,9 @@
                class="grow min-w-0 border border-gray-300 rounded px-2 py-1 text-sm">
         {% else %}
         <a href="/files/{{ att.id }}" target="_blank" class="grow min-w-0 truncate text-blue-600 hover:underline">{{ att.original_filename }}</a>
+        {% endif %}
+        {% if att.id in g.extra_copies %}
+        <span class="shrink-0 text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded" title="{{ _("The same content as a file above: uploaded more than once") }}">{{ _("Extra copy") }}</span>
         {% endif %}
         <span class="shrink-0 text-xs text-gray-400 text-right">
           {% if att.file_size %}{{ (att.file_size / 1024)|round(1) }} KB<br>{% endif %}
@@ -111,6 +124,11 @@
     box.closest('section').querySelectorAll('.att-tick').forEach(t => { t.checked = box.checked; });
     update();
   }));
+  const extra = document.getElementById('tick-extra');
+  if (extra) extra.addEventListener('click', () => {
+    ticks.forEach(t => { t.checked = t.classList.contains('extra-copy'); });
+    update();
+  });
   const del = document.getElementById('delete-ticked');
   const question = {{ _("Delete the {n} ticked file(s)? They wait in the trash for a while.")|tojson }};
   if (del) del.addEventListener('click', e => {

@@ -6,6 +6,11 @@ to several samples, when it's created or later: the copies share a `run_id`,
 and editing one can update the others. Files from the main fields of a new
 entry are stored once and attached to every copy; each sample in the run also
 has its own file field, for its own data.
+
+An analysis can also be duplicated (`copy_of`): the new-entry form starts
+from its type, parameters, place, procedure and performer (not its date,
+notes, files or device), and the copies go only on the samples ticked, as
+a new run of their own.
 """
 import uuid
 from dataclasses import dataclass
@@ -68,12 +73,13 @@ async def run_entries(db: AsyncSession, kind: Kind, entry) -> list[tuple]:
     return list(rows.all())
 
 
-async def _run_candidates(db: AsyncSession, user, sample, run) -> list[tuple[Sample, str]]:
+async def _run_candidates(db: AsyncSession, user, sample, run, include_self: bool = False) -> list[tuple[Sample, str]]:
     """Samples the user could add the same entry to (they need edit access),
-    leaving out those already in its run, as (sample, group): first the
-    siblings (cut from the same step), then the same researcher's, newest
+    leaving out those already in its run (and `sample` itself, unless
+    `include_self`: a duplicate can go on it too), as (sample, group): first
+    the siblings (cut from the same step), then the same researcher's, newest
     first, then the rest."""
-    taken = {sample.id} | {s.id for _, s in run}
+    taken = (set() if include_self else {sample.id}) | {s.id for _, s in run}
     samples = (await db.execute(
         select(Sample).order_by(Sample.created_at.desc(), Sample.id.desc()))).scalars()
 
@@ -137,9 +143,12 @@ async def _placement_for(db: AsyncSession, on_step_id: int | None, target_sample
 
 
 async def form_page(request: Request, db: AsyncSession, kind: Kind, sample, entry, user,
-                    error: str | None = None, status_code: int = 200):
+                    error: str | None = None, status_code: int = 200, copy_of=None):
+    """The form to add (entry=None) or edit an entry; with `copy_of` (and no
+    entry), to add copies of that entry of `sample` to the samples ticked."""
+    src = entry or copy_of   # where the fields' values come from
     types = (await db.execute(select(kind.type_model).order_by(kind.type_model.name))).scalars().all()
-    current_type = next((ty for ty in types if entry and ty.id == getattr(entry, kind.type_field)), None)
+    current_type = next((ty for ty in types if src and ty.id == getattr(src, kind.type_field)), None)
     if kind is STEP:
         # Cuts are made with "Cut into pieces", which also creates the pieces. A
         # Cut stays a Cut when edited, and nothing else becomes one.
@@ -162,28 +171,30 @@ async def form_page(request: Request, db: AsyncSession, kind: Kind, sample, entr
         # Whoever only performed this entry sees the sample's ID and label, not its description
         "can_view_sample": can_view(user, sample),
         "entry": entry,
+        "copy_of": copy_of,
+        "src": src,
         "types": types,
-        "params": (entry.parameters or {}) if entry else {},
-        "extra_text": params_to_text(extra_params(entry.parameters, current_type.parameter_schema
-                                                  if current_type else None)) if entry else "",
+        "params": (src.parameters or {}) if src else {},
+        "extra_text": params_to_text(extra_params(src.parameters, current_type.parameter_schema
+                                                  if current_type else None)) if src else "",
         "options": options,
         "places": await option_locations(db),
         "methods": await option_methods(db),
         "location_list": LOCATION_LIST,
         # A new entry's Where is filled in from the type chosen (its default_location), on the page
-        "location": entry.location if entry else None,
+        "location": src.location if src else None,
         "users": await users_for_form(db),
         # "Procedure followed": the page shows the chosen type's (and general ones)
-        "procedures": await for_entry_form(db, user, kind.name, entry.procedure_id if entry else None),
+        "procedures": await for_entry_form(db, user, kind.name, src.procedure_id if src else None),
         "attachments": attachments,
         "run": run,
-        "devices": sample.devices if kind is ANALYSIS else [],
+        "devices": sample.devices if kind is ANALYSIS and not copy_of else [],   # a copy's samples have their own
         # Single-value fields that can differ from sample to sample, per type
         "vary_fields": {ty.id: [{"key": f["key"], "label": t(request, f.get("label") or f["key"]),
                                  "unit": f.get("unit", ""), "options": options.get(f.get("list") or f["key"], [])
                                  if f.get("type") == "choice" else None, "when": when}
                                 for f, when in vary_choices(ty.parameter_schema)] for ty in types},
-        "run_candidates": await _run_candidates(db, user, sample, run),
+        "run_candidates": await _run_candidates(db, user, sample, run, include_self=copy_of is not None),
         # Pieces show their sample's label too: sample › piece › sub-piece
         "full_labels": await full_labels(db),
         "photo_max_px": settings.PHOTO_MAX_PX,
@@ -206,14 +217,16 @@ def _uploads(form, name: str) -> list[UploadFile]:
     return [f for f in form.getlist(name) if isinstance(f, UploadFile) and f.filename]
 
 
-async def save(request: Request, db: AsyncSession, kind: Kind, sample, entry, user):
-    """Create (entry=None) or update an entry from the submitted form."""
+async def save(request: Request, db: AsyncSession, kind: Kind, sample, entry, user, copy_of=None):
+    """Create (entry=None) or update an entry from the submitted form. With
+    `copy_of` (an entry of `sample`), the new entry goes only on the samples
+    ticked, not on `sample` unless it's ticked too."""
     form = await request.form()
     type_id = form.get("type_id", "")
     entry_type = await db.get(kind.type_model, int(type_id)) if type_id.isdigit() else None
     if entry_type is None:
         return await form_page(request, db, kind, sample, entry, user,
-                               t(request, "Choose a type."), status_code=400)
+                               t(request, "Choose a type."), status_code=400, copy_of=copy_of)
     if kind is STEP:
         old_type = await db.get(ProcessStepType, entry.step_type_id) if entry else None
         if entry is None and entry_type.name == CUT_TYPE_NAME:
@@ -281,9 +294,16 @@ async def save(request: Request, db: AsyncSession, kind: Kind, sample, entry, us
             newly_told.setdefault(newly.id, (newly, []))[1].append(on_sample)
 
     # Other samples ticked to get a copy too (for a new entry, or to extend a run)
-    others = [int(i) for i in form.getlist("run_samples") if i.isdigit() and int(i) != sample.id]
-    extra_samples = [s for s in (await db.execute(select(Sample).where(Sample.id.in_(others)))).scalars()
+    others = [int(i) for i in form.getlist("run_samples") if i.isdigit() and (copy_of or int(i) != sample.id)]
+    extra_samples = [s for s in (await db.execute(select(Sample).where(Sample.id.in_(others))
+                                                  .order_by(Sample.code))).scalars()
                      if can_edit(user, s)] if others else []
+    if copy_of is not None:   # a duplicate: the first sample ticked gets the main entry, the others its run
+        if not extra_samples:
+            return await form_page(request, db, kind, sample, entry, user,
+                                   t(request, "Tick the samples to add the copy to."), status_code=400,
+                                   copy_of=copy_of)
+        sample, extra_samples, device = extra_samples[0], extra_samples[1:], None
 
     is_new = entry is None
     proposing = is_new and not can_edit(user, sample)   # a teammate's entry waits for the owner

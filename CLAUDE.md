@@ -35,6 +35,8 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   The entry form's "Save" next to Notes (Ctrl+S; hidden `stay` field) saves and returns to the edit form
   (`?saved=1`) for note-taking; a pasted screenshot is added to the Photos input. Shared `_save_stay.html`, also
   on procedures and study notes, where a pasted screenshot also goes in the Markdown as `pasted:<name>` (`utils.link_pasted`).
+  An analysis can be duplicated onto other samples (`/analyses/{id}/duplicate`, `copy_of` in `entry_forms.py`):
+  a new entry (a new run) prefilled from it, without its date, notes, files or device.
 - **Cut into pieces** (`lineage.py`, `samples.py`): a `Cut` step creates piece samples (`-A`, `-B`, `-REF`) that
   inherit the parent's timeline up to the cut; entries are never copied.
 - **Devices** (`routers/devices.py`, `models.Device`): "Process done: make devices" adds a `Devices made` step and
@@ -47,7 +49,8 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
 - **Add files** tab (`routers/attach.py`): find entries across samples (type, dates, done by me) and attach the
   same photos/files to all ticked ones; stored once and shared (`copy_attachment`).
 - **Manage files** (`routers/sample_files.py`, `samples/files.html`): `/samples/{id}/files` lists a sample's own files by
-  entry; tick to delete or move to another of its entries, or rename (`utils.relocate_file` moves the file on disk
+  entry, opened from each step/analysis card with `?only=analysis:12` (that entry's files only); repeated uploads
+  (same hash, or same name and size) are flagged, with "Tick the extra copies"; tick to delete or move to another of its entries, or rename (`utils.relocate_file` moves the file on disk
   unless shared). Photo vs file is `images.is_photo` / `PHOTO_TYPES` (Jinja test `is photo`), not any `image/*`
   (Windows sends XRD `.raw` as camera raw).
 - **Planned entries** (`planned` on steps and analyses): "Plan a step" on the sample page; shown dashed on the

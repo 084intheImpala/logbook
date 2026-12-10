@@ -2,6 +2,9 @@
 from datetime import date
 
 from backend.config import settings
+from backend.database import AsyncSessionLocal
+from backend.models import Attachment
+from tests.loop import run
 from tests.test_files_trash import attachments, upload
 
 TODAY = date.today().isoformat()
@@ -24,7 +27,44 @@ def test_page_lists_files_with_ticks_for_an_editor(world):
     html = client.get(f"/samples/{sample.id}/files").text
     for att in attachments(entity_type="step", entity_id=step):
         assert f'name="att" value="{att.id}"' in html and f'name="name-{att.id}"' in html
-    assert f'href="/samples/{sample.id}/files"' in client.get(f"/samples/{sample.id}").text
+    page = client.get(f"/samples/{sample.id}").text
+    assert f'href="/samples/{sample.id}/files?only=step:{step}"' in page   # on the step's card
+    assert f'href="/samples/{sample.id}/files"' not in page              # not for the whole sample
+
+
+def test_opened_from_an_entry_it_shows_only_that_entrys_files(world):
+    _, sample, step, analysis, client = _setup(world, "mf-only")
+    upload(client, sample, "analysis", analysis, "xrd.raw", b"mf-only-xrd")
+    xrd, = attachments(entity_type="analysis", entity_id=analysis)
+    html = client.get(f"/samples/{sample.id}/files?only=analysis:{analysis}").text
+    assert "xrd.raw" in html and "a.raw" not in html
+    assert 'name="only" value="analysis:' in html
+    assert f'value="step:{step}"' in html   # can still move them to another entry
+    r = client.post(f"/samples/{sample.id}/files", data={"action": "rename", "only": f"analysis:{analysis}",
+                                                         f"name-{xrd.id}": "scan.raw"})
+    assert r.headers["location"] == f"/samples/{sample.id}/files?only=analysis:{analysis}"
+
+
+def test_files_uploaded_twice_are_marked_as_extra_copies(world):
+    _, sample, step, _, client = _setup(world, "mf-twice")
+    a, b, c = attachments(entity_type="step", entity_id=step)
+    upload(client, sample, "step", step, "a-again.raw", b"mf-twice-a")   # same content: not added again
+    assert len(attachments(entity_type="step", entity_id=step)) == 3
+
+    async def older_duplicate():   # e.g. uploaded before files had a hash: same name and size
+        async with AsyncSessionLocal() as db:
+            db.add(Attachment(entity_type="step", entity_id=step, stored_filename=a.stored_filename,
+                              original_filename=a.original_filename, file_size=a.file_size))
+            await db.commit()
+    run(older_duplicate())
+    *_, again = attachments(entity_type="step", entity_id=step)
+    html = client.get(f"/samples/{sample.id}/files?only=step:{step}").text
+    assert 'id="tick-extra"' in html
+    assert f'value="{again.id}" class="att-tick extra-copy"' in html
+    assert f'value="{a.id}" class="att-tick"' in html
+    client.post(f"/samples/{sample.id}/files", data={"action": "delete", "att": str(again.id)})
+    assert [x.id for x in attachments(entity_type="step", entity_id=step)] == [a.id, b.id, c.id]
+    assert (settings.UPLOAD_DIR / a.stored_filename).exists()   # the first copy's file stays
 
 
 def test_viewer_sees_files_but_cannot_change_them(world):
