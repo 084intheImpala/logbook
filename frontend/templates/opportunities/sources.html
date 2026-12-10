@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Opportunity sources") }} — Logbook{% endblock %}
+{% block content %}
+{% set input_cls = "border border-gray-300 rounded px-2 py-1.5 text-sm bg-white" %}
+<div class="text-xs text-gray-400 mb-4"><a href="/opportunities/" class="hover:underline">{{ _("Opportunities") }}</a> / <a href="/admin/opportunities" class="hover:underline">{{ _("Review") }}</a> / {{ _("Sources") }}</div>
+<h1 class="text-2xl font-bold mb-1">{{ _("Opportunity sources") }}</h1>
+<p class="text-sm text-gray-500 mb-6">{{ _("Where the logbook looks for opportunities by itself, twice a day. What it finds waits for review. With keywords, only entries mentioning one of them are kept. A watched page only says that it changed: open it to see what is new.") }}</p>
+
+{% if flash %}<div class="mb-4 bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3 rounded-lg">{{ flash }}</div>{% endif %}
+{% if flash_error %}<div class="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{{ flash_error }}</div>{% endif %}
+
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 mb-6 text-sm">
+  <div class="font-semibold mb-1">{{ _("Mailbox") }}: {{ mailbox }}</div>
+  <p class="text-gray-600">{{ _("Newsletters are read from the {folder} label every hour. Anything else unread in the inbox is forwarded to: {who}. Test e-mails (subject starting with the word test, or sent by the logbook) are only marked read.", folder=folder, who=forward_to|join(", ") or "—") }}</p>
+  <p class="text-xs text-gray-500 mt-1">
+    {% if mail.checked_at %}{{ _("Last read") }} {{ mail.checked_at.strftime("%Y-%m-%d %H:%M") }}: {{ _("{m} newsletters, {f} forwarded, {t} tests.", m=mail.newsletters, f=mail.forwarded, t=mail.tests) }}{% else %}{{ _("Not read since the app started.") }}{% endif %}
+    {% if mail.error %}<span class="text-red-600">{{ error_text(mail.error) }}</span>{% endif %}
+  </p>
+  <div class="flex items-center gap-3 mt-2">
+    <form method="post" action="/admin/opportunities/check"><button class="text-xs border border-gray-300 px-2 py-1 rounded hover:bg-gray-50">{{ _("Check everything now") }}</button></form>
+    <a href="/admin/opportunities/people" class="text-xs text-blue-600 hover:underline">{{ _("Choose who gets the forwarded e-mail and who reviews") }}</a>
+    <a href="/admin/opportunities/people#how" class="text-xs text-blue-600 hover:underline">{{ _("How to add a newsletter") }}</a>
+  </div>
+</div>
+
+{% macro fields(s) %}
+<div class="grid grid-cols-[1fr_12rem] gap-2">
+  <label class="text-xs text-gray-600">{{ _("Name") }}<input name="name" required maxlength="200" value="{{ s.name if s else '' }}" class="{{ input_cls }} w-full"></label>
+  <label class="text-xs text-gray-600">{{ _("Kind") }}
+    <select name="kind" class="{{ input_cls }} w-full">
+      {% for key, label in kinds.items() %}<option value="{{ key }}" {% if s and s.kind == key %}selected{% endif %}>{{ _(label) }}</option>{% endfor %}
+    </select>
+  </label>
+</div>
+<label class="block text-xs text-gray-600 mt-2">{{ _("Address") }}<input name="url" required maxlength="500" value="{{ s.url if s else '' }}" placeholder="https://…" class="{{ input_cls }} w-full font-mono"></label>
+<label class="block text-xs text-gray-600 mt-2">{{ _("Keywords") }}<input name="keywords" maxlength="500" value="{{ s.keywords or '' if s else '' }}" placeholder="school, call, fellowship" class="{{ input_cls }} w-full"></label>
+{% endmacro %}
+
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-100 mb-6">
+  {% for s in sources %}
+  <details class="group">
+    <summary class="px-4 py-3 cursor-pointer list-none flex items-center gap-2 text-sm">
+      <span class="font-medium {% if not s.active %}text-gray-400 line-through{% endif %}">{{ s.name }}</span>
+      <span class="text-xs text-gray-500">· {{ _(s.kind_label) }}</span>
+      {% if s.last_error %}<span class="text-xs text-red-600" title="{{ error_text(s.last_error) }}">· {{ _("error") }}</span>{% endif %}
+      <span class="ml-auto text-xs text-gray-400">
+        {% if s.last_checked_at %}{{ _("checked") }} {{ s.last_checked_at.strftime("%Y-%m-%d %H:%M") }}{% else %}{{ _("not checked yet") }}{% endif %}
+        · {{ _("{n} published", n=counts.get(s.id, 0)) }}
+      </span>
+      <span class="text-xs text-blue-600 group-open:hidden">{{ _("Edit") }}</span>
+    </summary>
+    <div class="px-4 pb-4">
+      {% if s.last_error %}<p class="text-xs text-red-600 mb-2">{{ error_text(s.last_error) }}</p>{% endif %}
+      <form method="post" action="/admin/opportunities/sources/{{ s.id }}">
+        {{ fields(s) }}
+        <div class="flex items-center gap-4 mt-3">
+          <label class="text-sm inline-flex items-center gap-1.5"><input type="radio" name="active" value="1" {% if s.active %}checked{% endif %}> {{ _("Checked") }}</label>
+          <label class="text-sm inline-flex items-center gap-1.5"><input type="radio" name="active" value="0" {% if not s.active %}checked{% endif %}> {{ _("Paused") }}</label>
+          <button class="ml-auto bg-blue-600 text-white text-sm px-3 py-1.5 rounded-lg hover:bg-blue-700">{{ _("Save") }}</button>
+        </div>
+      </form>
+      <div class="flex justify-end gap-4 mt-2">
+        <form method="post" action="/admin/opportunities/sources/{{ s.id }}/check"><button class="text-xs text-blue-600 hover:underline">{{ _("Check now") }}</button></form>
+        <form method="post" action="/admin/opportunities/sources/{{ s.id }}/delete" onsubmit="return confirm('{{ _("Delete this source? What it found stays.") }}')">
+          <button class="text-xs text-red-600 hover:underline">{{ _("Delete") }}</button>
+        </form>
+      </div>
+    </div>
+  </details>
+  {% else %}
+  <p class="px-4 py-6 text-sm text-gray-400">{{ _("No sources yet.") }}</p>
+  {% endfor %}
+</div>
+
+<h2 class="text-base font-semibold text-gray-700 mb-2">{{ _("Add a source") }}</h2>
+<form method="post" action="/admin/opportunities/sources/new" class="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
+  {{ fields(none) }}
+  <p class="text-xs text-gray-500 mt-2">{{ _("Indico: use the category's export address, e.g. https://indico.cern.ch/export/categ/1279.json?from=today") }}</p>
+  <div class="text-right mt-3"><button class="bg-blue-600 text-white text-sm px-3 py-1.5 rounded-lg hover:bg-blue-700">{{ _("Add") }}</button></div>
+</form>
+{% endblock %}

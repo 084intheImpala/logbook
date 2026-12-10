@@ -1,0 +1,172 @@
+PT = {
+    # Opportunities tab (opportunities/*.html, routers/opportunities.py, inbox.py, opportunities_fetch.py)
+    "Opportunities": "Oportunidades",
+    "Opportunities waiting for review": "Oportunidades à espera de revisão",
+    "Schools, fellowships, funding calls and access to other labs, gathered from newsletters and websites and checked by an admin. Seen one that isn't here? Add it.":
+        "Escolas, bolsas, concursos de financiamento e acesso a outros laboratórios, recolhidos de newsletters e sites e verificados por um administrador. Viu uma que não está aqui? Acrescente-a.",
+    "Add an opportunity": "Acrescentar uma oportunidade",
+    "Edit opportunity": "Editar oportunidade",
+    "Review": "Rever",
+    "All kinds": "Todos os tipos",
+    "All tags": "Todas as etiquetas",
+    "Filter": "Filtrar",
+    "You get the weekly e-mail.": "Recebe o e-mail semanal.",
+    "Stop it": "Deixar de receber",
+    "Send me the weekly e-mail": "Enviem-me o e-mail semanal",
+    "Added by you, waiting for review": "Acrescentadas por si, à espera de revisão",
+    "Nothing matches.": "Nada corresponde.",
+    "No open opportunities at the moment.": "De momento não há oportunidades abertas.",
+    "Closed": "Fechadas",
+    "Deadline": "Prazo",
+    "today": "hoje",
+    "in {n} days": "daqui a {n} dias",
+    "Details": "Detalhes",
+
+    # Kinds
+    "School / course": "Escola / curso",
+    "Fellowship / grant": "Bolsa",
+    "Funding call": "Concurso de financiamento",
+    "Transnational access": "Acesso transnacional",
+    "Conference / workshop": "Conferência / workshop",
+    "Other": "Outra",
+
+    # Form
+    "Someone responsible for opportunities looks at it before it is shown to everyone.":
+        "Alguém responsável pelas oportunidades vê-a antes de ser mostrada a todos.",
+    "Found by {source}.": "Encontrada por {source}.",
+    "Kind": "Tipo",
+    "Organiser": "Organizador",
+    "Link": "Ligação",
+    "Application deadline": "Prazo de candidatura",
+    "Starts": "Começa",
+    "Ends": "Acaba",
+    "Funding": "Financiamento",
+    "e.g. travel and accommodation covered": "p. ex. viagem e alojamento pagos",
+    "comma-separated, e.g. nuclear data, PhD, detectors": "separadas por vírgulas, p. ex. dados nucleares, doutoramento, detetores",
+    "Save and publish": "Guardar e publicar",
+    "Publish": "Publicar",
+    "Send for review": "Enviar para revisão",
+    "Delete this opportunity?": "Apagar esta oportunidade?",
+    "Copy what you need into the form; save once per opportunity in it. Dismiss the newsletter in the review list when done.":
+        "Copie o que precisa para o formulário; guarde uma vez por cada oportunidade que lá houver. No fim, descarte a newsletter na lista de revisão.",
+    "The opportunity needs a title.": "A oportunidade precisa de um título.",
+    "The link must be a web address (http or https).": "A ligação tem de ser um endereço web (http ou https).",
+    "A date isn't valid.": "Uma data não é válida.",
+    "It can't end before it starts.": "Não pode acabar antes de começar.",
+    "{title} published.": "{title} publicada.",
+    "Thank you! {title} will be shown once it has been reviewed.":
+        "Obrigado! {title} será mostrada depois de revista.",
+    "{title} saved.": "{title} guardada.",
+    "{title} deleted.": "{title} apagada.",
+    "You will get the weekly e-mail once your profile has an e-mail address.":
+        "Receberá o e-mail semanal quando o seu perfil tiver um endereço de e-mail.",
+    "You will get the weekly e-mail of new opportunities.": "Vai receber o e-mail semanal com as novas oportunidades.",
+    "You won't get the weekly e-mail any more.": "Deixa de receber o e-mail semanal.",
+
+    # Review queue
+    "Opportunities to review": "Oportunidades para rever",
+    "Check now": "Verificar agora",
+    "Sources": "Fontes",
+    "Found by the sources, read from newsletters or added by people in the lab. Only what you publish is shown to everyone; fill in the kind, deadline and funding when you can.":
+        "Encontradas pelas fontes, lidas das newsletters ou acrescentadas por pessoas do laboratório. Só o que publicar é mostrado a todos; preencha o tipo, o prazo e o financiamento quando puder.",
+    "Newsletter": "Newsletter",
+    "Found by {source}": "Encontrada por {source}",
+    "Added by {name}": "Acrescentada por {name}",
+    "Read it": "Ler",
+    "Make opportunities from it": "Fazer oportunidades a partir dela",
+    "Edit and publish": "Editar e publicar",
+    "Dismiss": "Descartar",
+    "Nothing waiting for review.": "Nada à espera de revisão.",
+    "Recently dismissed": "Descartadas recentemente",
+    "Back to review": "Voltar a rever",
+    "A newsletter isn't published as it is: make opportunities from it.":
+        "Uma newsletter não é publicada tal como está: faça oportunidades a partir dela.",
+    "{title} dismissed.": "{title} descartada.",
+    "{title} is waiting for review again.": "{title} está outra vez à espera de revisão.",
+    "{n} new from the sources, {m} newsletters, {f} e-mails forwarded.":
+        "{n} novas das fontes, {m} newsletters, {f} e-mails reencaminhados.",
+    "Mailbox: {error}": "Caixa de correio: {error}",
+
+    # Sources
+    "Opportunity sources": "Fontes de oportunidades",
+    "Where the logbook looks for opportunities by itself, twice a day. What it finds waits for review. With keywords, only entries mentioning one of them are kept. A watched page only says that it changed: open it to see what is new.":
+        "Onde o logbook procura oportunidades sozinho, duas vezes por dia. O que encontra fica à espera de revisão. Com palavras-chave, só ficam as entradas que mencionem uma delas. Uma página vigiada só diz que mudou: abra-a para ver o que há de novo.",
+    "Mailbox": "Caixa de correio",
+    "Newsletters are read from the {folder} label every hour. Anything else unread in the inbox is forwarded to: {who}. Test e-mails (subject starting with the word test, or sent by the logbook) are only marked read.":
+        "As newsletters são lidas da etiqueta {folder} de hora a hora. Tudo o resto por ler na caixa de entrada é reencaminhado para: {who}. Os e-mails de teste (assunto a começar pela palavra test, ou enviados pelo logbook) são só marcados como lidos.",
+    "Last read": "Lida pela última vez",
+    "{m} newsletters, {f} forwarded, {t} tests.": "{m} newsletters, {f} reencaminhados, {t} testes.",
+    "Not read since the app started.": "Não foi lida desde que a aplicação arrancou.",
+    "Check everything now": "Verificar tudo agora",
+    "Address": "Endereço",
+    "Keywords": "Palavras-chave",
+    "error": "erro",
+    "checked": "verificada",
+    "not checked yet": "ainda não verificada",
+    "{n} published": "{n} publicadas",
+    "Checked": "Verificada",
+    "Paused": "Em pausa",
+    "Delete this source? What it found stays.": "Apagar esta fonte? O que encontrou fica.",
+    "No sources yet.": "Ainda não há fontes.",
+    "Add a source": "Acrescentar uma fonte",
+    "Indico: use the category's export address, e.g. https://indico.cern.ch/export/categ/1279.json?from=today":
+        "Indico: use o endereço de exportação da categoria, p. ex. https://indico.cern.ch/export/categ/1279.json?from=today",
+    "A source needs a name and an address.": "Uma fonte precisa de um nome e de um endereço.",
+    "Choose what kind of source it is.": "Escolha que tipo de fonte é.",
+    "{name}: {n} new, waiting for review.": "{name}: {n} novas, à espera de revisão.",
+    "RSS / Atom feed": "Feed RSS / Atom",
+    "Calendar (iCal)": "Calendário (iCal)",
+    "Indico category": "Categoria do Indico",
+    "Web page (watch for changes)": "Página web (vigiar alterações)",
+    # Errors (English message, then ": " and details: routers/opportunities.error_text)
+    "Could not read it": "Não foi possível lê-la",
+    "Could not understand it": "Não foi possível percebê-la",
+    "No mailbox password (SMTP_PASSWORD) is set.": "Não está definida a palavra-passe da caixa de correio (SMTP_PASSWORD).",
+    "There is no label for newsletters in the mailbox yet.": "Ainda não há etiqueta para newsletters na caixa de correio.",
+    "No admin has an e-mail address to forward the inbox to.": "Nenhum administrador tem endereço de e-mail para onde reencaminhar a caixa de entrada.",
+    "Could not forward an e-mail": "Não foi possível reencaminhar um e-mail",
+    "Could not read the mailbox": "Não foi possível ler a caixa de correio",
+
+    # Who reviews, who gets the forwards (opportunities/people.html)
+    "Opportunities and mailbox": "Oportunidades e caixa de correio",
+    "Who reviews the opportunities": "Quem revê as oportunidades",
+    "They publish or dismiss what the sources, the newsletters and people bring in, and see the count of what is waiting. They don't need to be admins. With nobody ticked, all admins do. Admins can always review too.":
+        "Publicam ou descartam o que as fontes, as newsletters e as pessoas trazem, e veem quantas estão à espera. Não precisam de ser administradores. Sem ninguém marcado, são todos os administradores. Os administradores também podem sempre rever.",
+    "admin": "administrador",
+    "Responsible now:": "Responsáveis agora:",
+    "Who gets the forwarded e-mail": "Quem recebe os e-mails reencaminhados",
+    "Unread e-mail in the logbook's inbox that is neither a newsletter nor a test (replies, bounces, subscription confirmations) is forwarded to these admins. With nobody ticked, to all admins. An admin without an e-mail address gets nothing.":
+        "Os e-mails por ler na caixa de entrada do logbook que não são newsletters nem testes (respostas, devoluções, confirmações de subscrição) são reencaminhados para estes administradores. Sem ninguém marcado, para todos os administradores. Um administrador sem endereço de e-mail não recebe nada.",
+    "no e-mail": "sem e-mail",
+    "Sent to now:": "Enviados agora para:",
+    "Saved.": "Guardado.",
+    "Who reviews": "Quem revê",
+    "Responsible for reviewing:": "Responsáveis pela revisão:",
+    "Choose who gets the forwarded e-mail and who reviews": "Escolher quem recebe os e-mails reencaminhados e quem revê",
+
+    # How to add more sources (opportunities/people.html)
+    "How to add more sources": "Como acrescentar mais fontes",
+    "How to add a newsletter": "Como acrescentar uma newsletter",
+    "A website": "Um site",
+    "If it has an RSS feed, an Indico category or a calendar (.ics), add it under Sources: the logbook reads it twice a day. Otherwise add the page that lists its calls, and the logbook says when that page changes.":
+        "Se tiver um feed RSS, uma categoria do Indico ou um calendário (.ics), acrescente-o em Fontes: o logbook lê-o duas vezes por dia. Se não, acrescente a página que lista os concursos, e o logbook avisa quando essa página muda.",
+    "A newsletter": "Uma newsletter",
+    "Subscribe the logbook's address, {mailbox}, on the newsletter's website. The confirmation e-mail is forwarded to the admins ticked above: click its link.":
+        "Subscreva com o endereço do logbook, {mailbox}, no site da newsletter. O e-mail de confirmação é reencaminhado para os administradores marcados acima: clique na ligação.",
+    "When the first issue arrives (it also comes to you as a forward), log in to {mailbox} in Gmail and:":
+        "Quando chegar o primeiro número (também lhe chega reencaminhado), entre em {mailbox} no Gmail e:",
+    "Open it, then ⋮ → Filter messages like this, with the sender's domain, e.g. @riana-project.eu.":
+        "Abra-o e escolha ⋮ → Filtrar mensagens como esta, com o domínio do remetente, p. ex. @riana-project.eu.",
+    "Tick Apply the label: {folder} and Never send it to Spam.":
+        "Marque Aplicar a etiqueta: {folder} e Nunca enviar para o Spam.",
+    "Optionally tick Skip the Inbox.": "Se quiser, marque Ignorar a Caixa de entrada.",
+    "From then on, that newsletter goes to the review list instead of your inbox.":
+        "A partir daí, essa newsletter vai para a lista de revisão em vez da sua caixa de correio.",
+    "The mailbox is read every hour. E-mails whose subject starts with the word test are only marked read, so you can try it out.":
+        "A caixa de correio é lida de hora a hora. Os e-mails cujo assunto começa pela palavra test são só marcados como lidos, para poder experimentar.",
+
+    # Activity log
+    "E-mail forwarded to the admins": "E-mail reencaminhado para os administradores",
+    "Opportunity published": "Oportunidade publicada",
+    "Opportunity dismissed": "Oportunidade descartada",
+}

@@ -25,6 +25,13 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""          # set via SMTP_PASSWORD env var or .env
     EMAIL_FROM_NAME: str = "CTN Logbook"
 
+    # Opportunities (backend/opportunities.py): the sources are checked twice a day and the
+    # mailbox (SMTP_USER over IMAP) every hour. Newsletters are read from the IMAP_FOLDER label;
+    # anything else unread in the inbox is forwarded to the admins chosen in the admin panel.
+    OPPORTUNITIES_FETCH: bool = True
+    IMAP_HOST: str = "imap.gmail.com"
+    IMAP_FOLDER: str = "Opportunities"
+
     class Config:
         env_file = BASE_DIR / ".env"
 

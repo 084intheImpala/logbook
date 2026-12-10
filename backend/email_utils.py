@@ -3,17 +3,23 @@
 Emails are bilingual: Portuguese first, then English, since we don't know
 which the reader prefers."""
 import aiosmtplib
-from email.message import EmailMessage
+from email.message import EmailMessage, Message
 from backend.config import settings
 
 
-async def send_email(to: str, subject: str, body: str) -> None:
-    """Send a plain-text email. Raises on failure."""
+async def send_email(to: str, subject: str, body: str, attach: Message | None = None,
+                     reply_to: str | None = None) -> None:
+    """Send a plain-text email, with `attach` (another e-mail) attached
+    whole as message/rfc822 if given. Raises on failure."""
     msg = EmailMessage()
     msg["From"] = f"{settings.EMAIL_FROM_NAME} <{settings.SMTP_USER}>"
     msg["To"] = to
     msg["Subject"] = subject
+    if reply_to:
+        msg["Reply-To"] = reply_to
     msg.set_content(body)
+    if attach is not None:
+        msg.add_attachment(attach)
 
     await aiosmtplib.send(
         msg,

@@ -1,0 +1,571 @@
+"""Opportunities: sources read into the review queue, the mailbox (newsletters
+in, everything else forwarded to the admins), publishing, the list and the
+weekly e-mail. Nothing here reaches the network or a real mailbox."""
+import itertools
+from datetime import date, datetime, timedelta
+from email.message import EmailMessage
+
+import pytest
+from sqlalchemy import delete, select
+
+from backend import inbox, opportunities, opportunities_fetch
+from backend.config import settings
+from backend.database import AsyncSessionLocal
+from backend.models import ActivityLog, Opportunity, OpportunitySource, User
+from tests.loop import run
+
+TODAY = date(2026, 12, 10)
+
+
+@pytest.fixture(autouse=True)
+def _app(server):
+    """The app is running, so its database is migrated."""
+
+RSS = b"""<?xml version="1.0"?>
+<rss version="2.0"><channel><title>RIANA</title>
+<item><title>Call for access: FIB training school</title><link>https://example.org/fib</link>
+  <guid>riana-1</guid><pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate>
+  <description>&lt;p&gt;Apply for &lt;b&gt;free&lt;/b&gt; access.&lt;/p&gt;</description></item>
+<item><title>Project meeting in Rome</title><link>https://example.org/meeting</link>
+  <guid>riana-2</guid><pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate></item>
+<item><title>Old school</title><link>https://example.org/old</link>
+  <guid>riana-3</guid><pubDate>Mon, 03 Mar 2025 10:00:00 GMT</pubDate></item>
+<item><title>Bad link school</title><link>javascript:alert(1)</link><guid>riana-4</guid></item>
+</channel></rss>"""
+
+ICS = b"""BEGIN:VCALENDAR\r
+VERSION:2.0\r
+BEGIN:VEVENT\r
+UID:ev-1@ictp\r
+SUMMARY:Joint ICTP-IAEA School on Nuclear Data\\, 2027\r
+DTSTART;VALUE=DATE:20270301\r
+DTEND;VALUE=DATE:20270313\r
+LOCATION:Trieste\r
+URL:https://indico.ictp.it/event/1\r
+DESCRIPTION:Line one\\nline two that is folded\r
+  and continues\r
+END:VEVENT\r
+BEGIN:VEVENT\r
+UID:ev-2@ictp\r
+SUMMARY:Past school\r
+DTSTART:20260101T090000Z\r
+END:VEVENT\r
+END:VCALENDAR\r
+"""
+
+INDICO = b"""{"count": 2, "results": [
+ {"id": "123", "title": "CERN Accelerator School", "url": "https://indico.cern.ch/event/123/",
+  "startDate": {"date": "2027-05-02", "time": "09:00:00", "tz": "Europe/Zurich"},
+  "endDate": {"date": "2027-05-14", "time": "18:00:00", "tz": "Europe/Zurich"},
+  "location": "Geneva", "category": "Schools", "description": "<p>Intro <script>x()</script>course</p>"},
+ {"id": "124", "title": "One-day thing", "url": "//indico.ictp.it/event/124/",
+  "startDate": {"date": "2027-01-02"}, "endDate": {"date": "2027-01-02"},
+  "deadlineDate": {"date": "2026-12-20", "tz": "None", "time": "00:00:00"}},
+ {"id": "125", "title": "Registration closed", "startDate": {"date": "2027-01-02"},
+  "deadlineDate": {"date": "2026-12-01"}}
+]}"""
+
+
+@pytest.fixture
+def web(monkeypatch):
+    """What each address serves, instead of the internet."""
+    pages: dict[str, bytes] = {}
+
+    def get(url):
+        if url not in pages:
+            raise OSError("no such page")
+        return pages[url]
+    monkeypatch.setattr(opportunities_fetch, "_get", get)
+    return pages
+
+
+def _source(**kw) -> OpportunitySource:
+    async def make():
+        async with AsyncSessionLocal() as db:
+            s = OpportunitySource(**{"name": "Test source", "active": True} | kw)
+            db.add(s)
+            await db.commit()
+            return s
+    return run(make())
+
+
+def _check(source_id: int) -> int:
+    async def go():
+        async with AsyncSessionLocal() as db:
+            return await opportunities.check_source(db, await db.get(OpportunitySource, source_id), TODAY)
+    return run(go())
+
+
+def _found(source_id: int) -> list[Opportunity]:
+    async def go():
+        async with AsyncSessionLocal() as db:
+            return (await db.execute(select(Opportunity).where(Opportunity.source_id == source_id)
+                                     .order_by(Opportunity.id))).scalars().all()
+    return run(go())
+
+
+def _get_source(source_id: int) -> OpportunitySource:
+    async def go():
+        async with AsyncSessionLocal() as db:
+            return await db.get(OpportunitySource, source_id)
+    return run(go())
+
+
+# ── Sources ───────────────────────────────────────────────────────────────────
+
+def test_feed_entries_arrive_pending_once_and_filtered(web):
+    web["https://example.org/rss"] = RSS
+    s = _source(kind="feed", url="https://example.org/rss", keywords="school, access")
+    assert _check(s.id) == 2   # not the meeting (no keyword), not the 2025 one (too old)
+    found = _found(s.id)
+    assert [o.title for o in found] == ["Call for access: FIB training school", "Bad link school"]
+    assert all(o.status == "pending" for o in found)
+    assert found[0].url == "https://example.org/fib" and found[0].description == "Apply for free access."
+    assert found[0].organiser == "RIANA"
+    assert found[1].url is None   # only http(s) links are kept
+    assert _check(s.id) == 0      # nothing twice
+    assert _get_source(s.id).last_error is None
+
+
+def test_ical_events_that_are_not_over(web):
+    web["https://example.org/cal.ics"] = ICS
+    s = _source(kind="ical", url="https://example.org/cal.ics")
+    assert _check(s.id) == 1
+    o = _found(s.id)[0]
+    assert o.title == "Joint ICTP-IAEA School on Nuclear Data, 2027"
+    assert (o.starts_on, o.ends_on) == (date(2027, 3, 1), date(2027, 3, 12))   # DTEND is the day after
+    assert o.location == "Trieste" and o.url == "https://indico.ictp.it/event/1"
+    assert o.description == "Line one\nline two that is folded and continues"
+
+
+def test_indico_category(web):
+    web["https://indico.example.org/export/categ/1.json?from=today"] = INDICO
+    s = _source(kind="indico", url="https://indico.example.org/export/categ/1.json?from=today")
+    assert _check(s.id) == 2
+    school, day = _found(s.id)
+    assert school.title == "CERN Accelerator School" and school.location == "Geneva"
+    assert (school.starts_on, school.ends_on) == (date(2027, 5, 2), date(2027, 5, 14))
+    assert school.description == "Intro course"   # no script
+    assert school.external_id == "indico:123"
+    assert day.ends_on is None and day.deadline == date(2026, 12, 20)
+    assert day.url == "https://indico.ictp.it/event/124/"
+
+
+def test_a_watched_page_reports_a_change_once(web):
+    url = "https://example.org/calls"
+    web[url] = b"<html><body><h1>Calls</h1><p>None open.</p><script>t=1</script></body></html>"
+    s = _source(kind="page", url=url, name="Calls page")
+    assert _check(s.id) == 0   # the first look only remembers it
+    web[url] = b"<html><body><h1>Calls</h1><p>None open.</p><script>t=2</script></body></html>"
+    assert _check(s.id) == 0   # scripts don't count
+    web[url] = b"<html><body><h1>Calls</h1><p>Call 2027 open!</p></body></html>"
+    assert _check(s.id) == 1
+    assert _check(s.id) == 0
+    [o] = _found(s.id)
+    assert o.title == "Calls page: the page changed" and o.url == url
+
+
+def test_a_source_that_fails_keeps_the_error(web):
+    s = _source(kind="feed", url="https://example.org/missing")
+    assert _check(s.id) == 0
+    assert "Could not read it" in _get_source(s.id).last_error
+    web["https://example.org/missing"] = b"<html>not a feed</html>"
+    _check(s.id)
+    assert "Could not understand it" in _get_source(s.id).last_error
+
+
+# ── Mailbox ───────────────────────────────────────────────────────────────────
+
+def _mail(subject, sender="news@iaea.org", html=None, text="Hello", message_id=None) -> EmailMessage:
+    m = EmailMessage()
+    m["From"] = f"Sender <{sender}>"
+    m["Subject"] = subject
+    m["Message-ID"] = message_id or f"<m{next(_ids)}@example.org>"
+    m.set_content(text)
+    if html:
+        m.add_alternative(html, subtype="html")
+    return m
+
+
+_ids = itertools.count(1)
+
+
+class FakeImap:
+    def __init__(self, folders: dict[str, list[EmailMessage]]):
+        self.folders = {name: {str(i + 1).encode(): m for i, m in enumerate(msgs)} for name, msgs in folders.items()}
+        self.seen: set[tuple[str, bytes]] = set()
+        self.current = None
+
+    def select(self, folder):
+        folder = folder.strip('"')
+        if folder not in self.folders:
+            return "NO", [b"no such folder"]
+        self.current = folder
+        return "OK", [b"1"]
+
+    def uid(self, command, *args):
+        box = self.folders[self.current]
+        if command == "SEARCH":
+            return "OK", [b" ".join(u for u in box if (self.current, u) not in self.seen)]
+        if command == "FETCH":
+            return "OK", [(b"1 (BODY[] {n}", box[args[0]].as_bytes()), b")"]
+        if command == "STORE":
+            self.seen.add((self.current, args[0]))
+            return "OK", []
+
+    def logout(self):
+        pass
+
+
+@pytest.fixture
+def mailbox(monkeypatch, world):
+    """A fake mailbox and outbox; a password so the mailbox is read; one admin with an address."""
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "x")
+    sent = []
+
+    async def send_email(to, subject, body, attach=None, reply_to=None):
+        if "fail" in subject:
+            raise OSError("SMTP down")
+        sent.append({"to": to, "subject": subject, "body": body, "attach": attach, "reply_to": reply_to})
+    monkeypatch.setattr("backend.email_utils.send_email", send_email)
+
+    async def only_one_admin():
+        async with AsyncSessionLocal() as db:
+            for u in (await db.execute(select(User).where(User.is_admin.is_(True)))).scalars():
+                u.email = None
+            await db.commit()
+    run(only_one_admin())
+    admin = world.user("boss", admin=True)
+    box = {"imap": None}
+    monkeypatch.setattr(inbox, "connect", lambda: box["imap"])
+    return box, sent, admin
+
+
+def _read_mailbox() -> dict:
+    async def go():
+        async with AsyncSessionLocal() as db:
+            return await inbox.check(db)
+    return run(go())
+
+
+def test_newsletters_become_pending_and_the_rest_is_forwarded(mailbox):
+    box, sent, admin = mailbox
+    letter = _mail("IAEA newsletter December", html='<p>New <a href="https://iaea.org/school">school</a> open</p>'
+                                                    "<script>evil()</script>")
+    question = _mail("Question about my sample", sender="someone@uni.pt")
+    test = _mail("Test from the server", sender="someone@uni.pt")
+    own = _mail("Notice", sender=settings.SMTP_USER)
+    box["imap"] = imap = FakeImap({"Opportunities": [letter], "INBOX": [question, test, own]})
+
+    done = _read_mailbox()
+    assert done == {"newsletters": 1, "forwarded": 1, "tests": 2, "error": None}
+    assert len(imap.seen) == 4
+
+    async def newsletters():
+        async with AsyncSessionLocal() as db:
+            return (await db.execute(select(Opportunity).where(Opportunity.title == "IAEA newsletter December"))).scalars().all()
+    [o] = run(newsletters())
+    assert o.status == "pending" and o.from_newsletter and o.organiser == "Sender"
+    assert "New school <https://iaea.org/school> open" in o.raw_text and "evil" not in o.raw_text
+
+    [fwd] = sent
+    assert fwd["to"] == admin.email and fwd["subject"] == "Fwd: Question about my sample"
+    assert fwd["attach"]["Subject"] == "Question about my sample"
+    assert "someone@uni.pt" in fwd["reply_to"] and "Hello" in fwd["body"]
+
+    async def logged():
+        async with AsyncSessionLocal() as db:
+            return (await db.execute(select(ActivityLog).where(ActivityLog.action == "mail_forwarded")
+                                     .order_by(ActivityLog.id.desc()))).scalars().first()
+    assert run(logged()).target == "Question about my sample"
+
+    # Read again: nothing new, nothing twice
+    sent.clear()
+    assert _read_mailbox() == {"newsletters": 0, "forwarded": 0, "tests": 0, "error": None}
+    assert sent == []
+
+
+def test_a_failed_forward_stays_unread_for_next_time(mailbox, monkeypatch):
+    box, sent, _ = mailbox
+    box["imap"] = imap = FakeImap({"Opportunities": [], "INBOX": [_mail("please fail"), _mail("Fine one")]})
+    done = _read_mailbox()
+    assert done["forwarded"] == 1 and "SMTP down" in done["error"]
+    assert imap.seen == {("INBOX", b"2")}
+    assert [m["subject"] for m in sent] == ["Fwd: Fine one"]
+
+
+def test_forwarded_to_the_admins_chosen_in_the_admin_panel(mailbox, world):
+    box, sent, boss = mailbox
+    other = world.user("second", admin=True)
+    user = world.user("plain")
+    page = world.client(boss).get("/admin/opportunities/people").text
+    assert "Oportunidades e caixa de correio" in page
+    assert "Como acrescentar mais fontes" in page and settings.SMTP_USER in page
+    # A non-admin can't be chosen to get the forwards; the chosen admin gets them alone
+    world.client(boss).post("/admin/opportunities/people", data={"forward": [str(other.id), str(user.id)]})
+    box["imap"] = FakeImap({"Opportunities": [], "INBOX": [_mail("Bounce: undeliverable")]})
+    _read_mailbox()
+    assert [m["to"] for m in sent] == [other.email]
+    assert world.client(user).get("/admin/opportunities/people").status_code == 403
+    world.client(boss).post("/admin/opportunities/people", data={})   # nobody: all admins again
+
+
+def test_chosen_reviewers_review_and_are_responsible(world):
+    boss, helper, other_admin, user = (world.user("adm", admin=True), world.user("helper"),
+                                       world.user("adm2", admin=True), world.user("phd"))
+    assert world.client(helper).get("/admin/opportunities").status_code == 403
+    world.client(boss).post("/admin/opportunities/people", data={"review": [str(helper.id)]})
+    me = world.client(helper)
+    assert me.get("/admin/opportunities").status_code == 200
+    assert "Helper" in me.get("/admin/opportunities").text   # named as responsible
+    assert me.get("/admin/opportunities/sources").status_code == 403   # sources stay with admins
+    assert me.get("/admin/opportunities/people").status_code == 403
+
+    _add(world.client(user), title="Proposed by a student")
+
+    async def find():
+        async with AsyncSessionLocal() as db:
+            return (await db.execute(select(Opportunity).where(Opportunity.title == "Proposed by a student"))).scalar_one()
+    o = run(find())
+    # The badge is the reviewer's, not every admin's
+    assert "Oportunidades à espera de revisão" in me.get("/opportunities/").text
+    assert "Oportunidades à espera de revisão" not in world.client(other_admin).get("/opportunities/").text
+    assert me.post(f"/admin/opportunities/{o.id}/publish").status_code == 303
+    assert run(find()).status == "published"
+    _add(me, title="Added by the reviewer")   # a reviewer's own go straight up
+    assert "Added by the reviewer" in world.client(user).get("/opportunities/").text
+    world.client(boss).post("/admin/opportunities/people", data={})
+    assert world.client(helper).get("/admin/opportunities").status_code == 403
+
+
+def test_without_the_label_the_inbox_is_still_forwarded(mailbox):
+    box, sent, _ = mailbox
+    box["imap"] = FakeImap({"INBOX": [_mail("Confirm your subscription")]})
+    done = _read_mailbox()
+    assert done["forwarded"] == 1 and "label" in done["error"]
+
+
+def test_what_counts_as_a_test():
+    assert inbox.is_test(_mail("test"))
+    assert inbox.is_test(_mail("[TEST] smtp"))
+    assert inbox.is_test(_mail("Test: hello"))
+    assert not inbox.is_test(_mail("Testing beam time"))
+    assert not inbox.is_test(_mail("Latest news"))
+    assert inbox.is_test(_mail("Anything", sender=settings.SMTP_USER.upper()))
+
+
+# ── Pages ─────────────────────────────────────────────────────────────────────
+
+def _values(o: Opportunity) -> dict:
+    return {"title": o.title, "kind": o.kind, "url": o.url or "", "deadline": o.deadline.isoformat() if o.deadline else "",
+            "tags": o.tags or ""}
+
+
+def _add(client, **values):
+    return client.post("/opportunities/new", data={"kind": "school"} | values)
+
+
+def test_people_propose_and_admins_publish(world):
+    admin, user = world.user("adm", admin=True), world.user("phd")
+    me, boss = world.client(user), world.client(admin)
+
+    r = _add(me, title="Summer school on detectors", url="example.org/school", deadline="2099-03-01",
+             tags="detectors, PhD, detectors")
+    assert r.status_code == 303
+    page = me.get("/opportunities/").text
+    assert "waiting for an admin" in page.lower() or "à espera" in page
+    assert "Summer school on detectors</a>" not in page   # not shown to everyone yet
+
+    async def find():
+        async with AsyncSessionLocal() as db:
+            return (await db.execute(select(Opportunity).where(Opportunity.title == "Summer school on detectors"))).scalar_one()
+    o = run(find())
+    assert o.status == "pending" and o.url == "https://example.org/school" and o.tags == "detectors, PhD"
+
+    assert me.get("/admin/opportunities").status_code == 403
+    assert me.get("/admin/opportunities/sources").status_code == 403
+    assert me.post(f"/admin/opportunities/{o.id}/publish").status_code == 403
+    assert "Summer school on detectors" in boss.get("/admin/opportunities").text
+    assert me.get(f"/opportunities/{o.id}/edit").status_code == 200   # still the proposer's while pending
+    assert "Guardar e publicar" in boss.get(f"/opportunities/{o.id}/edit").text
+    r = boss.post(f"/opportunities/{o.id}/edit", data=_values(o) | {"funding": "Travel covered", "publish": "1"})
+    assert r.headers["location"] == "/admin/opportunities"
+    assert run(find()).status == "published" and run(find()).funding == "Travel covered"
+    boss.post(f"/admin/opportunities/{o.id}/restore")   # back to pending, to publish from the queue
+    assert boss.post(f"/admin/opportunities/{o.id}/publish").status_code == 303
+    assert "Summer school on detectors" in me.get("/opportunities/").text
+    # Published: no longer the proposer's to change
+    assert me.get(f"/opportunities/{o.id}/edit").status_code == 403
+
+    r = _add(boss, title="Admin's own", deadline="2099-01-01")
+    assert r.status_code == 303 and "Admin&#39;s own" in me.get("/opportunities/").text
+
+    assert _add(me, title="", url="x").status_code == 422
+    assert _add(me, title="Bad link", url="javascript:alert(1)").status_code == 422
+    assert _add(me, title="Backwards", starts_on="2027-02-02", ends_on="2027-01-01").status_code == 422
+
+
+def test_list_order_closed_and_filters(world):
+    admin = world.user("adm", admin=True)
+    boss = world.client(admin)
+    later = (date.today() + timedelta(days=60)).isoformat()
+    sooner = (date.today() + timedelta(days=5)).isoformat()
+    past = (date.today() - timedelta(days=5)).isoformat()
+    _add(boss, title="ZZ later deadline", deadline=later, kind="call")
+    _add(boss, title="ZZ no deadline", kind="access", tags="beamtime")
+    _add(boss, title="ZZ sooner deadline", deadline=sooner, kind="school", funding="all covered")
+    _add(boss, title="ZZ closed one", deadline=past)
+    boss.get("/opportunities/")   # shows (and clears) the "published" message
+    page = boss.get("/opportunities/").text
+    open_part, closed_part = page.split('<details class="mt-8">')
+    assert open_part.index("ZZ sooner deadline") < open_part.index("ZZ later deadline") < open_part.index("ZZ no deadline")
+    assert "ZZ closed one" in closed_part and "ZZ closed one" not in open_part
+    assert "in 5 days" in open_part or "daqui a 5 dias" in open_part
+
+    filtered = boss.get("/opportunities/?kind=access").text
+    assert "ZZ no deadline" in filtered and "ZZ later deadline" not in filtered
+    assert "ZZ no deadline" in boss.get("/opportunities/?tag=Beamtime").text
+    found = boss.get("/opportunities/?q=covered").text
+    assert "ZZ sooner deadline" in found and "ZZ later deadline" not in found
+
+
+def test_newsletter_is_made_into_opportunities(world):
+    admin = world.user("adm", admin=True)
+    boss = world.client(admin)
+
+    async def make():
+        async with AsyncSessionLocal() as db:
+            n = Opportunity(title="ENEN news", status="pending", from_newsletter=True, organiser="ENEN",
+                            raw_text="Two schools <script>no</script>", external_id="mail:<n1@x>")
+            db.add(n)
+            await db.commit()
+            return n
+    n = run(make())
+    assert boss.post(f"/admin/opportunities/{n.id}/publish").status_code == 303   # refused: flash error
+    page = boss.get(f"/opportunities/new?from={n.id}").text
+    assert "Two schools &lt;script&gt;no&lt;/script&gt;" in page   # shown as text
+    r = boss.post("/opportunities/new", data={"title": "ENEN school 1", "kind": "school", "from": str(n.id)})
+    assert r.headers["location"] == f"/opportunities/new?from={n.id}#newsletter"
+    assert boss.post(f"/admin/opportunities/{n.id}/dismiss").status_code == 303
+
+    async def states():
+        async with AsyncSessionLocal() as db:
+            return (await db.get(Opportunity, n.id)).status
+    assert run(states()) == "dismissed"
+
+
+def test_admin_keeps_the_sources(world, web):
+    admin = world.user("adm", admin=True)
+    boss = world.client(admin)
+    r = boss.post("/admin/opportunities/sources/new",
+                  data={"name": "My feed", "kind": "feed", "url": "https://example.org/rss", "keywords": "school,, access"})
+    assert r.status_code == 303
+
+    async def get():
+        async with AsyncSessionLocal() as db:
+            return (await db.execute(select(OpportunitySource).where(OpportunitySource.name == "My feed"))).scalar_one()
+    s = run(get())
+    assert s.keywords == "school, access" and s.active
+    web["https://example.org/rss"] = RSS
+    assert boss.post(f"/admin/opportunities/sources/{s.id}/check").status_code == 303
+    assert "Call for access" in boss.get("/admin/opportunities").text
+    assert "My feed" in boss.get("/admin/opportunities/sources").text
+    boss.post(f"/admin/opportunities/sources/{s.id}", data={"name": "My feed", "kind": "feed",
+                                                          "url": "https://example.org/rss", "active": "0"})
+    assert not run(get()).active
+    assert boss.post("/admin/opportunities/sources/new", data={"name": "x", "kind": "feed", "url": "ftp://x"}).status_code == 303
+    boss.post(f"/admin/opportunities/sources/{s.id}/delete")
+
+    async def gone():
+        async with AsyncSessionLocal() as db:
+            return await db.get(OpportunitySource, s.id), (await db.execute(
+                select(Opportunity).where(Opportunity.external_id == "riana-1"))).scalars().all()
+    source, items = run(gone())
+    assert source is None and any(o.source_id is None for o in items)   # what it found stays
+    assert all(o.source_id != s.id for o in items)
+
+
+def test_the_starter_sources_are_there():
+    async def names():
+        async with AsyncSessionLocal() as db:
+            return set((await db.execute(select(OpportunitySource.name))).scalars())
+    assert {"CERN schools", "RIANA", "ENEN (European Nuclear Education Network)"} <= run(names())
+
+
+# ── Weekly e-mail ─────────────────────────────────────────────────────────────
+
+def test_weekly_digest(world, monkeypatch):
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "x")
+    sent = []
+
+    async def send_email(to, subject, body, attach=None, reply_to=None):
+        sent.append((to, subject, body))
+    monkeypatch.setattr("backend.email_utils.send_email", send_email)
+
+    async def reset():
+        async with AsyncSessionLocal() as db:
+            await db.execute(delete(Opportunity))
+            for u in (await db.execute(select(User))).scalars():
+                u.opportunity_digest = False
+            await db.commit()
+    run(reset())
+
+    reader = world.user("reader")
+    me = world.client(reader)
+    assert me.post("/opportunities/digest", data={"on": "1"}).status_code == 303
+    admin = world.user("adm", admin=True)
+    boss = world.client(admin)
+    soon = (TODAY + timedelta(days=3)).isoformat()
+    _add(boss, title="Old news school", deadline=soon)
+
+    def digest():
+        async def go():
+            async with AsyncSessionLocal() as db:
+                return await opportunities.send_digest(db, TODAY)
+        return run(go())
+
+    assert digest() == 1
+    [(to, subject, body)] = sent
+    assert to == reader.email and "Old news school" in body and "(1)" in subject
+    sent.clear()
+    assert digest() == 0 and sent == []   # nothing new: no e-mail
+
+    _add(boss, title="Fresh fellowship")
+    assert digest() == 1
+    body = sent[0][2]
+    new_part, soon_part = body.split("Prazos a terminar em breve:")[0], body.split("Prazos a terminar em breve:")[1]
+    assert "Fresh fellowship" in new_part and "Old news school" in soon_part.split("Todas")[0]
+
+    me.post("/opportunities/digest", data={"on": "0"})
+    sent.clear()
+    _add(boss, title="Third")
+    assert digest() == 0 and sent == []
+
+
+def test_digest_goes_out_once_on_monday(monkeypatch):
+    calls = []
+
+    async def fake_digest(db, today=None):
+        calls.append(today)
+        async with AsyncSessionLocal() as other:
+            o = Opportunity(title="marker", status="published", in_digest_at=datetime(2026, 12, 7, 9))
+            other.add(o)
+            await other.commit()
+        return 0
+
+    async def nothing(*a, **k):
+        return {}
+    monkeypatch.setattr(opportunities, "send_digest", fake_digest)
+    monkeypatch.setattr(inbox, "check", nothing)
+    monkeypatch.setattr(opportunities, "check_sources", nothing)
+
+    async def reset():
+        async with AsyncSessionLocal() as db:
+            await db.execute(delete(Opportunity))
+            await db.commit()
+    run(reset())
+    run(opportunities.run_once(datetime(2026, 12, 6, 9)))    # Sunday
+    run(opportunities.run_once(datetime(2026, 12, 7, 7)))    # Monday, too early
+    run(opportunities.run_once(datetime(2026, 12, 7, 9)))    # Monday morning
+    run(opportunities.run_once(datetime(2026, 12, 7, 10)))   # an hour later: already sent
+    assert calls == [date(2026, 12, 7)]

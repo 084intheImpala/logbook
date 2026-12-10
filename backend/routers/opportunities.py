@@ -1,0 +1,420 @@
+"""Opportunities tab: schools, fellowships, calls and access programmes
+(backend/opportunities.py). Everyone sees the published ones and can add one
+(an admin publishes it); admins review what the sources and the mailbox found,
+and keep the list of sources."""
+import re
+from datetime import date, datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend import inbox
+from backend import opportunities as opps
+from backend.activity import log as log_activity
+from backend.auth import require_login
+from backend.config import settings
+from backend.database import get_db
+from backend.i18n import t
+from backend.models import OPPORTUNITY_KINDS, SOURCE_KINDS, Opportunity, OpportunitySource, User
+from backend.opportunities_fetch import safe_url
+from backend.routers.admin import require_admin
+from backend.templating import templates
+
+router = APIRouter(prefix="/opportunities", tags=["opportunities"])
+admin_router = APIRouter(prefix="/admin/opportunities", tags=["opportunities"])
+
+
+def _flash(request: Request) -> dict:
+    return {"flash": request.session.pop("flash", None), "flash_error": request.session.pop("flash_error", None)}
+
+
+def error_text(request: Request, error: str) -> str:
+    """A source's or the mailbox's error: its message translated, the details as they are."""
+    message, _, details = error.partition(": ")
+    return t(request, message) + (f": {details}" if details else "")
+
+
+async def require_reviewer(user: User = Depends(require_login)) -> User:
+    """The review queue: the chosen reviewers, and admins."""
+    if not user.can_review_opportunities:
+        raise HTTPException(status_code=403, detail="Only the opportunity reviewers")
+    return user
+
+
+def can_edit(user: User, o: Opportunity) -> bool:
+    return user.can_review_opportunities or (o.added_by_id == user.id and o.status == "pending")
+
+
+async def _get(db: AsyncSession, opportunity_id: int) -> Opportunity:
+    o = await db.get(Opportunity, opportunity_id)
+    if o is None:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+    return o
+
+
+# ── The list ──────────────────────────────────────────────────────────────────
+
+@router.get("/", response_class=HTMLResponse)
+async def opportunity_list(request: Request, db: AsyncSession = Depends(get_db),
+                           current_user: User = Depends(require_login)):
+    q = (request.query_params.get("q") or "").strip()
+    kind = request.query_params.get("kind") or ""
+    tag = (request.query_params.get("tag") or "").strip()
+    today = date.today()
+    published = (await db.execute(select(Opportunity).where(Opportunity.status == "published"))).scalars().all()
+    tags = sorted({x for o in published for x in o.tag_list}, key=str.lower)
+
+    def shown(o: Opportunity) -> bool:
+        if kind and o.kind != kind:
+            return False
+        if tag and tag.lower() not in (x.lower() for x in o.tag_list):
+            return False
+        if q:
+            text = " ".join(filter(None, (o.title, o.organiser, o.location, o.funding, o.description, o.tags))).lower()
+            return all(word in text for word in q.lower().split())
+        return True
+    found = sorted((o for o in published if shown(o)), key=opps.order_key)
+    mine_waiting = (await db.execute(select(Opportunity).where(
+        Opportunity.added_by_id == current_user.id, Opportunity.status == "pending")
+        .order_by(Opportunity.id.desc()))).scalars().all()
+    return templates.TemplateResponse("opportunities/list.html", {
+        "request": request, "current_user": current_user, "today": today, "soon_days": opps.SOON_DAYS,
+        "open": [o for o in found if not opps.is_closed(o, today)],
+        "past": [o for o in found if opps.is_closed(o, today)][::-1],
+        "mine_waiting": mine_waiting, "kinds": OPPORTUNITY_KINDS, "tags": tags,
+        "q": q, "kind": kind, "tag": tag, "filtered": bool(q or kind or tag),
+        "can_edit": lambda o: can_edit(current_user, o), **_flash(request),
+    })
+
+
+@router.post("/digest")
+async def toggle_digest(request: Request, db: AsyncSession = Depends(get_db),
+                        current_user: User = Depends(require_login)):
+    form = await request.form()
+    current_user.opportunity_digest = form.get("on") == "1"
+    await db.commit()
+    if current_user.opportunity_digest and not current_user.email:
+        request.session["flash_error"] = t(request, "You will get the weekly e-mail once your profile has an e-mail address.")
+    else:
+        request.session["flash"] = t(request, "You will get the weekly e-mail of new opportunities." if current_user.opportunity_digest
+                                     else "You won't get the weekly e-mail any more.")
+    return RedirectResponse("/opportunities/", status_code=303)
+
+
+# ── Adding and changing one ───────────────────────────────────────────────────
+
+def _values(o: Opportunity) -> dict:
+    return {k: getattr(o, k) or "" for k in ("title", "kind", "organiser", "url", "location", "funding",
+                                             "description", "tags")} | {
+        k: getattr(o, k).isoformat() if getattr(o, k) else "" for k in ("deadline", "starts_on", "ends_on")}
+
+
+def _day(text: str) -> date | None:
+    try:
+        return date.fromisoformat(text.strip()) if text and text.strip() else None
+    except ValueError:
+        return None
+
+
+def _read(form, request: Request, o: Opportunity) -> tuple[dict, str | None]:
+    """Fill `o` from the form; (what was typed, the error if any)."""
+    values = {k: (form.get(k) or "").strip() for k in ("title", "kind", "organiser", "url", "location", "funding",
+                                                       "description", "tags", "deadline", "starts_on", "ends_on")}
+    if not values["title"]:
+        return values, t(request, "The opportunity needs a title.")
+    url = values["url"]
+    if url and not re.match(r"^[a-z][a-z0-9+.-]*:", url, re.IGNORECASE):   # "example.org/x"
+        url = f"https://{url}"
+    if url and not safe_url(url):
+        return values, t(request, "The link must be a web address (http or https).")
+    days = {k: _day(values[k]) for k in ("deadline", "starts_on", "ends_on")}
+    for k in days:
+        if values[k] and days[k] is None:
+            return values, t(request, "A date isn't valid.")
+    if days["starts_on"] and days["ends_on"] and days["ends_on"] < days["starts_on"]:
+        return values, t(request, "It can't end before it starts.")
+    o.title = values["title"][:300]
+    o.kind = values["kind"] if values["kind"] in OPPORTUNITY_KINDS else "other"
+    o.organiser = values["organiser"][:200] or None
+    o.url = safe_url(url)
+    o.location = values["location"][:200] or None
+    o.funding = values["funding"][:300] or None
+    o.description = values["description"] or None
+    o.tags = ", ".join(dict.fromkeys(x.strip() for x in values["tags"].split(",") if x.strip()))[:300] or None
+    o.deadline, o.starts_on, o.ends_on = days["deadline"], days["starts_on"], days["ends_on"]
+    return values, None
+
+
+def _form(request, current_user, o: Opportunity | None, values: dict, error=None, newsletter=None, status_code=200):
+    return templates.TemplateResponse("opportunities/form.html", {
+        "request": request, "current_user": current_user, "o": o, "values": values, "error": error,
+        "kinds": OPPORTUNITY_KINDS, "newsletter": newsletter,
+    }, status_code=status_code)
+
+
+@router.get("/new", response_class=HTMLResponse)
+async def new_form(request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
+    """`?from=<id>`: an admin making an opportunity out of a newsletter, shown beside the form."""
+    newsletter, values = None, {"kind": "school"}
+    source_id = request.query_params.get("from") or ""
+    if current_user.can_review_opportunities and source_id.isdigit():
+        newsletter = await db.get(Opportunity, int(source_id))
+        if newsletter is not None:
+            values = {"kind": "other", "organiser": newsletter.organiser or ""}
+    return _form(request, current_user, None, values, newsletter=newsletter)
+
+
+@router.post("/new")
+async def add(request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
+    form = await request.form()
+    o = Opportunity(added_by_id=current_user.id)
+    values, error = _read(form, request, o)
+    newsletter = None
+    if current_user.can_review_opportunities and str(form.get("from") or "").isdigit():
+        newsletter = await db.get(Opportunity, int(form["from"]))
+    if error:
+        return _form(request, current_user, None, values, error, newsletter=newsletter, status_code=422)
+    if current_user.can_review_opportunities:
+        o.status, o.reviewed_by_id, o.published_at = "published", current_user.id, datetime.now()
+        request.session["flash"] = t(request, "{title} published.", title=o.title)
+    else:
+        request.session["flash"] = t(request, "Thank you! {title} will be shown once it has been reviewed.", title=o.title)
+    db.add(o)
+    await db.commit()
+    if newsletter is not None:
+        return RedirectResponse(f"/opportunities/new?from={newsletter.id}#newsletter", status_code=303)
+    return RedirectResponse("/opportunities/", status_code=303)
+
+
+@router.get("/{opportunity_id}/edit", response_class=HTMLResponse)
+async def edit_form(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
+                    current_user: User = Depends(require_login)):
+    o = await _get(db, opportunity_id)
+    if not can_edit(current_user, o):
+        raise HTTPException(status_code=403, detail="Only an admin or who added it can change it")
+    return _form(request, current_user, o, _values(o))
+
+
+@router.post("/{opportunity_id}/edit")
+async def save(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
+               current_user: User = Depends(require_login)):
+    o = await _get(db, opportunity_id)
+    if not can_edit(current_user, o):
+        raise HTTPException(status_code=403, detail="Only an admin or who added it can change it")
+    form = await request.form()
+    values, error = _read(form, request, o)
+    if error:
+        await db.rollback()
+        return _form(request, current_user, o, values, error, status_code=422)
+    back = "/opportunities/"
+    if current_user.can_review_opportunities and form.get("publish") == "1" and o.status != "published":
+        _publish(db, current_user, o)
+        request.session["flash"] = t(request, "{title} published.", title=o.title)
+        back = "/admin/opportunities"
+    else:
+        request.session["flash"] = t(request, "{title} saved.", title=o.title)
+        if o.status != "published":
+            back = "/admin/opportunities" if current_user.can_review_opportunities else back
+    await db.commit()
+    return RedirectResponse(back, status_code=303)
+
+
+@router.post("/{opportunity_id}/delete")
+async def delete(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
+                 current_user: User = Depends(require_login)):
+    o = await _get(db, opportunity_id)
+    if not can_edit(current_user, o):
+        raise HTTPException(status_code=403, detail="Only an admin or who added it can delete it")
+    if o.source_id is not None or o.from_newsletter:
+        # Found by a source or in the mailbox: kept as dismissed, so it isn't found again
+        o.status = "dismissed"
+    else:
+        await db.delete(o)
+    await db.commit()
+    request.session["flash"] = t(request, "{title} deleted.", title=o.title)
+    return RedirectResponse(request.headers.get("referer", "").split("?")[0].endswith("/admin/opportunities")
+                            and "/admin/opportunities" or "/opportunities/", status_code=303)
+
+
+# ── Admins: the review queue ──────────────────────────────────────────────────
+
+def _publish(db: AsyncSession, admin: User, o: Opportunity) -> None:
+    o.status, o.reviewed_by_id, o.published_at = "published", admin.id, datetime.now()
+    log_activity(db, admin, "opportunity_published", o.title[:200])
+
+
+@admin_router.get("", response_class=HTMLResponse)
+async def queue(request: Request, db: AsyncSession = Depends(get_db), admin: User = Depends(require_reviewer)):
+    pending = (await db.execute(select(Opportunity).where(Opportunity.status == "pending")
+                                .order_by(Opportunity.from_newsletter, Opportunity.id.desc()))).scalars().all()
+    dismissed = (await db.execute(select(Opportunity).where(Opportunity.status == "dismissed")
+                                  .order_by(Opportunity.id.desc()).limit(30))).scalars().all()
+    return templates.TemplateResponse("opportunities/queue.html", {
+        "request": request, "current_user": admin, "pending": pending, "dismissed": dismissed,
+        "reviewers": await opps.responsible(db),
+        "kinds": OPPORTUNITY_KINDS, **_flash(request),
+    })
+
+
+@admin_router.post("/{opportunity_id}/publish")
+async def publish(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
+                  admin: User = Depends(require_reviewer)):
+    o = await _get(db, opportunity_id)
+    if o.from_newsletter:
+        request.session["flash_error"] = t(request, "A newsletter isn't published as it is: make opportunities from it.")
+    else:
+        _publish(db, admin, o)
+        await db.commit()
+        request.session["flash"] = t(request, "{title} published.", title=o.title)
+    return RedirectResponse("/admin/opportunities", status_code=303)
+
+
+@admin_router.post("/{opportunity_id}/dismiss")
+async def dismiss(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
+                  admin: User = Depends(require_reviewer)):
+    o = await _get(db, opportunity_id)
+    o.status, o.reviewed_by_id = "dismissed", admin.id
+    log_activity(db, admin, "opportunity_dismissed", o.title[:200])
+    await db.commit()
+    request.session["flash"] = t(request, "{title} dismissed.", title=o.title)
+    return RedirectResponse("/admin/opportunities", status_code=303)
+
+
+@admin_router.post("/{opportunity_id}/restore")
+async def restore(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
+                  admin: User = Depends(require_reviewer)):
+    """Back to the queue (a dismissed one), or off the page (a published one)."""
+    o = await _get(db, opportunity_id)
+    o.status = "pending"
+    await db.commit()
+    request.session["flash"] = t(request, "{title} is waiting for review again.", title=o.title)
+    return RedirectResponse("/admin/opportunities", status_code=303)
+
+
+@admin_router.post("/check")
+async def check_now(request: Request, db: AsyncSession = Depends(get_db), admin: User = Depends(require_reviewer)):
+    """Read the mailbox and every active source now."""
+    mail = await inbox.check(db)
+    added = await opps.check_sources(db, due_only=False)
+    request.session["flash"] = t(request, "{n} new from the sources, {m} newsletters, {f} e-mails forwarded.",
+                                 n=added, m=mail["newsletters"], f=mail["forwarded"])
+    if mail["error"]:
+        request.session["flash_error"] = t(request, "Mailbox: {error}", error=error_text(request, mail["error"]))
+    return RedirectResponse(request.headers.get("referer") or "/admin/opportunities", status_code=303)
+
+
+# ── Admins: the sources ───────────────────────────────────────────────────────
+
+@admin_router.get("/sources", response_class=HTMLResponse)
+async def sources_page(request: Request, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
+    sources = (await db.execute(select(OpportunitySource).order_by(OpportunitySource.name))).scalars().all()
+    counts = dict((await db.execute(select(Opportunity.source_id, func.count())
+                                    .where(Opportunity.status == "published").group_by(Opportunity.source_id))).all())
+    return templates.TemplateResponse("opportunities/sources.html", {
+        "request": request, "current_user": admin, "sources": sources, "counts": counts, "kinds": SOURCE_KINDS,
+        "mail": inbox.STATUS, "mailbox": settings.SMTP_USER, "folder": settings.IMAP_FOLDER,
+        "forward_to": await inbox.forward_to(db), "error_text": lambda e: error_text(request, e), **_flash(request),
+    })
+
+
+def _read_source(form, request: Request, source: OpportunitySource) -> str | None:
+    name, url, kind = (form.get("name") or "").strip(), (form.get("url") or "").strip(), form.get("kind") or ""
+    if not name or not url:
+        return t(request, "A source needs a name and an address.")
+    if not safe_url(url):
+        return t(request, "The link must be a web address (http or https).")
+    if kind not in SOURCE_KINDS:
+        return t(request, "Choose what kind of source it is.")
+    if source.url != url or source.kind != kind:
+        source.page_hash = None
+    source.name, source.url, source.kind = name[:200], url[:500], kind
+    source.keywords = ", ".join(k for k in (x.strip() for x in (form.get("keywords") or "").split(",")) if k)[:500] or None
+    source.active = form.get("active", "1") == "1"
+    return None
+
+
+@admin_router.post("/sources/new")
+async def add_source(request: Request, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
+    source = OpportunitySource()
+    error = _read_source(await request.form(), request, source)
+    if error:
+        request.session["flash_error"] = error
+    else:
+        db.add(source)
+        await db.commit()
+        request.session["flash"] = t(request, "{name} added.", name=source.name)
+    return RedirectResponse("/admin/opportunities/sources", status_code=303)
+
+
+async def _source(db: AsyncSession, source_id: int) -> OpportunitySource:
+    source = await db.get(OpportunitySource, source_id)
+    if source is None:
+        raise HTTPException(status_code=404, detail="Source not found")
+    return source
+
+
+@admin_router.post("/sources/{source_id}")
+async def change_source(request: Request, source_id: int, db: AsyncSession = Depends(get_db),
+                        admin: User = Depends(require_admin)):
+    source = await _source(db, source_id)
+    error = _read_source(await request.form(), request, source)
+    if error:
+        await db.rollback()
+        request.session["flash_error"] = error
+    else:
+        await db.commit()
+        request.session["flash"] = t(request, "{name} saved.", name=source.name)
+    return RedirectResponse("/admin/opportunities/sources", status_code=303)
+
+
+@admin_router.post("/sources/{source_id}/check")
+async def check_source(request: Request, source_id: int, db: AsyncSession = Depends(get_db),
+                       admin: User = Depends(require_admin)):
+    source = await _source(db, source_id)
+    added = await opps.check_source(db, source)
+    if source.last_error:
+        request.session["flash_error"] = f"{source.name}: {error_text(request, source.last_error)}"
+    else:
+        request.session["flash"] = t(request, "{name}: {n} new, waiting for review.", name=source.name, n=added)
+    return RedirectResponse("/admin/opportunities/sources", status_code=303)
+
+
+@admin_router.post("/sources/{source_id}/delete")
+async def delete_source(request: Request, source_id: int, db: AsyncSession = Depends(get_db),
+                        admin: User = Depends(require_admin)):
+    """What it found stays (published ones on the page); only the source goes."""
+    source = await _source(db, source_id)
+    name = source.name
+    await db.execute(update(Opportunity).where(Opportunity.source_id == source_id).values(source_id=None))
+    await db.delete(source)
+    await db.commit()
+    request.session["flash"] = t(request, "{name} deleted.", name=name)
+    return RedirectResponse("/admin/opportunities/sources", status_code=303)
+
+
+# ── Admins: who reviews, who gets the mailbox's forwards ──────────────────────
+
+@admin_router.get("/people", response_class=HTMLResponse)
+async def people_page(request: Request, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
+    users = (await db.execute(select(User).order_by(User.name, User.username))).scalars().all()
+    return templates.TemplateResponse("opportunities/people.html", {
+        "request": request, "current_user": admin, "users": users,
+        "admins": [u for u in users if u.is_admin],
+        "reviewers": await opps.responsible(db), "forward_to": await inbox.forward_to(db),
+        "mailbox": settings.SMTP_USER, "folder": settings.IMAP_FOLDER, **_flash(request),
+    })
+
+
+@admin_router.post("/people")
+async def save_people(request: Request, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
+    form = await request.form()
+    review = {int(i) for i in form.getlist("review") if str(i).isdigit()}
+    forward = {int(i) for i in form.getlist("forward") if str(i).isdigit()}
+    for user in (await db.execute(select(User))).scalars():
+        user.reviews_opportunities = user.id in review
+        user.forwards_mail = user.is_admin and user.id in forward
+    await db.commit()
+    request.session["flash"] = t(request, "Saved.")
+    return RedirectResponse("/admin/opportunities/people", status_code=303)

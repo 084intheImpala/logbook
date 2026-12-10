@@ -8,11 +8,12 @@ from starlette.middleware.sessions import SessionMiddleware
 from backend.config import settings
 from backend.database import AsyncSessionLocal
 from backend.migrate import migrate
-from backend.routers import samples, steps, analyses, files, attach, admin, search, substrates, suggestions, projects, teams, approvals, team, activity, devices, studies, procedures, sample_import, sleeve, calendar, equipment, sample_files
+from backend.routers import samples, steps, analyses, files, attach, admin, search, substrates, suggestions, projects, teams, approvals, team, activity, devices, studies, procedures, sample_import, sleeve, calendar, equipment, sample_files, opportunities
 from backend.routers import auth as auth_router
 from backend.auth import RequiresLoginException, RequiresProfileException
 from backend.seed import seed_types
 from backend.trash import empty_daily
+from backend.opportunities import loop as opportunities_loop
 from backend.i18n import LANGS
 from backend.sample_backup import write_all, write_pending
 
@@ -23,11 +24,12 @@ async def lifespan(app: FastAPI):
     async with AsyncSessionLocal() as session:
         await seed_types(session)
     await write_all()
-    trash = asyncio.create_task(empty_daily())
+    tasks = [asyncio.create_task(empty_daily()), asyncio.create_task(opportunities_loop())]
     yield
-    trash.cancel()
-    with suppress(asyncio.CancelledError):
-        await trash
+    for task in tasks:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 app = FastAPI(title=settings.APP_TITLE, lifespan=lifespan)
@@ -57,6 +59,7 @@ app.include_router(projects.router)
 app.include_router(studies.router)
 app.include_router(procedures.router)
 app.include_router(calendar.router)
+app.include_router(opportunities.router)
 app.include_router(suggestions.router)
 app.include_router(sample_import.router)   # before samples: /samples/{sample_id} would catch /samples/import
 app.include_router(sample_import.update_router)
@@ -73,6 +76,7 @@ app.include_router(team.router)
 app.include_router(activity.router)
 app.include_router(teams.router)   # before admin: admin's /{kind}/new would catch /admin/teams/new
 app.include_router(equipment.router)   # likewise /admin/equipment/new
+app.include_router(opportunities.admin_router)   # likewise /admin/opportunities/sources/new
 app.include_router(admin.router)
 
 

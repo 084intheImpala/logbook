@@ -38,6 +38,9 @@ ACTIONS = {
     "equipment_added": "Equipment added",
     "equipment_changed": "Equipment changed",
     "equipment_deleted": "Equipment deleted",
+    "mail_forwarded": "E-mail forwarded to the admins",
+    "opportunity_published": "Opportunity published",
+    "opportunity_dismissed": "Opportunity dismissed",
 }
 
 

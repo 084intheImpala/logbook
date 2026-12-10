@@ -8,7 +8,7 @@
   changes also go in the README's data model / `sample.json` table (bump `FORMAT` in `backend/sample_backup.py`).
 - Every user-visible string is translated: English in the code/templates, Portuguese in `backend/translations/`.
   In templates, don't put `"` inside a `_("...")` string.
-- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0029`).
+- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0031`).
 - Add tests in `tests/` for new behaviour. They run on a throwaway SQLite DB; never touch the real DB or `uploads/`.
   This machine isn't the DB host: say what needs running there (e.g. migrations).
 - Each new feature gets its own branch, always branched from `main`; commit on that branch. Only commit when asked.
@@ -103,6 +103,14 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   (`week_grid` lanes). Equipment kept by admins at `/admin/equipment` (`routers/equipment.py`, retire if booked).
   Read-only `.ics` feeds `/calendar/feed/{all|<id>}.ics?key=` (HMAC of `SECRET_KEY`) for Google Calendar to subscribe.
   Sample page "Bookings" row; not in `sample.json`.
+- **Opportunities** (`routers/opportunities.py`, `opportunities.py`, `models.Opportunity*`): schools, fellowships, calls,
+  transnational access for the lab. Sources (feed / iCal / Indico / watched page, `opportunities_fetch.py`) checked twice
+  a day, newsletters read over IMAP from the `Opportunities` label (`inbox.py`), or added by people; all `pending` until a
+  reviewer publishes (`User.reviews_opportunities`, any user; none chosen = admins; `User.can_review_opportunities`).
+  `inbox.py` also forwards any other unread inbox mail (not tests) to the admins with `forwards_mail` (none = all);
+  both chosen at `/admin/opportunities/people`. Weekly opt-in digest
+  on Mondays. The hourly `opportunities.loop` starts in `main.lifespan`; `OPPORTUNITIES_FETCH=false` in tests, which stub
+  `opportunities_fetch._get` and `inbox.connect`.
 - **Search and CSV export** (`routers/search.py`, `export.py`), suggestions inbox, e-mail notifications. Search filters
   by study too; ticked samples survive a new search (`sel` in the form, "Also selected" box above the results).
 - **Backup**: each sample's `sample.json` is rewritten next to its files in `uploads/` (`sample_backup.py`).
