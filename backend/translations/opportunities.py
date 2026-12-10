@@ -170,6 +170,21 @@ PT = {
     "The mailbox is read every hour. E-mails whose subject starts with the word test are only marked read, so you can try it out.":
         "A caixa de correio é lida de hora a hora. Os e-mails cujo assunto começa pela palavra test são só marcados como lidos, para poder experimentar.",
 
+    # Duplicates (opportunities/_similar.html, form.html)
+    "Already in the logbook": "Já no logbook",
+    "Same link, already here": "A mesma ligação, já cá está",
+    "Similar titles": "Títulos parecidos",
+    "Latest from {who}": "O mais recente de {who}",
+    "Nothing from them yet.": "Ainda nada deles.",
+    "Type the title, organiser or link: what is already in the logbook and may be the same shows up here.":
+        "Escreva o título, o organizador ou a ligação: o que já está no logbook e pode ser o mesmo aparece aqui.",
+    "waiting for review": "à espera de revisão",
+    "dismissed": "descartada",
+    "published": "publicada",
+    "closed": "fechada",
+    "This link is already here: {title}.": "Esta ligação já cá está: {title}.",
+    "It isn't the same one: save it anyway": "Não é a mesma: guardar mesmo assim",
+
     # Activity log
     "E-mail forwarded to the admins": "E-mail reencaminhado para os administradores",
     "Opportunity published": "Oportunidade publicada",

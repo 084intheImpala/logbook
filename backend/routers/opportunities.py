@@ -147,11 +147,31 @@ def _read(form, request: Request, o: Opportunity) -> tuple[dict, str | None]:
     return values, None
 
 
-def _form(request, current_user, o: Opportunity | None, values: dict, error=None, newsletter=None, status_code=200):
+def _form(request, current_user, o: Opportunity | None, values: dict, error=None, newsletter=None, status_code=200,
+          duplicate: Opportunity | None = None):
     return templates.TemplateResponse("opportunities/form.html", {
         "request": request, "current_user": current_user, "o": o, "values": values, "error": error,
-        "kinds": OPPORTUNITY_KINDS, "newsletter": newsletter,
+        "kinds": OPPORTUNITY_KINDS, "newsletter": newsletter, "duplicate": duplicate,
     }, status_code=status_code)
+
+
+@router.get("/similar", response_class=HTMLResponse)
+async def similar(request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
+    """The side panel of the form: what is already here that this may repeat."""
+    params = request.query_params
+    exclude = params.get("exclude") or ""
+    found = await opps.similar(db, current_user, title=(params.get("title") or "").strip(),
+                               organiser=(params.get("organiser") or "").strip(), url=(params.get("url") or "").strip(),
+                               exclude_id=int(exclude) if exclude.isdigit() else None)
+    return templates.TemplateResponse("opportunities/_similar.html", {
+        "request": request, "current_user": current_user, "today": date.today(), **found})
+
+
+async def _duplicate(db: AsyncSession, form, o: Opportunity) -> Opportunity | None:
+    """Another opportunity with the same link, unless the form says to save it anyway."""
+    if form.get("duplicate_ok") == "1":
+        return None
+    return await opps.link_taken(db, o.url, exclude_id=o.id)
 
 
 @router.get("/new", response_class=HTMLResponse)
@@ -176,6 +196,9 @@ async def add(request: Request, db: AsyncSession = Depends(get_db), current_user
         newsletter = await db.get(Opportunity, int(form["from"]))
     if error:
         return _form(request, current_user, None, values, error, newsletter=newsletter, status_code=422)
+    if duplicate := await _duplicate(db, form, o):
+        return _form(request, current_user, None, values, t(request, "This link is already here: {title}.", title=duplicate.title),
+                     newsletter=newsletter, status_code=409, duplicate=duplicate)
     if current_user.can_review_opportunities:
         o.status, o.reviewed_by_id, o.published_at = "published", current_user.id, datetime.now()
         request.session["flash"] = t(request, "{title} published.", title=o.title)
@@ -208,6 +231,10 @@ async def save(request: Request, opportunity_id: int, db: AsyncSession = Depends
     if error:
         await db.rollback()
         return _form(request, current_user, o, values, error, status_code=422)
+    if duplicate := await _duplicate(db, form, o):
+        await db.rollback()
+        return _form(request, current_user, o, values, t(request, "This link is already here: {title}.", title=duplicate.title),
+                     status_code=409, duplicate=duplicate)
     back = "/opportunities/"
     if current_user.can_review_opportunities and form.get("publish") == "1" and o.status != "published":
         _publish(db, current_user, o)

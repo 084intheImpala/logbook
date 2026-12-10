@@ -12,6 +12,8 @@ the digest of what was published since the last one.
 """
 import asyncio
 import logging
+import re
+import urllib.parse
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import func, or_, select
@@ -31,8 +33,79 @@ SOON_DAYS = 14   # a deadline this close is highlighted, and listed in the diges
 
 # ── Sources ───────────────────────────────────────────────────────────────────
 
+# ── Duplicates ────────────────────────────────────────────────────────────────
+
+def same_link_key(url: str | None) -> str | None:
+    """A link, written so the same page compares equal: no scheme, www., fragment,
+    tracking parameters or trailing slash; lower-case host."""
+    if not url:
+        return None
+    parts = urllib.parse.urlsplit(url.strip())
+    if not parts.netloc:
+        return None
+    query = urllib.parse.urlencode([(k, v) for k, v in urllib.parse.parse_qsl(parts.query)
+                                    if not k.lower().startswith(("utm_", "mc_")) and k.lower() not in ("fbclid", "gclid")])
+    host = parts.netloc.lower().removeprefix("www.")
+    return f"{host}{parts.path.rstrip('/')}" + (f"?{query}" if query else "")
+
+
+_COMMON = {"the", "and", "for", "with", "from", "school", "call", "calls", "workshop", "course", "training",
+           "conference", "meeting", "international", "joint", "new", "open", "programme", "program", "edition"}
+
+
+def words(text: str | None) -> set[str]:
+    """The words that tell titles apart (three letters or more, not the commonest ones)."""
+    return {w for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(w) >= 3 and w not in _COMMON}
+
+
+def looks_alike(a: str, b: str) -> bool:
+    """Titles sharing most of their telling words."""
+    wa, wb = words(a), words(b)
+    if len(wa) < 2 or len(wb) < 2:
+        return False
+    return len(wa & wb) / min(len(wa), len(wb)) >= 0.6
+
+
+async def link_taken(db: AsyncSession, url: str | None, exclude_id: int | None = None) -> Opportunity | None:
+    """Another opportunity (not a newsletter) with the same link, if any."""
+    key = same_link_key(url)
+    if not key:
+        return None
+    others = (await db.execute(select(Opportunity).where(
+        Opportunity.url.is_not(None), Opportunity.from_newsletter.is_(False),
+        Opportunity.id != (exclude_id or 0)))).scalars()
+    return next((o for o in others if same_link_key(o.url) == key), None)
+
+
+async def similar(db: AsyncSession, user: User, title: str = "", organiser: str = "", url: str = "",
+                  exclude_id: int | None = None, latest: int = 8) -> dict:
+    """What is already here that the opportunity being written may repeat: the same link,
+    similar titles, and the latest from the same organiser (matched on its words, in the
+    organiser, the source's name or the title). Reviewers see everything; anyone else the
+    published ones and their own."""
+    query = select(Opportunity).where(Opportunity.from_newsletter.is_(False), Opportunity.id != (exclude_id or 0))
+    if not user.can_review_opportunities:
+        query = query.where(or_(Opportunity.status == "published", Opportunity.added_by_id == user.id))
+    candidates = (await db.execute(query.order_by(Opportunity.id.desc()))).scalars().all()
+    key = same_link_key(url)
+    same_link = [o for o in candidates if key and same_link_key(o.url) == key]
+    shown = {o.id for o in same_link}
+    alike = [o for o in candidates if o.id not in shown and title and looks_alike(title, o.title)][:latest]
+    shown |= {o.id for o in alike}
+    who = {w for w in re.findall(r"[a-z0-9]+", organiser.lower()) if len(w) >= 3 or organiser.strip().isupper()}
+    who = who or {w.lower() for w in re.findall(r"\b[A-Z][A-Z0-9-]{2,}\b", title)}   # e.g. IAEA in the title
+
+    def by(o: Opportunity) -> bool:
+        text = " ".join(filter(None, (o.organiser, o.source.name if o.source else None, o.title))).lower()
+        found = set(re.findall(r"[a-z0-9]+", text))
+        return bool(who) and who <= found
+    from_them = [o for o in candidates if o.id not in shown and by(o)][:latest]
+    return {"same_link": same_link, "alike": alike, "from_them": from_them, "who": " ".join(sorted(who)).upper()}
+
+
 async def check_source(db: AsyncSession, source: OpportunitySource, today: date | None = None) -> int:
-    """Read one source and add what is new as pending opportunities; how many. Commits."""
+    """Read one source and add what is new as pending opportunities; how many. Commits.
+    An entry whose link is already here (added by hand, or by another source) is left out."""
     result = await asyncio.to_thread(opportunities_fetch.fetch, source.kind, source.url, source.keyword_list,
                                      source.page_hash, today)
     source.last_checked_at = datetime.now()
@@ -42,11 +115,18 @@ async def check_source(db: AsyncSession, source: OpportunitySource, today: date 
     known = set((await db.execute(select(Opportunity.external_id).where(
         Opportunity.source_id == source.id, Opportunity.external_id.in_([f.external_id for f in result.found])
     ))).scalars()) if result.found else set()
+    links = {same_link_key(u) for u in (await db.execute(
+        select(Opportunity.url).where(Opportunity.url.is_not(None), Opportunity.from_newsletter.is_(False))
+    )).scalars()} if result.found else set()
     added = 0
     for item in result.found:
         if item.external_id in known:
             continue
         known.add(item.external_id)
+        link = same_link_key(item.url) if source.kind != "page" else None
+        if link and link in links:
+            continue
+        links.add(link)
         db.add(Opportunity(
             title=item.title or f"{source.name}: the page changed", kind=item.kind or "other", status="pending",
             organiser=item.organiser or source.name, url=item.url, description=item.description,

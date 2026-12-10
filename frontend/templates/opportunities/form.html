@@ -10,20 +10,21 @@
 {% if flash is defined and flash %}<div class="mb-4 bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3 rounded-lg">{{ flash }}</div>{% endif %}
 {% if error %}<div class="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{{ error }}</div>{% endif %}
 
-<div class="{% if newsletter %}grid grid-cols-1 xl:grid-cols-2 gap-6{% endif %}">
-<form method="post" action="{% if o %}/opportunities/{{ o.id }}/edit{% else %}/opportunities/new{% endif %}"
-      class="bg-white rounded-xl border border-gray-200 shadow-sm p-5 space-y-3 max-w-3xl">
+<div class="grid grid-cols-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-6 items-start">
+<form id="opportunity-form" method="post" action="{% if o %}/opportunities/{{ o.id }}/edit{% else %}/opportunities/new{% endif %}"
+      class="bg-white rounded-xl border border-gray-200 shadow-sm p-5 space-y-3">
+  {% if o %}<input type="hidden" name="exclude" value="{{ o.id }}" class="similar-field">{% endif %}
   {% if newsletter %}<input type="hidden" name="from" value="{{ newsletter.id }}">{% endif %}
-  <label class="block text-sm text-gray-700">{{ _("Title") }} *<input name="title" required maxlength="300" value="{{ values.title or '' }}" class="{{ input_cls }}"></label>
+  <label class="block text-sm text-gray-700">{{ _("Title") }} *<input name="title" required maxlength="300" value="{{ values.title or '' }}" class="{{ input_cls }} similar-field"></label>
   <div class="grid grid-cols-2 gap-3">
     <label class="block text-sm text-gray-700">{{ _("Kind") }}
       <select name="kind" class="{{ input_cls }}">
         {% for key, label in kinds.items() %}<option value="{{ key }}" {% if values.kind == key %}selected{% endif %}>{{ _(label) }}</option>{% endfor %}
       </select>
     </label>
-    <label class="block text-sm text-gray-700">{{ _("Organiser") }}<input name="organiser" maxlength="200" value="{{ values.organiser or '' }}" placeholder="IAEA, CERN, EURO-LABS…" class="{{ input_cls }}"></label>
+    <label class="block text-sm text-gray-700">{{ _("Organiser") }}<input name="organiser" maxlength="200" value="{{ values.organiser or '' }}" placeholder="IAEA, CERN, EURO-LABS…" class="{{ input_cls }} similar-field"></label>
   </div>
-  <label class="block text-sm text-gray-700">{{ _("Link") }}<input name="url" maxlength="1000" value="{{ values.url or '' }}" placeholder="https://…" class="{{ input_cls }}"></label>
+  <label class="block text-sm text-gray-700">{{ _("Link") }}<input name="url" maxlength="1000" value="{{ values.url or '' }}" placeholder="https://…" class="{{ input_cls }} similar-field"></label>
   <div class="grid grid-cols-3 gap-3">
     <label class="block text-sm text-gray-700">{{ _("Application deadline") }}<input type="date" name="deadline" value="{{ values.deadline or '' }}" class="{{ input_cls }}"></label>
     <label class="block text-sm text-gray-700">{{ _("Starts") }}<input type="date" name="starts_on" value="{{ values.starts_on or '' }}" class="{{ input_cls }}"></label>
@@ -36,6 +37,9 @@
   <label class="block text-sm text-gray-700">{{ _("Tags") }}<input name="tags" maxlength="300" value="{{ values.tags or '' }}" placeholder="{{ _('comma-separated, e.g. nuclear data, PhD, detectors') }}" class="{{ input_cls }}"></label>
   <label class="block text-sm text-gray-700">{{ _("Description") }} <span class="text-xs text-gray-400">(Markdown)</span>
     <textarea name="description" rows="6" class="{{ input_cls }} font-mono">{{ values.description or '' }}</textarea></label>
+  {% if duplicate %}
+  <label class="flex items-center gap-2 text-sm text-red-700"><input type="checkbox" name="duplicate_ok" value="1"> {{ _("It isn't the same one: save it anyway") }}</label>
+  {% endif %}
   <div class="flex items-center gap-3 pt-2">
     {% if o and current_user.can_review_opportunities and o.status != "published" %}
     <button name="publish" value="1" class="bg-green-600 text-white text-sm px-4 py-2 rounded-lg hover:bg-green-700">{{ _("Save and publish") }}</button>
@@ -45,17 +49,24 @@
   </div>
 </form>
 
+<div class="space-y-4 lg:sticky lg:top-4">
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
+  <h2 class="text-sm font-semibold text-gray-800 mb-2">{{ _("Already in the logbook") }}</h2>
+  <div id="similar" hx-get="/opportunities/similar" hx-trigger="load, input changed delay:500ms from:.similar-field"
+       hx-include=".similar-field"><p class="text-xs text-gray-400">…</p></div>
+</div>
 {% if newsletter %}
 <div id="newsletter" class="bg-gray-50 rounded-xl border border-gray-200 p-4 text-sm">
   <div class="font-semibold mb-1">{{ newsletter.title }}</div>
   <div class="text-xs text-gray-500 mb-3">{{ newsletter.organiser or "" }} · {{ _("Copy what you need into the form; save once per opportunity in it. Dismiss the newsletter in the review list when done.") }}</div>
-  <pre class="whitespace-pre-wrap break-words text-xs text-gray-700 max-h-[70vh] overflow-y-auto">{{ newsletter.raw_text or "" }}</pre>
+  <pre class="whitespace-pre-wrap break-words text-xs text-gray-700 max-h-[60vh] overflow-y-auto">{{ newsletter.raw_text or "" }}</pre>
 </div>
 {% endif %}
 </div>
+</div>
 
 {% if o %}
-<form method="post" action="/opportunities/{{ o.id }}/delete" class="mt-4 max-w-3xl text-right" onsubmit="return confirm('{{ _("Delete this opportunity?") }}')">
+<form method="post" action="/opportunities/{{ o.id }}/delete" class="mt-4 text-right" onsubmit="return confirm('{{ _("Delete this opportunity?") }}')">
   <button class="text-xs text-red-600 hover:underline">{{ _("Delete") }}</button>
 </form>
 {% endif %}

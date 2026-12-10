@@ -501,7 +501,7 @@ def test_admin_keeps_the_sources(world, web):
             return (await db.execute(select(OpportunitySource).where(OpportunitySource.name == "My feed"))).scalar_one()
     s = run(get())
     assert s.keywords == "school, access" and s.active
-    web["https://example.org/rss"] = RSS
+    web["https://example.org/rss"] = RSS.replace(b"https://example.org/fib", b"https://example.org/fib-own")
     assert boss.post(f"/admin/opportunities/sources/{s.id}/check").status_code == 303
     assert "Call for access" in boss.get("/admin/opportunities").text
     assert "My feed" in boss.get("/admin/opportunities/sources").text
@@ -607,3 +607,58 @@ def test_digest_goes_out_once_on_monday(monkeypatch):
     run(opportunities.run_once(datetime(2026, 12, 7, 9)))    # Monday morning
     run(opportunities.run_once(datetime(2026, 12, 7, 10)))   # an hour later: already sent
     assert calls == [date(2026, 12, 7)]
+
+
+# ── Duplicates ────────────────────────────────────────────────────────────────
+
+def test_same_link_key():
+    from backend.opportunities import same_link_key
+    assert (same_link_key("https://www.IAEA.org/events/school-2027/?utm_source=news#apply")
+            == same_link_key("http://iaea.org/events/school-2027") == "iaea.org/events/school-2027")
+    assert same_link_key("https://x.org/a?id=1") != same_link_key("https://x.org/a?id=2")
+
+
+def test_the_form_shows_what_is_already_here(world):
+    boss, helper, student = world.user("adm", admin=True), world.user("helper"), world.user("phd")
+    b = world.client(boss)
+    _add(b, title="Joint ICTP-IAEA School on Nuclear Data Evaluation", organiser="IAEA",
+         url="https://www.iaea.org/events/nd-school-2027", deadline="2099-01-15")
+    _add(b, title="IAEA Fellowship for women in nuclear", organiser="IAEA", url="https://iaea.org/msc")
+
+    async def pending_from_iaea():
+        async with AsyncSessionLocal() as db:
+            db.add(Opportunity(title="IAEA technical meeting, unreviewed", organiser="IAEA", status="pending"))
+            await db.commit()
+    run(pending_from_iaea())
+
+    panel = b.get("/opportunities/similar", params={"organiser": "IAEA"}).text
+    assert "O mais recente de IAEA" in panel
+    assert "Nuclear Data Evaluation" in panel and "Fellowship for women" in panel
+    assert "unreviewed" in panel   # reviewers see what is waiting too
+    assert "unreviewed" not in world.client(student).get("/opportunities/similar", params={"organiser": "IAEA"}).text
+
+    panel = b.get("/opportunities/similar", params={
+        "title": "ICTP IAEA School on Nuclear Data Evaluation 2027", "url": "http://iaea.org/events/nd-school-2027/"}).text
+    assert "A mesma ligação" in panel and "Nuclear Data Evaluation" in panel
+    panel = b.get("/opportunities/similar", params={"title": "School on nuclear data evaluation (ICTP)"}).text
+    assert "Títulos parecidos" in panel and "Nuclear Data Evaluation" in panel
+    assert "Já no logbook" in b.get("/opportunities/new").text
+
+
+def test_the_same_link_isnt_saved_twice_unless_asked(world):
+    boss = world.client(world.user("adm", admin=True))
+    _add(boss, title="Thin films school", url="https://www.euronanolab.eu/thin-films-2027/")
+    r = _add(boss, title="Thin film school (again)", url="https://euronanolab.eu/thin-films-2027?utm_campaign=x")
+    assert r.status_code == 409 and "Esta ligação já cá está: Thin films school" in r.text
+    assert "guardar mesmo assim" in r.text
+    r = _add(boss, title="Thin film school, second edition", url="https://euronanolab.eu/thin-films-2027", duplicate_ok="1")
+    assert r.status_code == 303
+
+
+def test_a_source_leaves_out_links_already_here(web, world):
+    boss = world.client(world.user("adm", admin=True))
+    _add(boss, title="FIB school, from the newsletter", url="https://example.org/fib")
+    web["https://example.org/rss2"] = RSS
+    s = _source(kind="feed", url="https://example.org/rss2", keywords="school, access")
+    _check(s.id)
+    assert [o.title for o in _found(s.id)] == ["Bad link school"]   # not the FIB call, already added by hand

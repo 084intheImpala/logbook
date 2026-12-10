@@ -987,6 +987,19 @@ bottom. Filters for kind and tag, and a search box.
   Markdown). A reviewer's own is published straight away; anyone else's waits,
   and they see it on the page as "waiting for review" and can still change it.
 
+**No duplicates.** Next to the form (adding, editing, or making
+opportunities from a newsletter) a panel, **Already in the logbook**, follows
+what is typed (`/opportunities/similar`): anything with the **same link**,
+**similar titles** (most of their telling words in common), and the **latest
+from the same organiser** (its words found in an opportunity's organiser,
+source name or title; e.g. type "IAEA" to see the latest IAEA items, with
+their status and deadline). Reviewers see the ones waiting and dismissed too;
+everyone else the published ones and their own. Saving an opportunity whose
+link is already here (compared without `www.`, `http`/`https`, a trailing
+slash, `#…` or `utm_` parameters) is refused unless **It isn't the same one:
+save it anyway** is ticked, and a source leaves out entries whose link is
+already here (added by hand, or by another source).
+
 **Who reviews.** Admins choose under **Admin → Opportunities and mailbox**
 (`/admin/opportunities/people`) who is responsible for reviewing
 (`users.reviews_opportunities`). They can be anyone, admins or not; with nobody
