@@ -741,7 +741,7 @@ OPPORTUNITY_KINDS = {"school": "School / course", "fellowship": "Fellowship / gr
                      "access": "Transnational access", "conference": "Conference / workshop", "other": "Other"}
 OPPORTUNITY_STATUS = {"pending": "Waiting for review", "published": "Published", "dismissed": "Dismissed"}
 SOURCE_KINDS = {"feed": "RSS / Atom feed", "ical": "Calendar (iCal)", "indico": "Indico category",
-                "page": "Web page (watch for changes)"}
+                "eu": "EU Funding & Tenders calls", "page": "Web page (watch for changes)"}
 
 
 class OpportunitySource(Base):

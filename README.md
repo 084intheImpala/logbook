@@ -957,7 +957,11 @@ bottom. Filters for kind and tag, and a search box.
   (`opportunities_fetch.py`): an RSS/Atom feed, an iCal calendar, an Indico
   category (its JSON export, e.g.
   `https://indico.cern.ch/export/categ/1279.json?from=today`, which also gives
-  the registration deadline where Indico has one) or a web page watched for
+  the registration deadline where Indico has one), the **EU Funding & Tenders
+  portal** (kind `eu`: its search service,
+  `https://api.tech.ec.europa.eu/search-api/prod/rest/search?apiKey=SEDIA`, the
+  portal's own public key, no account; each keyword is one search, quotes for
+  a phrase; open and forthcoming calls, with their next deadline) or a web page watched for
   changes (only "the page changed", with the link: open it to see what is new).
   A source can have keywords: then only entries mentioning one of them are
   kept. Events that are over, entries older than 120 days and those past their
@@ -966,10 +970,14 @@ bottom. Filters for kind and tag, and a search box.
   change, pause, delete (what a source found stays), **Check now**, and the
   last error. The list starts (migration `0029`) with IAEA and ICTP (joint
   ICTP–IAEA schools) on Indico, CERN schools, the ENEN, EURO-LABS, RIANA, COST
-  and LEAPS feeds, and the ReMade@ARI, EURAXESS and FCT calls pages, all
-  checked by hand in December 2026. www.iaea.org can't be read by a program
-  (it blocks them), and the EU Funding & Tenders portal has no feed: follow
-  those by newsletter.
+  and LEAPS feeds, and the ReMade@ARI, EURAXESS and FCT calls pages; migration
+  `0031` adds two EU Funding & Tenders searches (Euratom and research
+  infrastructures; semiconductors, 2D materials, chips, advanced materials,
+  microelectronics, nanotechnology), the EuroNanoLab, E-MRS and Europractice
+  feeds, and the NFFA-Europe Apply, ESRF news-for-users, ILL beamtime and
+  HERCULES school pages. All were checked by hand in December 2026.
+  www.iaea.org can't be read by a program (it blocks them): follow it by
+  newsletter.
 - **Newsletters** in the logbook's mailbox (`inbox.py`, see below): each one
   becomes a pending item with its text and links. An admin reads it and
   **Makes opportunities from it**: the form opens with the newsletter beside
@@ -1045,7 +1053,7 @@ Opportunities and mailbox**, under *How to add more sources*.
 
 The tables are `opportunity_sources` and `opportunities`, plus
 `users.opportunity_digest` (migration `0029`) and `users.reviews_opportunities`
-/ `users.forwards_mail` (migration `0030`). Opportunities aren't in
+/ `users.forwards_mail` (migration `0030`); `0031` adds sources. Opportunities aren't in
 `sample.json`. The mailbox status is kept in memory only (it starts empty
 when the app restarts).
 

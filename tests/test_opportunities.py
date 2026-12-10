@@ -2,6 +2,8 @@
 in, everything else forwarded to the admins), publishing, the list and the
 weekly e-mail. Nothing here reaches the network or a real mailbox."""
 import itertools
+import json
+import urllib.parse
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 
@@ -71,7 +73,11 @@ def web(monkeypatch):
     """What each address serves, instead of the internet."""
     pages: dict[str, bytes] = {}
 
-    def get(url):
+    def get(url, data=None, headers=None):
+        if data is not None:   # the EU portal's search: answered by search text
+            text = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))["text"]
+            pages.setdefault("posts", []).append((url, data))
+            return pages[f"eu:{text}"]
         if url not in pages:
             raise OSError("no such page")
         return pages[url]
@@ -149,6 +155,35 @@ def test_indico_category(web):
     assert school.external_id == "indico:123"
     assert day.ends_on is None and day.deadline == date(2026, 12, 20)
     assert day.url == "https://indico.ictp.it/event/124/"
+
+
+def _eu(*calls):
+    return json.dumps({"totalResults": len(calls), "results": [
+        {"url": f"https://ec.europa.eu/topic/{c[0]}", "metadata": {
+            "identifier": [c[0]], "title": [c[1]], "callTitle": ["Euratom"],
+            "deadlineDate": [f"{d}T00:00:00.000+0000" for d in c[2]], "startDate": ["2026-06-01T00:00:00.000+0000"],
+            "url": [f"https://ec.europa.eu/topic/{c[0]}"]}} for c in calls]}).encode()
+
+
+def test_eu_funding_and_tenders_calls(web):
+    url = "https://api.example.eu/search?apiKey=SEDIA"
+    web["eu:euratom"] = _eu(("EURATOM-1", "Fission safety", ["2027-02-01"]),
+                            ("EURATOM-2", "Two-stage call", ["2026-11-01", "2027-04-01"]),
+                            ("EURATOM-3", "Closed call", ["2026-11-30"]))
+    web['eu:"research infrastructures"'] = _eu(("EURATOM-1", "Fission safety", ["2027-02-01"]),
+                                               ("INFRA-1", "Access to research infrastructures", ["2027-03-03"]))
+    s = _source(kind="eu", url=url, keywords='Euratom, "research infrastructures"')
+    assert _check(s.id) == 3   # not the closed one; the one found twice once
+    found = {o.external_id: o for o in _found(s.id)}
+    assert set(found) == {"eu:EURATOM-1", "eu:EURATOM-2", "eu:INFRA-1"}
+    assert found["eu:EURATOM-2"].deadline == date(2027, 4, 1)   # the stage still to come
+    assert found["eu:EURATOM-1"].kind == "call" and found["eu:EURATOM-1"].url == "https://ec.europa.eu/topic/EURATOM-1"
+    post_url, body = web["posts"][0]
+    assert post_url.startswith(url + "&") and b'"status": ["31094501", "31094502"]' in body
+    assert _check(s.id) == 0
+    web["eu:euratom"] = b'{"type": "throwable", "message": "An internal error occurred"}'
+    _check(s.id)
+    assert "An internal error occurred" in _get_source(s.id).last_error
 
 
 def test_a_watched_page_reports_a_change_once(web):
@@ -489,7 +524,10 @@ def test_the_starter_sources_are_there():
     async def names():
         async with AsyncSessionLocal() as db:
             return set((await db.execute(select(OpportunitySource.name))).scalars())
-    assert {"CERN schools", "RIANA", "ENEN (European Nuclear Education Network)"} <= run(names())
+    assert {"CERN schools", "RIANA", "ENEN (European Nuclear Education Network)",
+            "NFFA-Europe: how to apply (access calls)", "EuroNanoLab (nanofabrication schools and training)",
+            "EU Funding & Tenders: semiconductors and materials"} <= run(names())
+    assert any(n.startswith("EU Funding & Tenders") for n in run(names()))
 
 
 # ── Weekly e-mail ─────────────────────────────────────────────────────────────

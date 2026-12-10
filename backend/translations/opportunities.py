@@ -115,6 +115,11 @@ PT = {
     "Choose what kind of source it is.": "Escolha que tipo de fonte é.",
     "{name}: {n} new, waiting for review.": "{name}: {n} novas, à espera de revisão.",
     "RSS / Atom feed": "Feed RSS / Atom",
+    "EU Funding & Tenders calls": "Concursos do EU Funding & Tenders",
+    "EU Funding & Tenders calls: use the address https://api.tech.ec.europa.eu/search-api/prod/rest/search?apiKey=SEDIA (the portal's public key, no account) and put what to search for in Keywords, one search each; quotes for a phrase, e.g. “thin films”.":
+        "Concursos do EU Funding & Tenders: use o endereço https://api.tech.ec.europa.eu/search-api/prod/rest/search?apiKey=SEDIA (a chave pública do portal, sem conta) e ponha o que procurar em Palavras-chave, uma pesquisa cada; aspas para uma expressão, p. ex. “thin films”.",
+    "For EU calls, add another EU Funding & Tenders source with your own search words: no account needed.":
+        "Para concursos europeus, acrescente outra fonte EU Funding & Tenders com as suas palavras de pesquisa: não é preciso conta.",
     "Calendar (iCal)": "Calendário (iCal)",
     "Indico category": "Categoria do Indico",
     "Web page (watch for changes)": "Página web (vigiar alterações)",

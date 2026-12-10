@@ -48,7 +48,7 @@ async def check_source(db: AsyncSession, source: OpportunitySource, today: date 
             continue
         known.add(item.external_id)
         db.add(Opportunity(
-            title=item.title or f"{source.name}: the page changed", kind="other", status="pending",
+            title=item.title or f"{source.name}: the page changed", kind=item.kind or "other", status="pending",
             organiser=item.organiser or source.name, url=item.url, description=item.description,
             location=item.location, starts_on=item.starts_on, ends_on=item.ends_on, deadline=item.deadline,
             source_id=source.id, external_id=item.external_id))
