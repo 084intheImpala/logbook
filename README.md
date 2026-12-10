@@ -590,7 +590,8 @@ parameter that isn't on the type's form). Nothing is saved until **Import**:
 the page says "Upload complete!" and that nothing is saved yet. Once imported
 it says "Import complete!", with links to import more samples or go back to
 the list.
-Any user can import; the import is recorded in the Activity log.
+Any user can import; the import is recorded in the Activity log, with the new samples' IDs (a long list is cut
+short in the log's *On* column and given whole in *Details*).
 
 A big zip takes a while: while it uploads the page shows how far it is, then
 that the server is checking the files (with the time so far), and **Import**
@@ -977,7 +978,9 @@ bottom. Filters for kind and tag, and a search box.
   infrastructures; semiconductors, 2D materials, chips, advanced materials,
   microelectronics, nanotechnology), the EuroNanoLab, E-MRS and Europractice
   feeds, and the NFFA-Europe Apply, ESRF news-for-users, ILL beamtime and
-  HERCULES school pages. All were checked by hand in December 2026.
+  HERCULES school pages; `0032` adds CERIC-ERIC (its feed, kept to calls,
+  schools and access, and its call-for-proposals page). All were checked by
+  hand in December 2026.
   www.iaea.org can't be read by a program (it blocks them): follow it by
   newsletter.
 - **Newsletters** in the logbook's mailbox (`inbox.py`, see below): each one
@@ -1068,7 +1071,7 @@ Opportunities and mailbox**, under *How to add more sources*.
 
 The tables are `opportunity_sources` and `opportunities`, plus
 `users.opportunity_digest` (migration `0029`) and `users.reviews_opportunities`
-/ `users.forwards_mail` (migration `0030`); `0031` adds sources. Opportunities aren't in
+/ `users.forwards_mail` (migration `0030`); `0031` and `0032` add sources. Opportunities aren't in
 `sample.json`. The mailbox status is kept in memory only (it starts empty
 when the app restarts).
 

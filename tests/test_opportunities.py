@@ -526,7 +526,7 @@ def test_the_starter_sources_are_there():
             return set((await db.execute(select(OpportunitySource.name))).scalars())
     assert {"CERN schools", "RIANA", "ENEN (European Nuclear Education Network)",
             "NFFA-Europe: how to apply (access calls)", "EuroNanoLab (nanofabrication schools and training)",
-            "EU Funding & Tenders: semiconductors and materials"} <= run(names())
+            "EU Funding & Tenders: semiconductors and materials", "CERIC-ERIC: call for proposals"} <= run(names())
     assert any(n.startswith("EU Funding & Tenders") for n in run(names()))
 
 
