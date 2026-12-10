@@ -13,6 +13,9 @@
       if (theme !== 'light' && theme !== 'dark')
         theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       document.documentElement.classList.toggle('dark', theme === 'dark');
+      // Tell the browser which one, so its own automatic dark mode (Chrome/Edge, set on some
+      // computers) doesn't darken parts of a light page: "only light" opts out of it.
+      document.documentElement.style.colorScheme = theme === 'dark' ? 'dark' : 'only light';
     })();
   </script>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -42,17 +45,18 @@
     html.dark { color-scheme: dark; }
     html.dark body { background: #0f141c; color: #e5e7eb; }
     html.dark main .bg-white { background-color: #1a212c; }
-    html.dark main .bg-gray-50, html.dark main .hover\:bg-gray-50:hover { background-color: #222a36; }
-    html.dark main .bg-gray-100, html.dark main .hover\:bg-gray-100:hover,
+    html.dark main .bg-gray-50, html.dark main .hover\:bg-gray-50:hover, html.dark main .disabled\:bg-gray-50:disabled { background-color: #222a36; }
+    html.dark main .bg-gray-100, html.dark main .hover\:bg-gray-100:hover, html.dark main .disabled\:bg-gray-100:disabled,
     html.dark main .file\:bg-gray-100::file-selector-button { background-color: #2b3442; }
     html.dark main .bg-gray-200, html.dark main .hover\:bg-gray-200:hover,
-    html.dark main .file\:bg-gray-200::file-selector-button { background-color: #374151; }
+    html.dark main .file\:bg-gray-200::file-selector-button, html.dark main .hover\:file\:bg-gray-200:hover::file-selector-button { background-color: #374151; }
     html.dark main .text-gray-900, html.dark main .text-gray-800 { color: #f3f4f6; }
     html.dark main .text-gray-700, html.dark main .hover\:text-gray-700:hover { color: #e5e7eb; }
     html.dark main .text-gray-600, html.dark main .file\:text-gray-600::file-selector-button { color: #cbd2dc; }
     html.dark main .text-gray-500 { color: #a3acb9; }
     html.dark main .text-gray-400 { color: #8a94a3; }
     html.dark main .text-gray-300 { color: #5f6978; }
+    html.dark main .hover\:text-gray-600:hover { color: #cbd2dc; }
     html.dark main .border-gray-50, html.dark main .border-gray-100, html.dark main .border-gray-200,
     html.dark main .divide-gray-100 > * + * { border-color: #2d3644; }
     html.dark main .border-gray-300 { border-color: #3d4757; }
@@ -64,28 +68,31 @@
     /* tinted panels and badges */
     html.dark main .bg-blue-50, html.dark main .hover\:bg-blue-50:hover, html.dark main .has-\[\:checked\]\:bg-blue-50:has(:checked),
     html.dark main .file\:bg-blue-50::file-selector-button { background-color: rgba(59,130,246,.14); }
-    html.dark main .bg-blue-100, html.dark main .file\:bg-blue-100::file-selector-button { background-color: rgba(59,130,246,.25); }
+    html.dark main .bg-blue-100, html.dark main .file\:bg-blue-100::file-selector-button,
+    html.dark main .hover\:file\:bg-blue-100:hover::file-selector-button { background-color: rgba(59,130,246,.25); }
     html.dark main .bg-red-50, html.dark main .hover\:bg-red-50:hover { background-color: rgba(239,68,68,.14); }
     html.dark main .bg-red-100 { background-color: rgba(239,68,68,.25); }
     html.dark main .bg-green-50 { background-color: rgba(34,197,94,.13); }
     html.dark main .bg-green-100 { background-color: rgba(34,197,94,.24); }
     html.dark main .bg-emerald-50, html.dark main .file\:bg-emerald-50::file-selector-button { background-color: rgba(16,185,129,.13); }
     html.dark main .bg-emerald-100, html.dark main .file\:bg-emerald-100::file-selector-button { background-color: rgba(16,185,129,.24); }
-    html.dark main .bg-amber-50 { background-color: rgba(245,158,11,.13); }
+    html.dark main .bg-amber-50, html.dark main .hover\:bg-amber-50:hover { background-color: rgba(245,158,11,.13); }
     html.dark main .bg-amber-100, html.dark main .hover\:bg-amber-100:hover { background-color: rgba(245,158,11,.24); }
     html.dark main .bg-purple-100 { background-color: rgba(168,85,247,.24); }
-    html.dark main .border-blue-100, html.dark main .border-blue-300 { border-color: rgba(96,165,250,.4); }
-    html.dark main .border-red-200 { border-color: rgba(248,113,113,.4); }
+    html.dark main .border-blue-100, html.dark main .border-blue-200, html.dark main .border-blue-300 { border-color: rgba(96,165,250,.4); }
+    html.dark main .border-red-100, html.dark main .border-red-200, html.dark main .border-red-300 { border-color: rgba(248,113,113,.4); }
     html.dark main .border-green-200 { border-color: rgba(74,222,128,.35); }
-    html.dark main .border-emerald-100, html.dark main .border-emerald-300 { border-color: rgba(52,211,153,.35); }
-    html.dark main .border-amber-200, html.dark main .border-amber-300 { border-color: rgba(251,191,36,.4); }
-    html.dark main .text-blue-700, html.dark main .file\:text-blue-700::file-selector-button,
+    html.dark main .border-emerald-100, html.dark main .border-emerald-200, html.dark main .border-emerald-300 { border-color: rgba(52,211,153,.35); }
+    html.dark main .border-amber-100, html.dark main .border-amber-200, html.dark main .border-amber-300,
+    html.dark main .border-amber-400 { border-color: rgba(251,191,36,.4); }
+    html.dark main .text-blue-900, html.dark main .text-blue-800, html.dark main .text-blue-700, html.dark main .file\:text-blue-700::file-selector-button,
     html.dark main .hover\:text-blue-700:hover { color: #93c5fd; }
     html.dark main .text-blue-600, html.dark main .text-blue-500, html.dark main .hover\:text-blue-600:hover,
     html.dark main .file\:text-blue-600::file-selector-button { color: #6cb0ff; }
-    html.dark main .text-red-700, html.dark main .text-red-600 { color: #fca5a5; }
+    html.dark main .text-red-800, html.dark main .text-red-700, html.dark main .text-red-600,
+    html.dark main .hover\:text-red-600:hover { color: #fca5a5; }
     html.dark main .text-green-800, html.dark main .text-green-700 { color: #86efac; }
-    html.dark main .text-emerald-700, html.dark main .text-emerald-600, html.dark main .hover\:text-emerald-700:hover,
+    html.dark main .text-emerald-800, html.dark main .text-emerald-700, html.dark main .text-emerald-600, html.dark main .hover\:text-emerald-700:hover,
     html.dark main .file\:text-emerald-700::file-selector-button { color: #6ee7b7; }
     html.dark main .text-amber-800, html.dark main .text-amber-700 { color: #fcd34d; }
     html.dark main .text-amber-600 { color: #fbbf24; }
@@ -216,6 +223,7 @@
             const show = () => btn.textContent = root.classList.contains('dark') ? '☀' : '☾';
             btn.addEventListener('click', () => {
               const dark = root.classList.toggle('dark');
+              root.style.colorScheme = dark ? 'dark' : 'only light';
               try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
               show();
             });

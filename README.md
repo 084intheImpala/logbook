@@ -1079,8 +1079,10 @@ replies) and can answer back.
 The **PT / EN** switch at the bottom of the sidebar picks the language; on a
 first visit it follows the browser, and Portuguese if the browser asks for
 neither. The ☾ / ☀ button switches dark mode (it starts from the system
-setting and is remembered per browser). Emails are sent in both languages,
-Portuguese first.
+setting and is remembered per browser). In light mode the page says
+`color-scheme: only light`, and the printable pages always do, so a browser's
+own automatic dark mode (Chrome/Edge can force one) doesn't half-darken them.
+Emails are sent in both languages, Portuguese first.
 
 Templates and messages are written in English and wrapped in `_()` (Jinja)
 or `t(request, …)` (Python); the Portuguese is in `backend/translations/`,
