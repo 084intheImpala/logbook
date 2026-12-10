@@ -244,7 +244,13 @@
     <!-- Existing attachments (edit only) -->
     {% if attachments %}
     <div>
-      <div class="text-xs text-gray-500 font-medium mb-1.5">{{ _("Existing attachments") }}</div>
+      <div class="flex items-baseline gap-3 mb-1.5">
+        <span class="text-xs text-gray-500 font-medium">{{ _("Existing attachments") }}</span>
+        {% if entry and can_view_sample %}
+        <a href="/samples/{{ sample.id }}/files?only={{ kind }}:{{ entry.id }}" class="text-xs text-blue-600 hover:underline"
+           title="{{ _("This entry's photos and files on one page: tick several to delete or move them, or rename them") }}">🗂 {{ _("Manage files") }}</a>
+        {% endif %}
+      </div>
       <div class="flex flex-wrap gap-2">
         {% for att in attachments %}
         <div class="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded px-2 py-1 text-xs">
