@@ -289,6 +289,18 @@ def copy_attachment(attachment: Attachment, entity_type: str, entity_id: int, db
     return copy
 
 
+async def copy_attachment_once(attachment: Attachment, entity_type: str, entity_id: int,
+                               db: AsyncSession) -> Attachment | None:
+    """copy_attachment, unless that entry already has this file (the same
+    stored file, or the same content): then None, and nothing is added."""
+    same = Attachment.stored_filename == attachment.stored_filename
+    if attachment.sha256:
+        same = same | (Attachment.sha256 == attachment.sha256)
+    there = (await db.execute(select(Attachment.id).where(
+        Attachment.entity_type == entity_type, Attachment.entity_id == entity_id, same))).first()
+    return None if there else copy_attachment(attachment, entity_type, entity_id, db)
+
+
 async def delete_attachment(attachment: Attachment, db: AsyncSession):
     """Remove an attachment's record from the session, and move its files to
     the trash (see trash.py) unless another attachment shares them (see

@@ -339,7 +339,9 @@ use the **Add files** tab (`/attach`, `routers/attach.py`). Filter by type
 (on by default: entries you performed). Only entries you can edit are listed,
 newest first, up to 300. Tick them (or tick all), choose photos and/or files
 in the fields above the list and press **Add to the ticked entries**: each file is stored once, in the
-first ticked entry's folder, and shared by the others, as for a run.
+first ticked entry's folder, and shared by the others, as for a run. An
+entry that already has the file (the same content, whatever its name) doesn't
+get it again; the message after adding says how many times that happened.
 
 - **Photos** larger than 2560 px or 2 MB are rotated upright, downscaled and
   saved as JPEG (quality 85, stepped down if needed to stay under 2 MB;
