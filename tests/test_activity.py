@@ -69,3 +69,23 @@ def test_accounts_and_teams_are_logged(world, lab):
 
 def test_every_action_has_a_label():
     assert all(label for label in ACTIONS.values())
+
+
+def test_a_target_too_long_for_its_column_is_cut_and_kept_whole_in_the_detail(lab):
+    # An import of many samples names them all; Postgres refuses a target over the column's length (SQLite doesn't).
+    from sqlalchemy import select
+    from backend.activity import TARGET_LENGTH, log
+    from backend.database import AsyncSessionLocal
+    from backend.models import ActivityLog
+    from tests.loop import run
+    codes = ", ".join(f"MPP-2026-{n:03d}" for n in range(1, 43))
+    assert len(codes) > TARGET_LENGTH
+
+    async def go():
+        async with AsyncSessionLocal() as db:
+            log(db, lab["users"]["admin"], "samples_imported", codes, lab["users"]["admin"], "42 samples")
+            await db.commit()
+            return (await db.execute(select(ActivityLog).order_by(ActivityLog.id.desc()))).scalars().first()
+    row = run(go())
+    assert len(row.target) == TARGET_LENGTH and row.target.endswith("…")
+    assert row.detail == codes + "\n42 samples"
