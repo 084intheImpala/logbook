@@ -310,7 +310,7 @@ Only pictures (JPEG, PNG, GIF, WebP, BMP, TIFF, HEIC, AVIF, SVG:
 type the browser says it is. Windows calls `.raw` a camera-raw image, so
 browsers send XRD `.raw` scans as `image/x-…-raw`: they are stored as files.
 
-**🗂 Manage files** on a step's or analysis's card (shown once it has files;
+**🗂 Manage files** on a step's or analysis's card and its edit form (shown once it has files;
 `/samples/{id}/files?only=analysis:12`, `routers/sample_files.py`) lists that
 entry's photos and files on one page; **All the sample's files** there shows
 them all, grouped by the sample itself (spec sheet) and each of its steps and
