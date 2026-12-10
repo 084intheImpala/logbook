@@ -55,7 +55,7 @@ class World:
             async with AsyncSessionLocal() as db:
                 u = User(username=f"{name}{n}", hashed_password=hash_password(PASSWORD), is_admin=admin,
                          must_change_password=False, name=name.title(), email=f"{name}{n}@example.org",
-                         initials=f"T{chr(65 + n // 26 % 26)}{chr(65 + n % 26)}", **extra)
+                         initials=f"T{chr(65 + n // 676 % 26)}{chr(65 + n // 26 % 26)}{chr(65 + n % 26)}", **extra)
                 db.add(u)
                 await db.commit()
                 return u

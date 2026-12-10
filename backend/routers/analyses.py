@@ -7,7 +7,7 @@ from sqlalchemy import select
 from backend.database import get_db
 from backend.models import Analysis
 from backend.timeline import renumber
-from backend.auth import require_login, load_sample, can_edit_entry
+from backend.auth import require_login, load_sample, can_edit_entry, can_view
 from backend.entry_forms import ANALYSIS, form_page, save, get_entry, overwrite_check
 from backend.utils import delete_attachments_of
 
@@ -57,6 +57,31 @@ async def check_overwrite(request: Request, sample_id: int, analysis_id: int, db
     """Asked by the form before saving changes to a whole run (see overwrite_check)."""
     sample, entry = await _editable(db, sample_id, analysis_id, current_user)
     return await overwrite_check(request, db, ANALYSIS, sample, entry, current_user)
+
+
+async def _copyable(db, sample_id: int, entry_id: int, user):
+    """The sample and analysis to duplicate, if `user` can see it (whoever
+    performed it can, too). Where the copies go is checked when saving."""
+    sample = await load_sample(db, sample_id, user, "summary")
+    entry = await get_entry(db, ANALYSIS, sample_id, entry_id)
+    if not can_edit_entry(user, sample, entry) and (entry.status == "pending" or not can_view(user, sample)):
+        raise HTTPException(status_code=403, detail="You don't have access to this sample.")
+    return sample, entry
+
+
+@router.get("/{sample_id}/analyses/{analysis_id}/duplicate", response_class=HTMLResponse)
+async def duplicate_form(request: Request, sample_id: int, analysis_id: int, db: AsyncSession = Depends(get_db),
+                         current_user=Depends(require_login)):
+    """A new analysis like this one (same type, parameters, place, procedure), for the samples ticked."""
+    sample, entry = await _copyable(db, sample_id, analysis_id, current_user)
+    return await form_page(request, db, ANALYSIS, sample, None, current_user, copy_of=entry)
+
+
+@router.post("/{sample_id}/analyses/{analysis_id}/duplicate")
+async def duplicate(request: Request, sample_id: int, analysis_id: int, db: AsyncSession = Depends(get_db),
+                    current_user=Depends(require_login)):
+    sample, entry = await _copyable(db, sample_id, analysis_id, current_user)
+    return await save(request, db, ANALYSIS, sample, None, current_user, copy_of=entry)
 
 
 @router.post("/{sample_id}/analyses/{analysis_id}/delete")

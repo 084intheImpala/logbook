@@ -175,11 +175,6 @@
     <a href="/samples/{{ sample.id }}/print" target="_blank"
        title="{{ _("Everything on this page, laid out to print or save as a PDF to go with the sample") }}"
        class="text-sm border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50">🖨 {{ _("Print / PDF") }}</a>
-    {% if can_view %}
-    <a href="/samples/{{ sample.id }}/files"
-       title="{{ _("All this sample's photos and files on one page: tick several to delete or move them, or rename them") }}"
-       class="text-sm border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50">📎 {{ _("Manage files") }}</a>
-    {% endif %}
     {% if can_edit %}
     <a href="/samples/{{ sample.id }}/edit"
        class="text-sm border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50">{{ _("Edit") }}</a>
@@ -567,6 +562,15 @@
               <span>{{ _("by {name}", name=entry.performed_by) }}</span>
             {% endif %}
           </div>
+          {% if entry.visible and entry.duplicate_url %}
+          <a href="{{ entry.duplicate_url }}" class="p-1 text-gray-400 hover:text-emerald-600 shrink-0 {% if not entry.editable %}ml-2{% endif %}"
+             title="{{ _("Duplicate: add an analysis like this one to other samples") }}">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+            </svg>
+          </a>
+          {% endif %}
           {% if entry.editable %}
           <div class="flex items-center gap-1 shrink-0 ml-2">
             {% if entry.planned %}
@@ -734,6 +738,11 @@
             <input type="file" name="files" multiple class="hidden auto-upload">
           </label>
           <span class="upload-status text-gray-400">{{ _("or drop files on this card") }}</span>
+          {% if entry.photos or entry.files %}
+          <a href="/samples/{{ sample.id }}/files?only={{ 'step' if is_process else 'analysis' }}:{{ entry.id }}"
+             class="ml-auto text-gray-500 hover:underline"
+             title="{{ _("This entry's photos and files on one page: tick several to delete or move them, or rename them") }}">🗂 {{ _("Manage files") }}</a>
+          {% endif %}
         </form>
         {% endif %}
 

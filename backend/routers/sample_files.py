@@ -1,7 +1,11 @@
 """Manage files: all of a sample's photos and files on one page, to delete
 several at once, move them to another of its steps or analyses (e.g. uploaded
 to the wrong one) or rename them. Only the sample's own files: inherited
-entries' files are managed on the sample they're recorded on."""
+entries' files are managed on the sample they're recorded on.
+
+Opened from a step or analysis (`?only=analysis:12`), it shows only that
+entry's files. Files uploaded twice to the same place (same content) are
+marked, so the extra copies can be ticked and deleted at once."""
 from datetime import date
 from pathlib import Path
 
@@ -42,7 +46,32 @@ async def _groups(db: AsyncSession, sample, user: User) -> list[dict]:
                              .order_by(Attachment.uploaded_at, Attachment.id))).scalars()
     for att in rows:
         by_entity[(att.entity_type, att.entity_id)]["attachments"].append(att)
+    for g in groups:
+        g["extra_copies"] = _extra_copies(g["attachments"])
     return groups
+
+
+def _extra_copies(attachments) -> set[int]:
+    """Ids of the attachments that repeat an earlier one of the same place:
+    the same content, or the same name and size (uploads already refuse the
+    same content twice, but not older files or a photo resized differently)."""
+    seen, extra = set(), set()
+    for att in attachments:
+        keys = {("name", att.original_filename, att.file_size)} | ({("sha", att.sha256)} if att.sha256 else set())
+        if keys & seen:
+            extra.add(att.id)
+        seen |= keys
+    return extra
+
+
+def _only(groups, key: str | None):
+    """The group asked for with `?only=` (a step's or analysis's), if it's one of the sample's."""
+    return next((g for g in groups if key and g["key"] == key), None)
+
+
+def _back(sample_id: int, only) -> RedirectResponse:
+    query = f"?only={only['key']}" if only else ""
+    return RedirectResponse(f"/samples/{sample_id}/files{query}", status_code=303)
 
 
 @router.get("/samples/{sample_id}/files", response_class=HTMLResponse)
@@ -51,13 +80,17 @@ async def manage_files(request: Request, sample_id: int, db: AsyncSession = Depe
     await load_sample(db, sample_id, current_user, "view")
     sample = await load_sample_full(db, sample_id)
     groups = await _groups(db, sample, current_user)
+    only = _only(groups, request.query_params.get("only"))
+    shown = [only] if only else groups
     return templates.TemplateResponse("samples/files.html", {
         "request": request,
         "current_user": current_user,
         "sample": sample,
-        "groups": groups,
-        "targets": [g for g in groups if g["editable"]],
-        "any_editable": any(g["editable"] and g["attachments"] for g in groups),
+        "groups": shown,
+        "only": only,
+        "targets": [g for g in groups if g["editable"]],   # files can still go to another entry
+        "any_editable": any(g["editable"] and g["attachments"] for g in shown),
+        "any_extra": any(g["editable"] and g["extra_copies"] for g in shown),
         "flash": request.session.pop("flash", None),
         "flash_error": request.session.pop("flash_error", None),
     })
@@ -82,7 +115,7 @@ async def change_files(request: Request, sample_id: int, db: AsyncSession = Depe
     editable = {att.id: (att, g) for g in groups if g["editable"] for att in g["attachments"]}
     form = await request.form()
     action = form.get("action")
-    back = RedirectResponse(f"/samples/{sample_id}/files", status_code=303)
+    back = _back(sample_id, _only(groups, form.get("only")))
 
     if action == "rename":
         renamed = 0

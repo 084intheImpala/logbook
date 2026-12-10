@@ -310,16 +310,20 @@ Only pictures (JPEG, PNG, GIF, WebP, BMP, TIFF, HEIC, AVIF, SVG:
 type the browser says it is. Windows calls `.raw` a camera-raw image, so
 browsers send XRD `.raw` scans as `image/x-…-raw`: they are stored as files.
 
-**📎 Manage files** on a sample's page (`/samples/{id}/files`,
-`routers/sample_files.py`) lists all its photos and files on one page, grouped
-by the sample itself (spec sheet) and each of its steps and analyses. Tick
-several (or a whole entry, or all) to **Delete ticked** (to the trash, as
-below) or to **Move** them to another of its entries (e.g. uploaded to the
-wrong step); or change names in their boxes and **Save names** (a name with
-no extension keeps the old one). Moving or renaming also moves the file in
+**🗂 Manage files** on a step's or analysis's card (shown once it has files;
+`/samples/{id}/files?only=analysis:12`, `routers/sample_files.py`) lists that
+entry's photos and files on one page; **All the sample's files** there shows
+them all, grouped by the sample itself (spec sheet) and each of its steps and
+analyses. Tick several (or a whole entry, or all) to **Delete ticked** (to the
+trash, as below) or to **Move** them to another of its entries (e.g. uploaded
+to the wrong step); or change names in their boxes and **Save names** (a name
+with no extension keeps the old one). Moving or renaming also moves the file in
 `uploads/` to match, unless other entries share it. Only the files you could
 change on the sample page can be ticked; a piece's inherited entries are
-managed on the sample they're recorded on.
+managed on the sample they're recorded on. A file uploaded more than once to
+the same place (the same content, or the same name and size) is marked
+**Extra copy**, and **Tick the extra copies** ticks them all, leaving the first
+of each, ready for **Delete ticked**.
 
 To take notes while an analysis is running, use **💾 Save** next to **Notes**
 on the step or analysis form (or Ctrl+S): it saves and brings you back to the
@@ -1349,6 +1353,18 @@ every ticked sample (and the current one) gets a box for it, and Enter moves
 to the next sample's box. Empty boxes keep the common value. Only the chosen
 method's parameters are offered (Annealing: Furnace or RTA), each once. Deleting a copy only
 removes it from that sample.
+
+### Duplicating an analysis
+
+To do the same analysis again later on other samples (the XRD you ran on
+samples 1–3, now on sample 4), use the copy icon on the analysis's card
+(`/samples/{id}/analyses/{aid}/duplicate`). It opens the add-analysis form
+filled in from it: type, parameters, place, procedure and performer; not its
+date, notes, files or device. Tick the samples that get it (any you can
+edit, the original's included; whoever can see the analysis can copy it).
+Each gets a new entry, and if several are ticked they form a new run of their
+own, not the original's. To put the *same* session on another sample, extend
+its run from the edit form instead.
 
 ---
 

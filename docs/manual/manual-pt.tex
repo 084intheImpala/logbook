@@ -606,6 +606,20 @@ si como um ensaio (``Também em: \ldots'' na página da amostra).
         eliminar uma cópia só a remove dessa amostra.
 \end{itemize}
 
+\subsection{Duplicar uma análise}
+\label{sec:duplicate}
+
+Para repetir mais tarde a mesma análise noutras amostras (o XRD que fez às
+amostras 1 a 3, agora na amostra 4), use o ícone de cópia no cartão da
+análise. Abre o formulário de nova análise já preenchido a partir dela: o
+tipo, os parâmetros, o local, o procedimento e quem fez; a data, as notas,
+os ficheiros e o dispositivo não são copiados. Em \ui{Adicionar a cópia a},
+marque as amostras que a recebem (qualquer uma que possa editar, incluindo a
+do original; quem vê a análise pode copiá-la). Cada amostra fica com um
+registo novo; se marcar várias, ficam ligadas num ensaio novo, separado do
+original. Se for a \emph{mesma} sessão de medidas, acrescente antes a amostra
+ao ensaio no formulário de edição (Secção~\ref{sec:runs}).
+
 \subsection{Fotografias e ficheiros}
 \label{sec:files}
 
@@ -628,9 +642,11 @@ ficheiro completo. Só as imagens propriamente ditas (JPEG, PNG, GIF, WebP,
 BMP, TIFF, HEIC, AVIF, SVG) aparecem como fotografias: os \texttt{.raw} de
 XRD, que o Windows apresenta como imagens de câmara, ficam como ficheiros.
 
-\paragraph{Gerir ficheiros.} O botão \ui{Gerir ficheiros} na página da
-amostra mostra todas as suas fotografias e ficheiros numa só página,
-agrupados pela própria amostra (ficha técnica) e por cada passo e análise.
+\paragraph{Gerir ficheiros.} O botão \ui{Gerir ficheiros} no cartão de um
+passo ou análise (quando tem ficheiros) mostra as suas fotografias e
+ficheiros numa só página; \ui{Todos os ficheiros da amostra} mostra os da
+amostra inteira, agrupados pela própria amostra (ficha técnica) e por cada
+passo e análise.
 Marque vários (ou uma entrada inteira, ou todos) e carregue em \ui{Apagar
 os marcados} (vão para o lixo, como abaixo) ou escolha uma entrada em
 \ui{Passar para\ldots} e carregue em \ui{Passar}, por exemplo para
@@ -638,6 +654,11 @@ ficheiros enviados para o passo errado. Para mudar nomes, altere-os nas
 caixas e carregue em \ui{Gravar nomes}; um nome sem extensão mantém a
 anterior. Os ficheiros dos passos herdados de um pedaço gerem-se na amostra
 onde foram registados.
+
+Um ficheiro enviado mais de uma vez para o mesmo sítio (o mesmo conteúdo, ou
+o mesmo nome e tamanho) aparece como \ui{Cópia a mais}. \ui{Marcar as cópias
+a mais} marca-as todas, deixando a primeira de cada; depois é só
+\ui{Apagar os marcados}.
 
 Cada ficheiro é guardado uma só vez. Se enviar um ficheiro igual a um que já
 está no logbook, mesmo com outro nome ou noutra amostra, a entrada passa a

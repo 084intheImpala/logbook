@@ -102,4 +102,15 @@ PT = {
     "…and {n} more": "…e mais {n}",
     "Save anyway? Cancel to go back; you can untick “Apply these changes to them too”.":
         "Guardar na mesma? Cancele para voltar; pode desassinalar “Aplicar estas alterações também a essas”.",
+    # Duplicating an analysis onto other samples
+    "Duplicate Analysis": "Duplicar análise",
+    "Duplicate: add an analysis like this one to other samples": "Duplicar: adicionar uma análise igual a esta a outras amostras",
+    "A copy of this {type}{date}: the type, parameters, place, procedure and performer are filled in from it. Tick below the samples that get it; each gets its own new entry. The date, notes, files and device aren't copied.":
+        "Uma cópia deste {type}{date}: o tipo, os parâmetros, o local, o procedimento e quem fez vêm dele. Assinale abaixo as amostras que a recebem; cada uma fica com o seu próprio registo novo. A data, as notas, os ficheiros e o dispositivo não são copiados.",
+    "of {date}": "de {date}",
+    "Add the copy to": "Adicionar a cópia a",
+    "the original's": "a do original",
+    "There are no samples you can edit to add the copy to.": "Não há amostras que possa editar para lhes adicionar a cópia.",
+    "Add to the samples ticked": "Adicionar às amostras assinaladas",
+    "Tick the samples to add the copy to.": "Assinale as amostras a que adicionar a cópia.",
 }
