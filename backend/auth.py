@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 
 from backend.database import get_db
-from backend.models import User, Sample, Suggestion, SuggestionReply
+from backend.models import Opportunity, User, Sample, Suggestion, SuggestionReply
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -62,6 +62,13 @@ async def require_login(
     from backend.approvals import count_to_decide   # imported here: approvals imports this module
     user.approval_badge = await count_to_decide(db, user)
     user.suggestion_badge = await _suggestion_badge(db, user)
+    user.opportunity_badge = 0
+    if user.can_review_opportunities:   # opportunities waiting, for whoever is responsible for them
+        reviewers_chosen = (await db.execute(
+            select(func.count()).select_from(User).where(User.reviews_opportunities.is_(True)))).scalar()
+        if user.reviews_opportunities or not reviewers_chosen:
+            user.opportunity_badge = (await db.execute(
+                select(func.count()).select_from(Opportunity).where(Opportunity.status == "pending"))).scalar() or 0
     user.pending_badge = (await db.execute(
         select(func.count()).select_from(Sample)
         .where(Sample.owner_id == user.id, Sample.requested_by_id.is_not(None))

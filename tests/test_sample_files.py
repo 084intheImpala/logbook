@@ -30,6 +30,8 @@ def test_page_lists_files_with_ticks_for_an_editor(world):
     page = client.get(f"/samples/{sample.id}").text
     assert f'href="/samples/{sample.id}/files?only=step:{step}"' in page   # on the step's card
     assert f'href="/samples/{sample.id}/files"' not in page              # not for the whole sample
+    assert f'href="/samples/{sample.id}/files?only=step:{step}"' in client.get(
+        f"/samples/{sample.id}/steps/{step}/edit").text                    # and on its edit form
 
 
 def test_opened_from_an_entry_it_shows_only_that_entrys_files(world):

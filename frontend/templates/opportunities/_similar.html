@@ -1,0 +1,43 @@
+{# Side panel of the opportunity form: what is already here (routers/opportunities.similar). #}
+{% macro row(o) %}
+<li class="py-1.5">
+  <div class="flex items-start gap-2">
+    <div class="min-w-0 flex-1">
+      {% if o.url %}<a href="{{ o.url }}" target="_blank" rel="noopener noreferrer" class="text-gray-900 hover:underline">{{ o.title }}</a>{% else %}<span class="text-gray-900">{{ o.title }}</span>{% endif %}
+      <div class="text-xs text-gray-500">
+        {% if o.status == "pending" %}<span class="text-amber-700">{{ _("waiting for review") }}</span>
+        {% elif o.status == "dismissed" %}<span class="text-gray-400">{{ _("dismissed") }}</span>
+        {% else %}<span class="text-green-700">{{ _("published") }}</span>{% endif %}
+        {% if o.deadline %} · {{ _("Deadline") }} {{ o.deadline }}{% if o.deadline < today %} ({{ _("closed") }}){% endif %}{% endif %}
+        {% if o.starts_on %} · {{ o.starts_on }}{% endif %}
+        {% if o.organiser %} · {{ o.organiser }}{% endif %}
+      </div>
+    </div>
+    {% if current_user.can_review_opportunities or o.added_by_id == current_user.id %}<a href="/opportunities/{{ o.id }}/edit" class="text-xs text-blue-600 hover:underline shrink-0">{{ _("Edit") }}</a>{% endif %}
+  </div>
+</li>
+{% endmacro %}
+
+{% if same_link %}
+<div class="mb-3 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+  <div class="text-sm font-semibold text-red-700">{{ _("Same link, already here") }}</div>
+  <ul class="text-sm divide-y divide-red-100">{% for o in same_link %}{{ row(o) }}{% endfor %}</ul>
+</div>
+{% endif %}
+{% if alike %}
+<div class="mb-3 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+  <div class="text-sm font-semibold text-amber-800">{{ _("Similar titles") }}</div>
+  <ul class="text-sm divide-y divide-amber-100">{% for o in alike %}{{ row(o) }}{% endfor %}</ul>
+</div>
+{% endif %}
+{% if who %}
+<div class="mb-3">
+  <div class="text-sm font-semibold text-gray-700">{{ _("Latest from {who}", who=who) }}</div>
+  {% if from_them %}
+  <ul class="text-sm divide-y divide-gray-100">{% for o in from_them %}{{ row(o) }}{% endfor %}</ul>
+  {% else %}<p class="text-xs text-gray-500">{{ _("Nothing from them yet.") }}</p>{% endif %}
+</div>
+{% endif %}
+{% if not same_link and not alike and not who %}
+<p class="text-xs text-gray-500">{{ _("Type the title, organiser or link: what is already in the logbook and may be the same shows up here.") }}</p>
+{% endif %}

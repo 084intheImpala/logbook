@@ -12,6 +12,7 @@ _TMP = tempfile.TemporaryDirectory(prefix="logbook-tests-")
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_TMP.name}/test.db"
 os.environ["UPLOAD_DIR"] = f"{_TMP.name}/uploads"
 os.environ["SMTP_PASSWORD"] = ""   # never send email
+os.environ["OPPORTUNITIES_FETCH"] = "false"   # never look for opportunities on the web or in the mailbox
 
 import pytest
 from fastapi.testclient import TestClient

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Opportunities to review") }} — Logbook{% endblock %}
+{% block content %}
+<div class="text-xs text-gray-400 mb-4"><a href="/opportunities/" class="hover:underline">{{ _("Opportunities") }}</a> / {{ _("Review") }}</div>
+<div class="flex items-start justify-between gap-4 mb-2">
+  <h1 class="text-2xl font-bold">{{ _("Opportunities to review") }}</h1>
+  <div class="flex gap-2 shrink-0">
+    <form method="post" action="/admin/opportunities/check"><button class="text-sm border border-gray-300 px-3 py-1.5 rounded-lg hover:bg-gray-50">{{ _("Check now") }}</button></form>
+    {% if current_user.is_admin %}
+    <a href="/admin/opportunities/sources" class="text-sm border border-gray-300 px-3 py-1.5 rounded-lg hover:bg-gray-50">{{ _("Sources") }}</a>
+    <a href="/admin/opportunities/people" class="text-sm border border-gray-300 px-3 py-1.5 rounded-lg hover:bg-gray-50">{{ _("Who reviews") }}</a>
+    {% endif %}
+  </div>
+</div>
+<p class="text-sm text-gray-500 mb-1">{{ _("Found by the sources, read from newsletters or added by people in the lab. Only what you publish is shown to everyone; fill in the kind, deadline and funding when you can.") }}</p>
+<p class="text-xs text-gray-500 mb-6">{{ _("Responsible for reviewing:") }} {{ reviewers|map(attribute="display_name")|join(", ") or "—" }}</p>
+
+{% if flash %}<div class="mb-4 bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3 rounded-lg">{{ flash }}</div>{% endif %}
+{% if flash_error %}<div class="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{{ flash_error }}</div>{% endif %}
+
+<div class="space-y-3">
+{% for o in pending %}
+  <div class="bg-white rounded-xl border {% if o.from_newsletter %}border-purple-200{% else %}border-gray-200{% endif %} shadow-sm p-4">
+    <div class="flex items-start gap-3">
+      <div class="min-w-0 flex-1">
+        <div class="text-xs text-gray-500 mb-1">
+          {% if o.from_newsletter %}<span class="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-medium">{{ _("Newsletter") }}</span>
+          {% elif o.source %}{{ _("Found by {source}", source=o.source.name) }}
+          {% elif o.added_by %}{{ _("Added by {name}", name=o.added_by.display_name) }}{% endif %}
+          {% if o.organiser %} · {{ o.organiser }}{% endif %} · {{ o.created_at.strftime("%Y-%m-%d") if o.created_at else "" }}
+        </div>
+        <div class="font-semibold">{% if o.url %}<a href="{{ o.url }}" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ o.title }} ↗</a>{% else %}{{ o.title }}{% endif %}</div>
+        <div class="text-xs text-gray-600 mt-1">
+          {% if not o.from_newsletter %}{{ _(o.kind_label) }}{% endif %}
+          {% if o.deadline %} · {{ _("Deadline") }} {{ o.deadline }}{% endif %}
+          {% if o.starts_on %} · {{ o.starts_on }}{% if o.ends_on %} – {{ o.ends_on }}{% endif %}{% endif %}
+          {% if o.location %} · {{ o.location }}{% endif %}
+        </div>
+        {% if o.from_newsletter and o.raw_text %}
+        <details class="mt-2"><summary class="cursor-pointer text-xs text-blue-600">{{ _("Read it") }}</summary>
+          <pre class="whitespace-pre-wrap break-words text-xs text-gray-700 bg-gray-50 rounded p-3 mt-2 max-h-96 overflow-y-auto">{{ o.raw_text }}</pre></details>
+        {% elif o.description %}
+        <details class="mt-2"><summary class="cursor-pointer text-xs text-blue-600">{{ _("Details") }}</summary>
+          <div class="prose prose-sm max-w-none mt-2 text-gray-700">{{ o.description|markdown }}</div></details>
+        {% endif %}
+      </div>
+      <div class="shrink-0 flex flex-col items-end gap-1.5">
+        {% if o.from_newsletter %}
+        <a href="/opportunities/new?from={{ o.id }}" class="text-sm bg-blue-600 text-white px-3 py-1 rounded-lg hover:bg-blue-700">{{ _("Make opportunities from it") }}</a>
+        {% else %}
+        <form method="post" action="/admin/opportunities/{{ o.id }}/publish"><button class="text-sm bg-green-600 text-white px-3 py-1 rounded-lg hover:bg-green-700">{{ _("Publish") }}</button></form>
+        <a href="/opportunities/{{ o.id }}/edit" class="text-sm text-blue-600 hover:underline">{{ _("Edit and publish") }}</a>
+        {% endif %}
+        <form method="post" action="/admin/opportunities/{{ o.id }}/dismiss"><button class="text-sm text-gray-500 hover:underline">{{ _("Dismiss") }}</button></form>
+      </div>
+    </div>
+  </div>
+{% else %}
+  <div class="text-center py-12 bg-white rounded-xl border border-dashed border-gray-300 text-sm text-gray-500">{{ _("Nothing waiting for review.") }}</div>
+{% endfor %}
+</div>
+
+{% if dismissed %}
+<details class="mt-8">
+  <summary class="cursor-pointer text-sm font-semibold text-gray-600">{{ _("Recently dismissed") }}</summary>
+  <ul class="mt-3 bg-white rounded-xl border border-gray-200 divide-y divide-gray-100 text-sm">
+    {% for o in dismissed %}
+    <li class="px-4 py-2 flex items-center gap-3">
+      <span class="flex-1 truncate text-gray-600">{{ o.title }}</span>
+      <form method="post" action="/admin/opportunities/{{ o.id }}/restore"><button class="text-xs text-blue-600 hover:underline">{{ _("Back to review") }}</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}
+{% endblock %}

@@ -19,6 +19,12 @@ class User(Base):
     login_token_expires: Mapped[datetime | None] = mapped_column(DateTime)
     # Used in sample IDs (e.g. ASS-2026-001); 2–4 capital letters, unique.
     initials: Mapped[str | None] = mapped_column(String(4), unique=True)
+    # Gets the weekly e-mail of new opportunities (backend/opportunities.py)
+    opportunity_digest: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    # Chosen in Admin → Opportunities and mailbox: reviews (publishes) opportunities; an admin who
+    # gets the logbook's forwarded e-mail. With nobody chosen, all admins do.
+    reviews_opportunities: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    forwards_mail: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     samples: Mapped[list["Sample"]] = relationship("Sample", back_populates="owner", foreign_keys="Sample.owner_id")
@@ -29,6 +35,11 @@ class User(Base):
     @property
     def display_name(self) -> str:
         return self.name or self.username
+
+    @property
+    def can_review_opportunities(self) -> bool:
+        """May publish and dismiss opportunities: the chosen reviewers, and admins."""
+        return self.is_admin or self.reviews_opportunities
 
     @property
     def is_coordinator(self) -> bool:
@@ -724,3 +735,79 @@ class BookingSample(Base):
 
     booking: Mapped["Booking"] = relationship("Booking", back_populates="sample_links")
     sample: Mapped["Sample"] = relationship("Sample", lazy="selectin")
+
+
+OPPORTUNITY_KINDS = {"school": "School / course", "fellowship": "Fellowship / grant", "call": "Funding call",
+                     "access": "Transnational access", "conference": "Conference / workshop", "other": "Other"}
+OPPORTUNITY_STATUS = {"pending": "Waiting for review", "published": "Published", "dismissed": "Dismissed"}
+SOURCE_KINDS = {"feed": "RSS / Atom feed", "ical": "Calendar (iCal)", "indico": "Indico category",
+                "eu": "EU Funding & Tenders calls", "page": "Web page (watch for changes)"}
+
+
+class OpportunitySource(Base):
+    """Somewhere the logbook looks for opportunities on its own (backend/opportunities_fetch.py).
+    What it finds waits for an admin to publish it."""
+    __tablename__ = "opportunity_sources"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)   # key of SOURCE_KINDS
+    url: Mapped[str] = mapped_column(String(500), nullable=False)
+    # Comma-separated; when set, only entries whose title or text has one of them are kept
+    keywords: Mapped[str | None] = mapped_column(String(500))
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    page_hash: Mapped[str | None] = mapped_column(String(64))   # kind "page": the text last seen
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    @property
+    def kind_label(self) -> str:
+        return SOURCE_KINDS.get(self.kind, self.kind)
+
+    @property
+    def keyword_list(self) -> list[str]:
+        return [k.strip().lower() for k in (self.keywords or "").split(",") if k.strip()]
+
+
+class Opportunity(Base):
+    """A school, fellowship, call or access programme people in the lab might apply to.
+    Found by a source, read from a newsletter, or added by someone; shown on the
+    Opportunities page once an admin publishes it."""
+    __tablename__ = "opportunities"
+    __table_args__ = (UniqueConstraint("source_id", "external_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), default="other", nullable=False)   # key of OPPORTUNITY_KINDS
+    organiser: Mapped[str | None] = mapped_column(String(200))
+    url: Mapped[str | None] = mapped_column(String(1000))
+    deadline: Mapped[date | None] = mapped_column(Date, index=True)
+    starts_on: Mapped[date | None] = mapped_column(Date)
+    ends_on: Mapped[date | None] = mapped_column(Date)
+    location: Mapped[str | None] = mapped_column(String(200))
+    funding: Mapped[str | None] = mapped_column(String(300))   # e.g. "travel and accommodation covered"
+    description: Mapped[str | None] = mapped_column(Text)      # Markdown
+    tags: Mapped[str | None] = mapped_column(String(300))      # comma-separated
+    status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False, index=True)
+    source_id: Mapped[int | None] = mapped_column(ForeignKey("opportunity_sources.id", ondelete="SET NULL"))
+    # The source's own id for it (feed guid, event uid, e-mail Message-ID), so it is never added twice
+    external_id: Mapped[str | None] = mapped_column(String(500))
+    from_newsletter: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    raw_text: Mapped[str | None] = mapped_column(Text)   # a newsletter's text, for the admin to work from
+    added_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime)
+    in_digest_at: Mapped[datetime | None] = mapped_column(DateTime)   # when the weekly e-mail announced it
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    source: Mapped["OpportunitySource | None"] = relationship("OpportunitySource", lazy="selectin")
+    added_by: Mapped["User | None"] = relationship("User", lazy="selectin", foreign_keys=[added_by_id])
+
+    @property
+    def kind_label(self) -> str:
+        return OPPORTUNITY_KINDS.get(self.kind, self.kind)
+
+    @property
+    def tag_list(self) -> list[str]:
+        return [t.strip() for t in (self.tags or "").split(",") if t.strip()]

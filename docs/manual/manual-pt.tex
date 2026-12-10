@@ -107,6 +107,7 @@ A barra lateral à esquerda (um botão de menu no telemóvel) tem:
 \menu{Estudos}        & Estudos que reúnem várias amostras, referências e notas (Secção~\ref{sec:studies}). \\
 \menu{Procedimentos}  & Como cada pessoa faz uma técnica, passo a passo (Secção~\ref{sec:procedures}). \\
 \menu{Calendário}     & Reservar tempo nos equipamentos (Secção~\ref{sec:calendar}). \\
+\menu{Oportunidades}  & Escolas, bolsas, concursos e acesso a outros laboratórios (Secção~\ref{sec:opportunities}). \\
 \menu{Pesquisa}       & Filtrar, agrupar, partilhar e exportar amostras. \\
 \menu{Adicionar ficheiros} & Juntar as mesmas fotografias ou ficheiros a várias entradas de uma vez (Secção~\ref{sec:files}). \\
 \menu{Substratos}     & A biblioteca partilhada de substratos a partir dos quais se fazem as amostras. \\
@@ -646,7 +647,7 @@ BMP, TIFF, HEIC, AVIF, SVG) aparecem como fotografias: os \texttt{.raw} de
 XRD, que o Windows apresenta como imagens de câmara, ficam como ficheiros.
 
 \paragraph{Gerir ficheiros.} O botão \ui{Gerir ficheiros} no cartão de um
-passo ou análise (quando tem ficheiros) mostra as suas fotografias e
+passo ou análise e no seu formulário de edição (quando tem ficheiros) mostra as suas fotografias e
 ficheiros numa só página; \ui{Todos os ficheiros da amostra} mostra os da
 amostra inteira, agrupados pela própria amostra (ficha técnica) e por cada
 passo e análise.
@@ -681,7 +682,9 @@ ficheiros}. Filtre por tipo (um tipo de passo ou análise, ou qualquer passo
 por amostra ou notas e por \ui{Feitos por mim} (ligado por omissão). Só
 aparecem as entradas que pode alterar. Marque as entradas (ou todas), escolha
 as fotografias e/ou ficheiros nos campos por cima da lista e carregue em \ui{Juntar às entradas marcadas}:
-cada ficheiro é guardado uma vez e fica em todas. Por exemplo, para juntar a
+cada ficheiro é guardado uma vez e fica em todas. Uma entrada que já tenha o
+ficheiro (o mesmo conteúdo, mesmo com outro nome) não o recebe outra vez; a
+mensagem no fim diz quantas vezes isso aconteceu. Por exemplo, para juntar a
 mesma fotografia aos recozimentos de ontem: tipo \emph{Annealing},
 \ui{Ontem}, marcar todos.
 
@@ -836,7 +839,9 @@ ficheiro \texttt{.json}, vários, ou um \texttt{.zip} com ficheiros
         que não existe, uma data mal escrita, um ficheiro que falta no zip\ldots)
         impedem a importação: corrija-os e envie outra vez. Os \emph{avisos}
         (por exemplo, um parâmetro que não está no formulário do tipo) não a impedem.
-  \item Carregue em \ui{Importar}. A importação fica no registo de atividade.
+  \item Carregue em \ui{Importar}. A importação fica no registo de atividade,
+        com os IDs das amostras novas (uma lista longa aparece cortada na coluna
+        \ui{Em} e, inteira, em \ui{Detalhes}).
         A página diz \ui{Importação concluída!}, com ligações para importar mais
         amostras ou voltar à lista.
 \end{enumerate}
@@ -1234,6 +1239,93 @@ no logbook. Quem tiver um endereço pode ler as reservas sem entrar no
 logbook, por isso partilhe-o só dentro do laboratório.
 
 %=====================================================================
+\section{Oportunidades: escolas, bolsas, concursos}\label{sec:opportunities}
+%=====================================================================
+
+O separador \menu{Oportunidades} junta escolas e cursos com financiamento,
+bolsas, concursos de financiamento, acesso transnacional (RIANA, ReMade@ARI,
+EURO-LABS\ldots) e conferências a que as pessoas do laboratório se podem
+candidatar. Não têm de ser de física nuclear: vale tudo o que for útil ao
+laboratório. Aparecem primeiro as de prazo mais próximo, depois as sem prazo;
+um prazo nos próximos 14 dias fica a vermelho, com os dias que faltam. As
+fechadas (prazo passado, ou já terminadas) ficam recolhidas no fundo, em
+\ui{Fechadas}. Pode filtrar por tipo e etiqueta, e pesquisar.
+
+\paragraph{De onde vêm.} De três sítios, e todas esperam que um responsável
+as reveja antes de serem mostradas a todos:
+\begin{itemize}
+  \item \textbf{Fontes} que o logbook lê sozinho duas vezes por dia: feeds
+    RSS, calendários, categorias do Indico (IAEA, ICTP com as escolas
+    conjuntas ICTP--IAEA, escolas do CERN) e páginas vigiadas (só avisam que a
+    página mudou), além da pesquisa de concursos do portal europeu
+    \emph{EU Funding \& Tenders} (sem conta: as palavras-chave são o que se
+    procura). Já vem com IAEA, ICTP, CERN, ENEN, EURO-LABS, RIANA, COST,
+    LEAPS, ReMade@ARI, EURAXESS, FCT, EuroNanoLab, E-MRS, Europractice,
+    NFFA-Europe, CERIC-ERIC, ESRF, ILL (e a escola HERCULES) e duas pesquisas no portal
+    europeu: Euratom e infraestruturas de investigação; semicondutores,
+    materiais 2D, chips, materiais avançados, microeletrónica e
+    nanotecnologia.
+  \item \textbf{Newsletters} que chegam ao email do logbook (ver abaixo).
+  \item \textbf{Pessoas}: \ui{+ Acrescentar uma oportunidade} (título, tipo,
+    organizador, ligação, prazo de candidatura, datas, onde, financiamento,
+    etiquetas e uma descrição em Markdown). Enquanto espera, vê-a na página em
+    \ui{Acrescentadas por si, à espera de revisão} e ainda a pode
+    alterar.
+\end{itemize}
+
+\paragraph{Sem duplicados.} Ao lado do formulário, \ui{Já no logbook}
+mostra, à medida que escreve, o que já cá está e pode ser o mesmo: a
+\textbf{mesma ligação}, \textbf{títulos parecidos} e \textbf{o mais recente do
+mesmo organizador} (escreva ``IAEA'' em \ui{Organizador} para ver as últimas
+da IAEA, com o estado e o prazo). Uma oportunidade com uma ligação que já cá
+está não é guardada, a não ser que marque \ui{Não é a mesma: guardar mesmo
+assim}; e as fontes não trazem o que já foi acrescentado à mão.
+
+\paragraph{E-mail semanal.} \ui{Enviem-me o e-mail semanal} faz com que
+receba, à segunda de manhã, as oportunidades publicadas nessa semana e os
+prazos que acabam nos próximos 14 dias. Sem novidades não é enviado.
+\ui{Deixar de receber} desliga-o.
+
+\paragraph{Quem revê.} Nas \menu{Configurações}, \ui{Oportunidades e caixa
+de correio}, um administrador escolhe quem é responsável por rever as
+oportunidades (qualquer pessoa, administrador ou não; sem ninguém escolhido,
+são todos os administradores) e que administradores recebem os emails
+reencaminhados (sem ninguém escolhido, todos). Os responsáveis veem ao lado de
+\menu{Oportunidades} quantas estão à espera; qualquer administrador também pode
+rever.
+
+\paragraph{Rever.} O botão \ui{Rever} mostra as que esperam: \ui{Publicar}, \ui{Editar e
+publicar} (para acrescentar o tipo, o prazo e o financiamento que um feed não
+dá) ou \ui{Descartar} (as descartadas ficam guardadas para a fonte não as
+trazer outra vez, e podem \ui{Voltar a rever}). Uma newsletter não se publica
+como está: \ui{Fazer oportunidades a partir dela} abre o formulário com a
+newsletter ao lado; guarda-se uma vez por cada oportunidade que tiver, e no fim
+descarta-se a newsletter. Em \ui{Fontes} (só administradores) acrescentam-se, alteram-se, põem-se em
+pausa ou apagam-se as fontes (o que encontraram fica); cada uma pode ter
+palavras-chave, e então só ficam as entradas que mencionem uma delas.
+\ui{Verificar agora} lê logo uma fonte, ou tudo.
+
+\paragraph{O email do logbook.} De hora a hora o logbook lê o email
+\texttt{sample.logbook@gmail.com}, só as mensagens por ler:
+\begin{enumerate}
+  \item a etiqueta \texttt{Opportunities}: cada newsletter fica à espera de
+    revisão, com o texto e as ligações;
+  \item a caixa de entrada: os \textbf{testes} (enviados pelo próprio logbook,
+    ou com um assunto que é ou começa pela palavra ``test'') são só marcados
+    como lidos; \textbf{tudo o resto é reencaminhado para os administradores escolhidos}
+    (respostas aos emails do logbook, devoluções, confirmações de subscrição,
+    uma newsletter que ainda não tem filtro), com a mensagem original em anexo.
+    Responder a esse email responde a quem a enviou.
+\end{enumerate}
+Para isto funcionar é preciso, uma vez, no Gmail do logbook: ativar o IMAP,
+criar a etiqueta \texttt{Opportunities}, subscrever as newsletters (à mão: é
+preciso clicar na confirmação, que chega reencaminhada aos administradores) e,
+para cada uma, um filtro pelo remetente que lhe aplica a etiqueta. Uma
+newsletter sem filtro é reencaminhada aos administradores, o que serve de
+lembrete para o criar. Estes passos estão também em \ui{Oportunidades e caixa
+de correio}, nas \menu{Configurações}, em \ui{Como acrescentar mais fontes}.
+
+%=====================================================================
 \section{Pesquisa e exportação}\label{sec:search}
 %=====================================================================
 
@@ -1317,6 +1409,9 @@ As \menu{Configurações} têm estas partes.
     altera os dados já guardados.
   \item[Exportar a base de dados completa (CSV)] Tudo, independentemente
     da partilha.
+  \item[Oportunidades e caixa de correio] Quem revê as oportunidades e que
+    administradores recebem os emails reencaminhados pelo logbook
+    (Secção~\ref{sec:opportunities}).
   \item[Equipamentos do calendário] Os equipamentos que se podem reservar no
     \menu{Calendário} (Secção~\ref{sec:calendar}): nome, onde está, o
     responsável (que pode alterar ou cancelar qualquer reserva dele), cor,

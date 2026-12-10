@@ -23,4 +23,6 @@ PT = {
         "Nenhuma entrada corresponde. As entradas sem data só aparecem quando não há datas definidas.",
     "Tick at least one entry and choose at least one file.": "Marque pelo menos uma entrada e escolha pelo menos um ficheiro.",
     "Added {files} file(s) to {entries} entries.": "{files} ficheiro(s) juntado(s) a {entries} entradas.",
+    "{n} time(s) the entry already had the file, so it wasn't added again.":
+        "{n} vez(es) a entrada já tinha o ficheiro, por isso não foi juntado outra vez.",
 }

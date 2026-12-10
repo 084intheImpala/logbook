@@ -17,7 +17,7 @@ from backend.i18n import t
 from backend.models import Analysis, AnalysisType, Attachment, ProcessStep, ProcessStepType, User
 from backend.params import parse_date
 from backend.templating import templates
-from backend.utils import chosen_files, copy_attachment, save_upload
+from backend.utils import chosen_files, copy_attachment_once, save_upload
 
 router = APIRouter(prefix="/attach", tags=["attach"], dependencies=[Depends(require_login)])
 
@@ -144,16 +144,22 @@ async def attach_files(request: Request, db: AsyncSession = Depends(get_db),
         request.session["flash"] = t(request, "Tick at least one entry and choose at least one file.")
         return RedirectResponse(back, status_code=303)
 
+    # An entry that already has a file (same content) doesn't get it again
     (first_kind, first), rest = targets[0], targets[1:]
-    added = 0
+    added, already = 0, 0
     for f, photo in uploads:
         stored = await save_upload(f, first_kind, first.id, db, uploaded_by=current_user.username, photo=photo)
         if stored is None:
             continue
         added += 1
+        if stored not in db.new:   # save_upload gave back the one this entry already had
+            already += 1
         for kind, entry in rest:
-            copy_attachment(stored, kind, entry.id, db)
+            if await copy_attachment_once(stored, kind, entry.id, db) is None:
+                already += 1
     await db.commit()
-    request.session["flash"] = t(request, "Added {files} file(s) to {entries} entries.",
-                                 files=added, entries=len(targets))
+    message = t(request, "Added {files} file(s) to {entries} entries.", files=added, entries=len(targets))
+    if already:
+        message += " " + t(request, "{n} time(s) the entry already had the file, so it wasn't added again.", n=already)
+    request.session["flash"] = message
     return RedirectResponse(back, status_code=303)

@@ -82,6 +82,25 @@ def test_one_upload_goes_to_entries_on_several_samples(world):
     assert (world.upload_dir / steps[0].stored_filename).read_bytes() == b"dose 1e15"
 
 
+def test_an_entry_that_already_has_the_file_doesnt_get_it_twice(world):
+    me = world.user("attach-twice")
+    first, second = world.sample(me), world.sample(me)
+    step_id, _ = _entry(first, "Ion Implantation", me)
+    other_step, _ = _entry(second, "Ion Implantation", me)
+    client = world.client(me)
+    scan = [("files", ("scan.raw", b"attach-twice scan", "application/octet-stream"))]
+    client.post("/attach", data={"entry": [f"step:{step_id}"]}, files=scan)
+    # again, now with the other step first: the first one is among "the rest"
+    response = client.post("/attach", data={"entry": [f"step:{other_step}", f"step:{step_id}"]},
+                           files=[("files", ("scan (1).raw", b"attach-twice scan", "application/octet-stream"))])
+    assert len(_attachments("step", [step_id])) == 1
+    assert len(_attachments("step", [other_step])) == 1
+    assert "já tinha o ficheiro" in client.get(response.headers["location"]).text
+    # and a third time on both: nothing new
+    client.post("/attach", data={"entry": [f"step:{step_id}", f"step:{other_step}"]}, files=scan)
+    assert len(_attachments("step", [step_id, other_step])) == 2
+
+
 def test_cannot_attach_to_someone_elses_entry(world):
     me, other = world.user("attach-intruder"), world.user("attach-victim")
     mine, theirs = world.sample(me), world.sample(other)

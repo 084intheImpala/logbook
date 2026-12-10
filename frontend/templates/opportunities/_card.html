@@ -1,0 +1,37 @@
+{# One opportunity: `o`, `today`, `soon_days`; `closed` greys it out. #}
+{% set days_left = (o.deadline - today).days if o.deadline else none %}
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 {% if closed %}opacity-60{% endif %}">
+  <div class="flex items-start gap-3">
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center gap-2 text-xs mb-1">
+        <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-medium">{{ _(o.kind_label) }}</span>
+        {% if o.organiser %}<span class="text-gray-500">{{ o.organiser }}</span>{% endif %}
+        {% for x in o.tag_list %}<a href="/opportunities/?tag={{ x|urlencode }}" class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 hover:bg-gray-200">{{ x }}</a>{% endfor %}
+      </div>
+      <h3 class="font-semibold text-gray-900">
+        {% if o.url %}<a href="{{ o.url }}" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ o.title }} <span class="text-gray-400 text-xs">↗</span></a>{% else %}{{ o.title }}{% endif %}
+      </h3>
+      <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-600 mt-1">
+        {% if o.starts_on %}<span>📅 {{ o.starts_on }}{% if o.ends_on %} – {{ o.ends_on }}{% endif %}</span>{% endif %}
+        {% if o.location %}<span>📍 {{ o.location }}</span>{% endif %}
+        {% if o.funding %}<span>💶 {{ o.funding }}</span>{% endif %}
+      </div>
+      {% if o.description %}
+      <details class="mt-2 text-sm">
+        <summary class="cursor-pointer text-blue-600 text-xs">{{ _("Details") }}</summary>
+        <div class="prose prose-sm max-w-none mt-2 text-gray-700">{{ o.description|markdown }}</div>
+      </details>
+      {% endif %}
+    </div>
+    <div class="shrink-0 text-right">
+      {% if o.deadline %}
+      <div class="text-xs text-gray-500">{{ _("Deadline") }}</div>
+      <div class="font-semibold {% if not closed and days_left is not none and days_left <= soon_days %}text-red-600{% else %}text-gray-900{% endif %}">{{ o.deadline }}</div>
+      {% if not closed and days_left is not none and days_left <= soon_days %}
+      <div class="text-xs text-red-600">{% if days_left == 0 %}{{ _("today") }}{% else %}{{ _("in {n} days", n=days_left) }}{% endif %}</div>
+      {% endif %}
+      {% endif %}
+      {% if can_edit(o) %}<a href="/opportunities/{{ o.id }}/edit" class="block text-xs text-blue-600 hover:underline mt-2">{{ _("Edit") }}</a>{% endif %}
+    </div>
+  </div>
+</div>

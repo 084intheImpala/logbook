@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models import ActivityLog, User
 
+TARGET_LENGTH = ActivityLog.__table__.c.target.type.length
+
 ACTIONS = {
     "sample_deleted": "Sample deleted",
     "sample_owner": "Owner changed",
@@ -38,6 +40,9 @@ ACTIONS = {
     "equipment_added": "Equipment added",
     "equipment_changed": "Equipment changed",
     "equipment_deleted": "Equipment deleted",
+    "mail_forwarded": "E-mail forwarded to the admins",
+    "opportunity_published": "Opportunity published",
+    "opportunity_dismissed": "Opportunity dismissed",
 }
 
 
@@ -45,8 +50,13 @@ def log(db: AsyncSession, actor: User | None, action: str, target: str, subject:
         detail: str | None = None) -> None:
     """`target` names what it was done to (a sample ID, a username, a team);
     `subject` is the user whose sample or account it concerns, which decides
-    which team's coordinators can see the entry."""
+    which team's coordinators can see the entry. A target too long for its
+    column (an import of many samples lists all their IDs) is cut short and
+    kept whole in the detail."""
     assert action in ACTIONS, action
+    if len(target) > TARGET_LENGTH:
+        detail = target + (f"\n{detail}" if detail else "")
+        target = target[:TARGET_LENGTH - 1] + "…"
     db.add(ActivityLog(
         actor_id=actor.id if actor else None, actor_name=actor.display_name if actor else None,
         action=action, target=target, detail=detail,

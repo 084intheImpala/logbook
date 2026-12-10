@@ -157,6 +157,9 @@ Procedure         (how someone does a technique, written in Markdown, with files
 Equipment         (what people book on the Calendar: name, where, colour, who's responsible; can be retired)
  └── Booking      (from–to on one piece of equipment, by one person, what for; never overlapping)
       └── BookingSample (a sample the booking is for)
+OpportunitySource (where the logbook looks for opportunities: a feed, iCal, Indico category or watched page)
+ └── Opportunity  (a school, fellowship, call or access programme: deadline, dates, place, funding;
+                   pending / published / dismissed; also from newsletters or added by people)
 ```
 
 ### Sample IDs
@@ -310,7 +313,7 @@ Only pictures (JPEG, PNG, GIF, WebP, BMP, TIFF, HEIC, AVIF, SVG:
 type the browser says it is. Windows calls `.raw` a camera-raw image, so
 browsers send XRD `.raw` scans as `image/x-…-raw`: they are stored as files.
 
-**🗂 Manage files** on a step's or analysis's card (shown once it has files;
+**🗂 Manage files** on a step's or analysis's card and its edit form (shown once it has files;
 `/samples/{id}/files?only=analysis:12`, `routers/sample_files.py`) lists that
 entry's photos and files on one page; **All the sample's files** there shows
 them all, grouped by the sample itself (spec sheet) and each of its steps and
@@ -339,7 +342,9 @@ use the **Add files** tab (`/attach`, `routers/attach.py`). Filter by type
 (on by default: entries you performed). Only entries you can edit are listed,
 newest first, up to 300. Tick them (or tick all), choose photos and/or files
 in the fields above the list and press **Add to the ticked entries**: each file is stored once, in the
-first ticked entry's folder, and shared by the others, as for a run.
+first ticked entry's folder, and shared by the others, as for a run. An
+entry that already has the file (the same content, whatever its name) doesn't
+get it again; the message after adding says how many times that happened.
 
 - **Photos** larger than 2560 px or 2 MB are rotated upright, downscaled and
   saved as JPEG (quality 85, stepped down if needed to stay under 2 MB;
@@ -585,7 +590,8 @@ parameter that isn't on the type's form). Nothing is saved until **Import**:
 the page says "Upload complete!" and that nothing is saved yet. Once imported
 it says "Import complete!", with links to import more samples or go back to
 the list.
-Any user can import; the import is recorded in the Activity log.
+Any user can import; the import is recorded in the Activity log, with the new samples' IDs (a long list is cut
+short in the log's *On* column and given whole in *Details*).
 
 A big zip takes a while: while it uploads the page shows how far it is, then
 that the server is checking the files (with the time so far), and **Import**
@@ -935,6 +941,139 @@ share it only inside the lab. Feeds go back 90 days.
 The tables are `equipment`, `bookings` and `booking_samples` (migrations
 `0027`, `0028`). Bookings aren't in `sample.json`: they are scheduling, not the
 sample's history.
+
+## Opportunities: schools, fellowships, calls
+
+The **Opportunities** tab (`/opportunities`, `routers/opportunities.py`,
+`backend/opportunities.py`) lists funded schools and courses, fellowships,
+funding calls, transnational access (RIANA, ReMade@ARI, EURO-LABS…) and
+conferences that people in the lab might apply to. It does not have to be
+nuclear physics: anything useful to the lab goes. Soonest deadline first, then
+those without one; a deadline in the next 14 days is shown in red with how many
+days are left; closed ones (past the deadline, or over) are folded away at the
+bottom. Filters for kind and tag, and a search box.
+
+**Where they come from.** Three ways, and all of them wait for a reviewer
+(status *pending*) before they are shown:
+
+- **Sources** the logbook reads by itself, twice a day
+  (`opportunities_fetch.py`): an RSS/Atom feed, an iCal calendar, an Indico
+  category (its JSON export, e.g.
+  `https://indico.cern.ch/export/categ/1279.json?from=today`, which also gives
+  the registration deadline where Indico has one), the **EU Funding & Tenders
+  portal** (kind `eu`: its search service,
+  `https://api.tech.ec.europa.eu/search-api/prod/rest/search?apiKey=SEDIA`, the
+  portal's own public key, no account; each keyword is one search, quotes for
+  a phrase; open and forthcoming calls, with their next deadline) or a web page watched for
+  changes (only "the page changed", with the link: open it to see what is new).
+  A source can have keywords: then only entries mentioning one of them are
+  kept. Events that are over, entries older than 120 days and those past their
+  deadline are left out; nothing is added twice. Admins keep the list under
+  **Opportunities → Review → Sources** (`/admin/opportunities/sources`): add,
+  change, pause, delete (what a source found stays), **Check now**, and the
+  last error. The list starts (migration `0029`) with IAEA and ICTP (joint
+  ICTP–IAEA schools) on Indico, CERN schools, the ENEN, EURO-LABS, RIANA, COST
+  and LEAPS feeds, and the ReMade@ARI, EURAXESS and FCT calls pages; migration
+  `0031` adds two EU Funding & Tenders searches (Euratom and research
+  infrastructures; semiconductors, 2D materials, chips, advanced materials,
+  microelectronics, nanotechnology), the EuroNanoLab, E-MRS and Europractice
+  feeds, and the NFFA-Europe Apply, ESRF news-for-users, ILL beamtime and
+  HERCULES school pages; `0032` adds CERIC-ERIC (its feed, kept to calls,
+  schools and access, and its call-for-proposals page). All were checked by
+  hand in December 2026.
+  www.iaea.org can't be read by a program (it blocks them): follow it by
+  newsletter.
+- **Newsletters** in the logbook's mailbox (`inbox.py`, see below): each one
+  becomes a pending item with its text and links. An admin reads it and
+  **Makes opportunities from it**: the form opens with the newsletter beside
+  it, saved once per opportunity in it; then the newsletter is dismissed.
+- **People**: **+ Add an opportunity** (title, kind, organiser, link,
+  application deadline, dates, where, funding, tags, a description in
+  Markdown). A reviewer's own is published straight away; anyone else's waits,
+  and they see it on the page as "waiting for review" and can still change it.
+
+**No duplicates.** Next to the form (adding, editing, or making
+opportunities from a newsletter) a panel, **Already in the logbook**, follows
+what is typed (`/opportunities/similar`): anything with the **same link**,
+**similar titles** (most of their telling words in common), and the **latest
+from the same organiser** (its words found in an opportunity's organiser,
+source name or title; e.g. type "IAEA" to see the latest IAEA items, with
+their status and deadline). Reviewers see the ones waiting and dismissed too;
+everyone else the published ones and their own. Saving an opportunity whose
+link is already here (compared without `www.`, `http`/`https`, a trailing
+slash, `#…` or `utm_` parameters) is refused unless **It isn't the same one:
+save it anyway** is ticked, and a source leaves out entries whose link is
+already here (added by hand, or by another source).
+
+**Who reviews.** Admins choose under **Admin → Opportunities and mailbox**
+(`/admin/opportunities/people`) who is responsible for reviewing
+(`users.reviews_opportunities`). They can be anyone, admins or not; with nobody
+chosen, all admins are. The responsible people see a count next to
+Opportunities in the sidebar; any admin can review as well. Reviewers who
+aren't admins get the review list but not the sources or that settings page.
+
+**Reviewing.** The **Review** button (`/admin/opportunities`) lists what is waiting: **Publish**, **Edit and publish**
+(fill in the kind, deadline and funding a feed doesn't give), or **Dismiss**
+(dismissed ones are kept so a source doesn't bring them back, and can be put
+**Back to review**). Publishing and dismissing are in the activity log.
+Fetched text is someone else's: it is kept as plain text, descriptions are
+shown as Markdown with raw HTML off, newsletters as plain text, and only
+http(s) links are kept.
+
+**The weekly e-mail.** **Send me the weekly e-mail** on the page (and **Stop
+it**) sets `users.opportunity_digest`. On Monday morning, everyone who asked
+gets one e-mail (Portuguese and English) with what was published since the last
+one, and the deadlines coming up in the next 14 days. With nothing new, nothing
+is sent.
+
+### The logbook's mailbox
+
+The app reads the logbook's own Gmail (`SMTP_USER`, the same app password as
+`SMTP_PASSWORD`; IMAP at `IMAP_HOST`) every hour, unread mail only:
+
+1. The **`Opportunities`** label (`IMAP_FOLDER`): newsletters, each one a
+   pending item, as above.
+2. The **inbox**, i.e. whatever no filter labelled. **Test e-mails** (sent by
+   the logbook itself, or a subject that is or starts with the word "test",
+   e.g. "Test", "[TEST] smtp"; "Testing beam time" is not one) are just marked
+   read. **Everything else is forwarded to the admins**: replies to the
+   logbook's e-mails, bounces, subscription confirmations, a newsletter with
+   no filter yet. It goes to the admins ticked under **Admin → Opportunities
+   and mailbox** (`users.forwards_mail`), or to every admin with an e-mail
+   address if none is, as "Fwd: <subject>" with the original attached;
+   replying answers the sender. A message is
+   marked read only once it is dealt with: if the forward fails it is tried
+   again next hour. Forwards are in the activity log.
+
+The mailbox status (last read, counts, error) is at the top of the Sources
+page, with **Check everything now**.
+
+**Setting it up (once, by hand, in sample.logbook@gmail.com):**
+
+1. Settings → *Forwarding and POP/IMAP* → **Enable IMAP**.
+2. Make a label called **Opportunities**.
+3. Subscribe the address to the newsletters you want (IAEA, ENEN, EURO-LABS,
+   RIANA, ReMade@ARI, ICTP, CERN, EURAXESS…). Signing up needs a person: a
+   confirmation link, sometimes a CAPTCHA. The confirmation e-mails arrive in
+   the inbox and are forwarded to the admins, so they can click them.
+4. For each newsletter, a filter (*Create a filter*, by sender) that applies
+   the label **Opportunities** (and, if you like, *Skip the Inbox*).
+
+A newsletter that arrives before its filter exists is forwarded to the admins:
+that is the reminder to add the filter. These steps are also on **Admin →
+Opportunities and mailbox**, under *How to add more sources*.
+
+| Setting (`.env`) | Default | |
+|---|---|---|
+| `OPPORTUNITIES_FETCH` | `true` | `false` turns off reading sources and the mailbox, and the weekly e-mail (the tests do) |
+| `IMAP_HOST` | `imap.gmail.com` | |
+| `IMAP_FOLDER` | `Opportunities` | the label newsletters are read from |
+
+The tables are `opportunity_sources` and `opportunities`, plus
+`users.opportunity_digest` (migration `0029`) and `users.reviews_opportunities`
+/ `users.forwards_mail` (migration `0030`); `0031` and `0032` add sources. Opportunities aren't in
+`sample.json`. The mailbox status is kept in memory only (it starts empty
+when the app restarts).
 
 ## Access and sharing
 
