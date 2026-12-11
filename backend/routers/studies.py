@@ -20,7 +20,7 @@ from backend.params import parse_date
 from backend.studies import (NOTE_FILES, REFERENCE_FILES, STUDY_FILES, can_view_study, is_study_owner, load_study, move_note,
                              ordered_notes, place_note, visible_studies)
 from backend.templating import templates
-from backend.utils import chosen_files, delete_attachment, link_pasted, save_upload
+from backend.utils import chosen_files, delete_attachment, link_pasted, save_upload, public_url
 
 router = APIRouter(prefix="/studies", tags=["studies"])
 
@@ -361,7 +361,7 @@ async def study_print(request: Request, study_id: int, db: AsyncSession = Depend
     page = await _page(request, db, study_id, current_user)
     return templates.TemplateResponse("studies/print.html", page | {
         "printed_at": datetime.now().replace(microsecond=0),
-        "page_url": str(request.url_for("study_detail", study_id=study_id)),
+        "page_url": public_url(request.app.url_path_for("study_detail", study_id=study_id)),
     })
 
 

@@ -18,13 +18,6 @@ PT = {
     "Mon": "Seg", "Tue": "Ter", "Wed": "Qua", "Thu": "Qui", "Fri": "Sex", "Sat": "Sáb", "Sun": "Dom",
     "My upcoming bookings": "As minhas próximas reservas",
     "None.": "Nenhuma.",
-    "In your calendar app": "Na sua aplicação de calendário",
-    "Subscribe to these addresses to see the bookings in Google Calendar, Outlook or on your phone. In Google Calendar: Other calendars → + → From URL, and paste the address. Google refreshes it every few hours, so book here, not there.":
-        "Subscreva estes endereços para ver as reservas no Google Calendar, no Outlook ou no telemóvel. No Google Calendar: Outros calendários → + → A partir do URL, e cole o endereço. O Google atualiza-o de poucas em poucas horas, por isso reserve aqui, não lá.",
-    "Show the addresses": "Mostrar os endereços",
-    "All equipment": "Todos os equipamentos",
-    "Anyone with an address can read the bookings in it: share it only inside the lab.":
-        "Quem tiver um endereço pode ler as reservas dele: partilhe-o só dentro do laboratório.",
     "Show": "Mostrar",
     "Only who booked it, the person responsible for the equipment or an admin can change it.":
         "Só quem a fez, o responsável pelo equipamento ou um administrador a pode alterar.",

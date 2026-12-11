@@ -17,7 +17,7 @@ from backend.models import (VISIBILITY, Analysis, AnalysisType, Attachment, Proc
                             ProcessStepType, Sample, User)
 from backend.procedures import FILES, apply_technique, load_procedure, techniques, visible_procedures
 from backend.templating import templates
-from backend.utils import chosen_files, delete_attachment, link_pasted, save_upload
+from backend.utils import chosen_files, delete_attachment, link_pasted, save_upload, public_url
 
 router = APIRouter(prefix="/procedures", tags=["procedures"])
 
@@ -212,7 +212,7 @@ async def procedure_print(request: Request, procedure_id: int, db: AsyncSession 
     """The procedure on a sheet, e.g. to keep next to the machine."""
     return templates.TemplateResponse("procedures/print.html", await _page(request, db, procedure_id, current_user) | {
         "printed_at": datetime.now().replace(microsecond=0),
-        "page_url": str(request.url_for("procedure_detail", procedure_id=procedure_id)),
+        "page_url": public_url(request.app.url_path_for("procedure_detail", procedure_id=procedure_id)),
     })
 
 

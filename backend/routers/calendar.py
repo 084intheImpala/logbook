@@ -1,10 +1,9 @@
-"""Calendar tab: book time on equipment, see the week's bookings, and the
-calendar feeds a calendar app subscribes to. Rules in backend/bookings.py;
-the equipment list is kept by admins (backend/routers/equipment.py)."""
+"""Calendar tab: book time on equipment and see the week's bookings.
+Rules in backend/bookings.py; the equipment list is kept by admins (backend/routers/equipment.py)."""
 from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend import bookings
@@ -52,7 +51,6 @@ async def week(request: Request, db: AsyncSession = Depends(get_db), current_use
         "equipment": equipment, "chosen": chosen,
         "eq_query": "".join(f"&eq={i}" for i in sorted(chosen)),
         "mine": await bookings.upcoming_of(db, current_user, now),
-        "feeds": [(None, bookings.feed_url("all"))] + [(e, bookings.feed_url(str(e.id))) for e in equipment if e.active],
         "can_change": lambda b: bookings.can_change(current_user, b),
         "flash": request.session.pop("flash", None), "flash_error": request.session.pop("flash_error", None),
     })
@@ -233,24 +231,3 @@ async def delete_booking(request: Request, booking_id: int, db: AsyncSession = D
     await db.commit()
     request.session["flash"] = t(request, "Booking cancelled.")
     return back
-
-
-# ── Calendar feeds ───────────────────────────────────────────────────────────
-
-@router.get("/feed/{scope}.ics")
-async def feed(scope: str, key: str = "", db: AsyncSession = Depends(get_db)):
-    """The bookings as a calendar (iCalendar) for a calendar app to subscribe
-    to: `all`, or one piece of equipment by id. No login: the key (from the
-    Calendar page) stands in for it."""
-    if not key or key != bookings.feed_key(scope):
-        raise HTTPException(status_code=404)
-    if scope == "all":
-        equipment_ids, name = None, "Logbook: equipment"
-    elif scope.isdigit() and (equipment := await db.get(Equipment, int(scope))) is not None:
-        equipment_ids, name = [equipment.id], f"Logbook: {equipment.name}"
-    else:
-        raise HTTPException(status_code=404)
-    since = datetime.now() - bookings.FEED_PAST
-    found = await bookings.between(db, since, datetime(9999, 1, 1), equipment_ids)
-    return Response(bookings.ics(found, name), media_type="text/calendar; charset=utf-8",
-                    headers={"Content-Disposition": f'inline; filename="{scope}.ics"'})
