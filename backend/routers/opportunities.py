@@ -267,9 +267,14 @@ async def delete(request: Request, opportunity_id: int, db: AsyncSession = Depen
 
 # ── Admins: the review queue ──────────────────────────────────────────────────
 
-def _publish(db: AsyncSession, admin: User, o: Opportunity) -> None:
+def _publish(db: AsyncSession, admin: User, o: Opportunity, note: str | None = None) -> None:
     o.status, o.reviewed_by_id, o.published_at = "published", admin.id, datetime.now()
-    log_activity(db, admin, "opportunity_published", o.title[:200])
+    log_activity(db, admin, "opportunity_published", o.title[:200], detail=note)
+
+
+def _dismiss(db: AsyncSession, admin: User, o: Opportunity, note: str | None = None) -> None:
+    o.status, o.reviewed_by_id = "dismissed", admin.id
+    log_activity(db, admin, "opportunity_dismissed", o.title[:200], detail=note)
 
 
 @admin_router.get("", response_class=HTMLResponse)
@@ -302,8 +307,7 @@ async def publish(request: Request, opportunity_id: int, db: AsyncSession = Depe
 async def dismiss(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
                   admin: User = Depends(require_reviewer)):
     o = await _get(db, opportunity_id)
-    o.status, o.reviewed_by_id = "dismissed", admin.id
-    log_activity(db, admin, "opportunity_dismissed", o.title[:200])
+    _dismiss(db, admin, o)
     await db.commit()
     request.session["flash"] = t(request, "{title} dismissed.", title=o.title)
     return RedirectResponse("/admin/opportunities", status_code=303)

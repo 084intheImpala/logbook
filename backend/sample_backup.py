@@ -175,13 +175,14 @@ def _write(folder: str, document: dict, name: str = FILE_NAME) -> None:
     os.replace(temp, directory / name)   # a crash never leaves half a file
 
 
-async def _write_samples(db, sample_ids: list[int] | None) -> int:
+async def documents(db, sample_ids: list[int] | None) -> list[tuple[Sample, dict]]:
+    """The given samples (None: all) with their sample.json documents (also served by the API)."""
     query = select(Sample).options(*_full_options())
     if sample_ids is not None:
         query = query.where(Sample.id.in_(sample_ids))
     samples = list((await db.execute(query)).scalars())
     if not samples:
-        return 0
+        return []
 
     own_steps = {s.id: s.id for sm in samples for s in sm.process_steps}
     own_analyses = {a.id: a.id for sm in samples for a in sm.analyses}
@@ -209,9 +210,14 @@ async def _write_samples(db, sample_ids: list[int] | None) -> int:
     for sample_id, study_id, title in rows:
         studies.setdefault(sample_id, []).append({"id": study_id, "title": title})
 
-    for sm in samples:
-        _write(folder_for(sm.code, sm.id), _document(sm, cuts.get(sm.cut_step_id), attachments, studies.get(sm.id, [])))
-    return len(samples)
+    return [(sm, _document(sm, cuts.get(sm.cut_step_id), attachments, studies.get(sm.id, []))) for sm in samples]
+
+
+async def _write_samples(db, sample_ids: list[int] | None) -> int:
+    written = await documents(db, sample_ids)
+    for sm, document in written:
+        _write(folder_for(sm.code, sm.id), document)
+    return len(written)
 
 
 def _study_document(study: Study, notes_files: dict[int, list[Attachment]], codes: dict[int, str],

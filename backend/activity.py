@@ -43,6 +43,8 @@ ACTIONS = {
     "mail_forwarded": "E-mail forwarded to the admins",
     "opportunity_published": "Opportunity published",
     "opportunity_dismissed": "Opportunity dismissed",
+    "api_key_created": "API key made",
+    "api_key_revoked": "API key revoked",
 }
 
 

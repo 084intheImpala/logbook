@@ -160,6 +160,7 @@ Equipment         (what people book on the Calendar: name, where, colour, who's 
 OpportunitySource (where the logbook looks for opportunities: a feed, iCal, Indico category or watched page)
  └── Opportunity  (a school, fellowship, call or access programme: deadline, dates, place, funding;
                    pending / published / dismissed; also from newsletters or added by people)
+ApiKey            (an admin's key for the JSON API: name, start of the key, its SHA-256, last used, expiry, revoked)
 ```
 
 ### Sample IDs
@@ -1203,6 +1204,56 @@ has to confirm it:
   assigned it has edit access, which they keep afterwards.
 - On the sample's page they can **Accept** it, or **Decline** it, which
   gives it back to whoever assigned it, by email too. The ID never changes.
+
+## The API (admins only)
+
+A JSON API at `/api/v1` (`routers/api.py`) lets a program (an AI assistant
+preparing an import, a script) work with the logbook in an admin's name.
+**Only admins can use it**: nobody else can make API requests at all.
+
+**Keys.** An admin makes a key under **Admin → API keys** (`/admin/api-keys`,
+`routers/api_keys.py`): a name (what it is for) and, if wanted, an expiry
+date. The key (`lbk_…`) is shown **once**; only its SHA-256 is stored
+(`api_keys` table, migration `0033`). The page lists each key's start, when
+it was made and last used, and its expiry. Each admin sees their own keys;
+any admin can **Revoke** anyone's. Making and revoking a key are in the
+activity log.
+
+**How a request is let in** (`backend/api_keys.py`, `require_api_admin`, set on
+the whole router so no route can be left open): the key is sent with each
+request as `Authorization: Bearer lbk_…`. Without a key, or with one that is
+unknown, revoked or expired, the answer is `401`; if the key's owner is no
+longer an admin, `403`: a key works only as long as its owner is an admin,
+and goes with the account. The browser session counts for nothing on the API,
+and a key never logs anyone into the pages. Serve the site over HTTPS if the
+API is used from outside the lab network: the key travels in a header.
+
+**What it does.** Actions go in the activity log as from the pages, with
+"API key “name”" in the details; e-mails are sent as from the pages.
+
+| Request | |
+|---|---|
+| `GET /api/v1/me` | whose key it is |
+| `GET /api/v1/samples?q=&material=&investigator=&sample_type=&technique=&tag=&study=` | samples found as on the Search tab (`q`: words anywhere; the rest exact, any case; `study`: its id) |
+| `GET /api/v1/samples/options` | the values those filters can take (researchers, materials, techniques, tags, studies) |
+| `GET /api/v1/samples/{id}` | the sample's whole record: the same document as its `sample.json` |
+| `GET /api/v1/manifesto?ids=1&ids=2&title=` | the link to the manifesto of those samples, to open and print (the browser lays it out) |
+| `GET /api/v1/import/guide` | the import `CLAUDE.md` (the format, with this logbook's names) |
+| `POST /api/v1/import/check` | files as `files` (multipart; `.json` or `.zip`), `update` (default true), `new`: a dry run, nothing saved; the report (samples and IDs, changes with their ids, errors, warnings) and a `token` |
+| `POST /api/v1/import/{token}` | imports a checked upload; `change` = ids of the changes to make to samples already here; the token works only for the admin who checked it, once, for a day |
+| `GET /api/v1/approvals` | proposed entries and access requests waiting |
+| `POST /api/v1/approvals/entries/{step\|analysis}/{id}/approve` · `/reject` | |
+| `POST /api/v1/approvals/requests/{id}/approve` · `/deny` | |
+| `GET /api/v1/opportunities?status=pending` | the review queue (or `published`, `dismissed`) |
+| `POST /api/v1/opportunities/{id}/publish` · `/dismiss` | a newsletter isn't published as it is |
+
+For example, with the key in an environment variable:
+
+```bash
+export LOGBOOK_API_KEY=lbk_…
+curl -H "Authorization: Bearer $LOGBOOK_API_KEY" "$BASE_URL/api/v1/samples?q=terbium"
+curl -H "Authorization: Bearer $LOGBOOK_API_KEY" -F files=@samples.zip "$BASE_URL/api/v1/import/check"
+```
 
 ## Suggestions
 
