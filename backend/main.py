@@ -32,14 +32,18 @@ async def lifespan(app: FastAPI):
             await task
 
 
-app = FastAPI(title=settings.APP_TITLE, lifespan=lifespan)
+# No /docs, /redoc or /openapi.json: FastAPI serves them to anyone by default, and they list
+# every route. The API is described in the README ("API") instead.
+app = FastAPI(title=settings.APP_TITLE, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 app.add_middleware(
     SessionMiddleware,
     secret_key=settings.SECRET_KEY,
     session_cookie="logbook_session",
     max_age=60 * 60 * 24 * 30,  # 30 days
-    https_only=False,            # set True in production with HTTPS
+    # The cookie is only sent over HTTPS once BASE_URL is https:// (on a server behind a proxy);
+    # plain http (the lab PC) would otherwise lose the login on every page.
+    https_only=settings.BASE_URL.startswith("https://"),
 )
 
 @app.middleware("http")
