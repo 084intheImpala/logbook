@@ -152,7 +152,7 @@ async def delete_selected(
     wanted = list(dict.fromkeys(int(i) for i in ids if i.isdigit()))
     ok, _refused = await _deletion_plan(db, wanted, current_user)
     for sample in ok:
-        await _delete_one(db, sample, current_user)
+        await delete_one(db, sample, current_user)
     await db.commit()
     request.session["flash"] = (t(request, "Deleted 1 sample.") if len(ok) == 1 else
                                 t(request, "Deleted {n} samples.", n=len(ok)))
@@ -732,15 +732,15 @@ async def delete_sample(
             t(request, "Can't delete: {n} pieces were cut from this sample and inherit its history. "
                        "Delete the pieces first.", n=len(pieces)))
         return RedirectResponse(f"/samples/{sample_id}", status_code=303)
-    await _delete_one(db, sample, current_user)
+    await delete_one(db, sample, current_user)
     await db.commit()
     return RedirectResponse("/samples/", status_code=303)
 
 
-async def _delete_one(db: AsyncSession, sample: Sample, current_user):
-    """Delete a sample that has no pieces (left): logged, its files and its entries' go to the trash
-    unless another sample's entry shares them, and it leaves its studies."""
-    log_activity(db, current_user, "sample_deleted", sample.title, sample.owner_id)
+async def delete_one(db: AsyncSession, sample: Sample, current_user, note: str | None = None):
+    """Delete a sample that has no pieces (left): logged (with `note`: the API names its key), its files
+    and its entries' go to the trash unless another sample's entry shares them, and it leaves its studies."""
+    log_activity(db, current_user, "sample_deleted", sample.title, sample.owner_id, note)
     await delete_attachments_of(
         db, sample_ids=[sample.id],
         step_ids=(await db.execute(select(ProcessStep.id).where(ProcessStep.sample_id == sample.id))).scalars().all(),

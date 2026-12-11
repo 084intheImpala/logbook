@@ -8,7 +8,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from backend.config import settings
 from backend.database import AsyncSessionLocal
 from backend.migrate import migrate
-from backend.routers import samples, steps, analyses, files, attach, admin, search, substrates, suggestions, projects, teams, approvals, team, activity, devices, studies, procedures, sample_import, sleeve, calendar, equipment, sample_files, opportunities
+from backend.routers import samples, steps, analyses, files, attach, admin, search, substrates, suggestions, projects, teams, approvals, team, activity, devices, studies, procedures, sample_import, sleeve, calendar, equipment, sample_files, opportunities, api, api_keys
 from backend.routers import auth as auth_router
 from backend.auth import RequiresLoginException, RequiresProfileException
 from backend.seed import seed_types
@@ -53,6 +53,8 @@ async def write_sample_backups(request: Request, call_next):
 app.mount("/static", StaticFiles(directory="frontend/static"), name="static")
 
 app.include_router(auth_router.router, tags=["auth"])
+app.include_router(api.router)   # /api/v1: admins' API keys only, never the session (backend/api_keys.py)
+app.include_router(api_keys.router)   # before admin, like the others below
 app.include_router(search.router)
 app.include_router(substrates.router)
 app.include_router(projects.router)

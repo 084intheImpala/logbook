@@ -82,10 +82,11 @@ async def claude_md(db: AsyncSession = Depends(get_db), current_user=Depends(req
                     headers={"Content-Disposition": 'attachment; filename="CLAUDE.md"'})
 
 
-async def _keep(files: list[UploadFile]) -> tuple[str, Path]:
-    """Put an upload aside until it's confirmed: its token and folder."""
+async def _keep(files: list[UploadFile], prefix: str = "") -> tuple[str, Path]:
+    """Put an upload aside until it's confirmed: its token and folder. The API starts
+    the token with `prefix`, naming the admin it belongs to."""
     _clear_old_uploads()
-    token = secrets.token_hex(16)
+    token = prefix + secrets.token_hex(16)
     folder = _folder(token)
     folder.mkdir(parents=True)
     for n, f in enumerate(files):
@@ -175,16 +176,24 @@ async def do_import(
         response = _page(request, current_user, report=report)
         await db.rollback()
         return response
-    if report.samples:
-        log_activity(db, current_user, "samples_imported", ", ".join(s["code"] for s in report.samples),
-                     current_user, tr("{n} samples", n=report.count))
-    await db.commit()
+    await finish_import(request, db, current_user, report, folder, tr)
     request.session.pop("import_token", None)
+    return _page(request, current_user, report=report, done=True)
+
+
+async def finish_import(request: Request, db: AsyncSession, user: User, report, folder: Path, tr,
+                        note: str | None = None):
+    """After a successful import (here or through the API): log it (with `note`), save, drop the
+    kept upload, and ask the owners of samples made in their name to confirm them."""
+    if report.samples:
+        detail = tr("{n} samples", n=report.count)
+        log_activity(db, user, "samples_imported", ", ".join(s["code"] for s in report.samples),
+                     user, f"{detail} · {note}" if note else detail)
+    await db.commit()
     shutil.rmtree(folder, ignore_errors=True)
     for owner_id, samples in report.handed_over.items():
         owner = await db.get(User, owner_id)
-        await _ask_to_confirm(request, current_user.display_name, owner.display_name, owner.email, samples)
-    return _page(request, current_user, report=report, done=True)
+        await _ask_to_confirm(request, user.display_name, owner.display_name, owner.email, samples)
 
 
 # ── Updating a sample from a file ────────────────────────────────────────────

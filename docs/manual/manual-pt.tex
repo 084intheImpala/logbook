@@ -1419,6 +1419,8 @@ As \menu{Configurações} têm estas partes.
     reserva dele pode apanhar um sábado ou um domingo (é o caso do Agilent
     B1500A). Um equipamento com reservas não se elimina: \ui{Retirado} deixa de
     poder ser reservado, mas as reservas ficam.
+  \item[Chaves da API] Chaves para um programa usar a API do logbook em seu
+    nome (Secção~\ref{sec:api}).
 \end{description}
 
 A \menu{Caixa de entrada} reúne as sugestões de todos; responda, e
@@ -1431,6 +1433,29 @@ equipa (todos os seus membros) ou uma pessoa, escreva o assunto e a mensagem e c
 pessoa recebe a sua própria cópia, por isso os endereços não são mostrados
 aos outros. Requer o email configurado e só chega a utilizadores com
 endereço de email; o envio a todos pede confirmação antes.
+
+\subsection{A API (só administradores)}\label{sec:api}
+
+A API deixa um programa (um assistente de IA que prepara uma importação, um
+script) trabalhar no logbook em nome de um administrador: procurar amostras e
+ler o registo completo de uma, verificar uma importação sem guardar nada e
+depois fazê-la, responder às aprovações, rever oportunidades e obter a ligação
+para o manifesto de várias amostras. \textbf{Só os administradores a podem
+usar}; mais ninguém consegue fazer pedidos à API.
+
+Em \menu{Configurações} $\rightarrow$ \ui{Chaves da API}, dê um nome à chave
+(para que serve, por exemplo ``Claude no meu portátil''), escolha, se quiser,
+quando expira, e clique em \ui{Criar uma chave}. A chave (começa por
+\texttt{lbk\_}) aparece \textbf{uma só vez}: copie-a e guarde-a como uma
+palavra-passe; o logbook guarda apenas uma impressão dela. A lista mostra o
+início de cada chave, quando foi criada e usada pela última vez, e quando
+expira; \ui{Revogar} desliga-a de imediato. Cada administrador vê as suas
+chaves e pode revogar as de qualquer outro.
+
+Uma chave só funciona enquanto o seu dono for administrador, e nunca serve
+para entrar nas páginas do logbook. Tudo o que se faz com ela fica no registo
+de atividade, como se fosse feito nas páginas, com o nome da chave. Os
+pedidos e um exemplo estão no README, em \emph{The API (admins only)}.
 
 \subsection{Esquemas de parâmetros}
 

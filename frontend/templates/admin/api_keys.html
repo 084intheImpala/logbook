@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{{ _("API keys") }} — Logbook{% endblock %}
+{% block content %}
+{% set input_cls = "border border-gray-300 rounded px-2 py-1.5 text-sm bg-white" %}
+<div class="text-xs text-gray-400 mb-4"><a href="/admin/" class="hover:underline">{{ _("Admin") }}</a> / {{ _("API keys") }}</div>
+<h1 class="text-2xl font-bold mb-1">{{ _("API keys") }}</h1>
+<p class="text-sm text-gray-500 mb-6 max-w-3xl">{{ _("A key lets a program (an AI assistant, a script) use the logbook's API in your name: find samples, check and run imports, answer approvals, review opportunities, make manifestos. Only admins can have keys, and a key stops working as soon as its owner is no longer an admin. Everything done with a key is in the activity log, with the key's name.") }}</p>
+
+{% if flash %}<div class="mb-4 bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3 rounded-lg">{{ flash }}</div>{% endif %}
+{% if flash_error %}<div class="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{{ flash_error }}</div>{% endif %}
+
+{% if new_key %}
+<div class="mb-6 bg-amber-50 border border-amber-300 text-amber-900 text-sm px-4 py-3 rounded-lg">
+  <p class="font-medium mb-2">{{ _("Your new key {name}. Copy it now: it won't be shown again.", name=new_key.name) }}</p>
+  <code class="block bg-white border border-amber-200 rounded px-2 py-1.5 font-mono text-xs break-all select-all">{{ new_key.key }}</code>
+  <p class="mt-2 text-xs">{{ _("Keep it like a password. Send it with each request as a header:") }}
+    <code class="font-mono">Authorization: Bearer {{ new_key.key[:10] }}…</code> — {{ _("for example") }}
+    <code class="font-mono">curl -H "Authorization: Bearer $LOGBOOK_API_KEY" {{ base_url }}/api/v1/me</code></p>
+</div>
+{% endif %}
+
+<form method="post" action="/admin/api-keys/new" class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 mb-6 flex flex-wrap items-end gap-3">
+  <label class="text-xs text-gray-600">{{ _("Name") }}
+    <input name="name" required maxlength="100" placeholder="{{ _('e.g. Claude on my laptop') }}" class="{{ input_cls }} block w-72"></label>
+  <label class="text-xs text-gray-600">{{ _("Expires (optional)") }}
+    <input type="date" name="expires" class="{{ input_cls }} block"></label>
+  <button class="bg-blue-600 text-white text-sm px-3 py-1.5 rounded-lg hover:bg-blue-700">{{ _("Make a key") }}</button>
+</form>
+
+{% macro key_rows(keys, show_owner) %}
+<table class="w-full text-sm">
+  <thead class="text-xs text-gray-500 text-left">
+    <tr>
+      <th class="px-4 py-2 font-medium">{{ _("Name") }}</th>
+      {% if show_owner %}<th class="px-4 py-2 font-medium">{{ _("Owner") }}</th>{% endif %}
+      <th class="px-4 py-2 font-medium">{{ _("Key") }}</th>
+      <th class="px-4 py-2 font-medium">{{ _("Made") }}</th>
+      <th class="px-4 py-2 font-medium">{{ _("Last used") }}</th>
+      <th class="px-4 py-2 font-medium">{{ _("Expires") }}</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody class="divide-y divide-gray-100">
+  {% for k in keys %}
+    {% set dead = k.revoked_at or (k.expires_at and k.expires_at <= now) %}
+    <tr class="{% if dead %}text-gray-400{% endif %}">
+      <td class="px-4 py-2 {% if dead %}line-through{% endif %}">{{ k.name }}</td>
+      {% if show_owner %}<td class="px-4 py-2">{{ k.user.display_name }}</td>{% endif %}
+      <td class="px-4 py-2 font-mono text-xs">{{ k.prefix }}…</td>
+      <td class="px-4 py-2">{{ k.created_at.strftime("%Y-%m-%d") if k.created_at else "" }}</td>
+      <td class="px-4 py-2">{{ k.last_used_at.strftime("%Y-%m-%d %H:%M") if k.last_used_at else _("never") }}</td>
+      <td class="px-4 py-2">{{ k.expires_at.strftime("%Y-%m-%d") if k.expires_at else "—" }}</td>
+      <td class="px-4 py-2 text-right">
+        {% if k.revoked_at %}<span class="text-xs">{{ _("revoked") }}</span>
+        {% else %}
+        <form method="post" action="/admin/api-keys/{{ k.id }}/revoke" onsubmit="return confirm('{{ _("Revoke this key? Programs using it will stop working.") }}')">
+          <button class="text-xs text-red-600 hover:underline">{{ _("Revoke") }}</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+
+<h2 class="text-lg font-semibold mb-2">{{ _("Your keys") }}</h2>
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm mb-6">
+  {% if mine %}{{ key_rows(mine, False) }}{% else %}<p class="px-4 py-3 text-sm text-gray-500">{{ _("You have no keys.") }}</p>{% endif %}
+</div>
+
+{% if others %}
+<h2 class="text-lg font-semibold mb-2">{{ _("Other admins' keys") }}</h2>
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm mb-6">{{ key_rows(others, True) }}</div>
+{% endif %}
+{% endblock %}
