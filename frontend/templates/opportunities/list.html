@@ -44,7 +44,8 @@
     <button class="text-sm border border-gray-300 px-3 py-1.5 rounded-lg hover:bg-gray-50">{{ _("Filter") }}</button>
     {% if filtered %}<a href="/opportunities/" class="text-sm text-gray-500 hover:underline">{{ _("Clear") }}</a>{% endif %}
   </form>
-  <form method="post" action="/opportunities/digest" class="text-sm text-gray-600">
+  <div class="text-sm text-gray-600 text-right">
+  <form method="post" action="/opportunities/digest">
     <input type="hidden" name="on" value="{{ '0' if current_user.opportunity_digest else '1' }}">
     {% if current_user.opportunity_digest %}
     ✉️ {{ _("You get the weekly e-mail.") }} <button class="text-blue-600 hover:underline">{{ _("Stop it") }}</button>
@@ -52,6 +53,27 @@
     <button class="border border-gray-300 px-3 py-1.5 rounded-lg hover:bg-gray-50">✉️ {{ _("Send me the weekly e-mail") }}</button>
     {% endif %}
   </form>
+  {% if current_user.opportunity_digest %}
+  {% set my_fields = current_user.digest_field_list %}{% set my_audience = current_user.digest_audience_list %}
+  <details class="mt-1 text-left">
+    <summary class="cursor-pointer text-xs text-blue-600 text-right">
+      {% if my_fields or my_audience %}{{ _("Only:") }}
+        {% for k in my_fields %}{{ _(fields[k]) }}{% if not loop.last %}, {% endif %}{% endfor %}{% if my_fields and my_audience %} · {% endif %}{% for k in my_audience %}{{ _(audiences[k]) }}{% if not loop.last %}, {% endif %}{% endfor %}
+      {% else %}{{ _("Everything: choose fields") }}{% endif %}
+    </summary>
+    <form method="post" action="/opportunities/digest/choice" class="mt-2 bg-white border border-gray-200 rounded-lg p-3 space-y-2 w-80">
+      <p class="text-xs text-gray-500">{{ _("Tick what you want in the e-mail; nothing ticked brings everything. Opportunities without a field or audience always come.") }}</p>
+      <fieldset><legend class="text-xs font-medium text-gray-700">{{ _("Fields") }}</legend>
+        {% for key, label in fields.items() %}<label class="flex items-center gap-1.5"><input type="checkbox" name="fields" value="{{ key }}" {% if key in my_fields %}checked{% endif %}> {{ _(label) }}</label>{% endfor %}
+      </fieldset>
+      <fieldset><legend class="text-xs font-medium text-gray-700">{{ _("For") }}</legend>
+        {% for key, label in audiences.items() %}<label class="flex items-center gap-1.5"><input type="checkbox" name="audience" value="{{ key }}" {% if key in my_audience %}checked{% endif %}> {{ _(label) }}</label>{% endfor %}
+      </fieldset>
+      <button class="bg-blue-600 text-white text-xs px-3 py-1.5 rounded-lg hover:bg-blue-700">{{ _("Save") }}</button>
+    </form>
+  </details>
+  {% endif %}
+  </div>
 </div>
 
 {% if mine_waiting %}

@@ -189,6 +189,17 @@ async def digest_contents(db: AsyncSession, today: date) -> tuple[list[Opportuni
     return new, soon
 
 
+def wanted(reader: User, o: Opportunity) -> bool:
+    """Whether `o` goes in `reader`'s weekly e-mail: one of its fields among the reader's, and for one of
+    the reader's audiences. Nothing chosen (or nothing said on the opportunity) lets it through."""
+    fields, audience = reader.digest_field_list, reader.digest_audience_list
+    if fields and o.field_list and not set(fields) & set(o.field_list):
+        return False
+    if audience and o.audience_list and not set(audience) & set(o.audience_list):
+        return False
+    return True
+
+
 def _line(o: Opportunity, deadline_word: str) -> str:
     bits = [o.title]
     if o.deadline:
@@ -198,7 +209,8 @@ def _line(o: Opportunity, deadline_word: str) -> str:
     return " — ".join(bits)
 
 
-def digest_text(new: list[Opportunity], soon: list[Opportunity]) -> str:
+def digest_text(new: list[Opportunity], soon: list[Opportunity], chosen: bool = False) -> str:
+    """`chosen`: the reader picked fields or audiences (said at the end, with where to change it)."""
     from backend.email_utils import _bilingual
     link = f"{settings.BASE_URL.rstrip('/')}/opportunities/"
 
@@ -215,6 +227,9 @@ def digest_text(new: list[Opportunity], soon: list[Opportunity]) -> str:
         if soon:
             lines += ["", "Prazos a terminar em breve:" if pt else "Deadlines coming up:", ""]
             lines += [f"• {_line(o, word)}" for o in soon]
+        if chosen:
+            lines += ["", ("Só as das áreas e para quem escolheu; pode mudar isso na página abaixo."
+                           if pt else "Only those in the fields and for whom you chose; change that on the page below.")]
         lines += ["", (f"Todas as oportunidades: {link}" if pt else f"All opportunities: {link}"),
                   ("Para deixar de receber este e-mail, desligue-o nessa página."
                    if pt else "To stop getting this e-mail, turn it off on that page.")]
@@ -223,19 +238,24 @@ def digest_text(new: list[Opportunity], soon: list[Opportunity]) -> str:
 
 
 async def send_digest(db: AsyncSession, today: date | None = None) -> int:
-    """E-mail what was published since the last digest to everyone who asked; how many got it.
-    Nothing new, nothing sent. The opportunities sent are marked, so none goes out twice."""
+    """E-mail what was published since the last digest to everyone who asked, each only what they
+    want (`wanted`); how many got it. Nothing new for someone, nothing sent to them. The new
+    opportunities are marked, so none goes out twice."""
     from backend.email_utils import send_email
     today = today or date.today()
     new, soon = await digest_contents(db, today)
     if not new:
         return 0
     readers = (await db.execute(select(User).where(User.opportunity_digest.is_(True), User.email.is_not(None)))).scalars().all()
-    body = digest_text(new, soon)
-    subject = f"Oportunidades / Opportunities ({len(new)})"
     sent = 0
     if settings.SMTP_PASSWORD:
         for reader in readers:
+            theirs = [o for o in new if wanted(reader, o)]
+            if not theirs:
+                continue
+            body = digest_text(theirs, [o for o in soon if wanted(reader, o)],
+                               chosen=bool(reader.digest_field_list or reader.digest_audience_list))
+            subject = f"Oportunidades / Opportunities ({len(theirs)})"
             try:
                 await send_email(reader.email, subject, body)
                 sent += 1

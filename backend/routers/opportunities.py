@@ -112,6 +112,18 @@ async def toggle_digest(request: Request, db: AsyncSession = Depends(get_db),
     return RedirectResponse("/opportunities/", status_code=303)
 
 
+@router.post("/digest/choice")
+async def digest_choice(request: Request, db: AsyncSession = Depends(get_db),
+                        current_user: User = Depends(require_login)):
+    """Which fields and for whom the weekly e-mail brings (several of each; none ticked = all)."""
+    form = await request.form()
+    current_user.digest_fields = clean_keys(form.getlist("fields"), OPPORTUNITY_FIELDS)
+    current_user.digest_audience = clean_keys(form.getlist("audience"), OPPORTUNITY_AUDIENCES)
+    await db.commit()
+    request.session["flash"] = t(request, "Your weekly e-mail choice is saved.")
+    return RedirectResponse("/opportunities/", status_code=303)
+
+
 # ── Adding and changing one ───────────────────────────────────────────────────
 
 def _values(o: Opportunity) -> dict:

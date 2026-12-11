@@ -21,6 +21,9 @@ class User(Base):
     initials: Mapped[str | None] = mapped_column(String(4), unique=True)
     # Gets the weekly e-mail of new opportunities (backend/opportunities.py)
     opportunity_digest: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    # What that e-mail brings: comma-separated keys of OPPORTUNITY_FIELDS / OPPORTUNITY_AUDIENCES; none = all
+    digest_fields: Mapped[str | None] = mapped_column(String(300))
+    digest_audience: Mapped[str | None] = mapped_column(String(100))
     # Chosen in Admin → Opportunities and mailbox: reviews (publishes) opportunities; an admin who
     # gets the logbook's forwarded e-mail. With nobody chosen, all admins do.
     reviews_opportunities: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
@@ -35,6 +38,16 @@ class User(Base):
     @property
     def display_name(self) -> str:
         return self.name or self.username
+
+    @property
+    def digest_field_list(self) -> list[str]:
+        given = set((self.digest_fields or "").split(","))
+        return [k for k in OPPORTUNITY_FIELDS if k in given]
+
+    @property
+    def digest_audience_list(self) -> list[str]:
+        given = set((self.digest_audience or "").split(","))
+        return [k for k in OPPORTUNITY_AUDIENCES if k in given]
 
     @property
     def can_review_opportunities(self) -> bool:

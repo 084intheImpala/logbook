@@ -49,6 +49,12 @@ PT = {
     "For": "Para",
     "Fields": "Áreas",
     "tick all that apply": "assinale todas as que se aplicam",
+    # What the weekly e-mail brings (list.html, routers/opportunities.py digest_choice)
+    "Only:": "Só:",
+    "Everything: choose fields": "Tudo: escolher áreas",
+    "Tick what you want in the e-mail; nothing ticked brings everything. Opportunities without a field or audience always come.":
+        "Assinale o que quer no e-mail; sem nada assinalado, recebe tudo. As oportunidades sem área ou sem destinatários vêm sempre.",
+    "Your weekly e-mail choice is saved.": "A escolha para o e-mail semanal foi guardada.",
     "Students": "Estudantes",
     "Project leaders (PIs)": "Coordenadores de projeto (IR)",
     "Semiconductors": "Semicondutores",

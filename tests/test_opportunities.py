@@ -619,6 +619,65 @@ def test_weekly_digest(world, monkeypatch):
     assert digest() == 0 and sent == []
 
 
+def test_each_reader_gets_the_fields_and_audience_they_chose(world, monkeypatch):
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "x")
+    sent = {}
+
+    async def send_email(to, subject, body, attach=None, reply_to=None):
+        sent[to] = body
+    monkeypatch.setattr("backend.email_utils.send_email", send_email)
+
+    async def reset():
+        async with AsyncSessionLocal() as db:
+            await db.execute(delete(Opportunity))
+            for u in (await db.execute(select(User))).scalars():
+                u.opportunity_digest = False
+            await db.commit()
+    run(reset())
+
+    student, everyone = world.user("medstudent"), world.user("allofit")
+    for u in (student, everyone):
+        world.client(u).post("/opportunities/digest", data={"on": "1"})
+    me = world.client(student)
+    assert "Tudo: escolher áreas" in me.get("/opportunities/").text or "Everything: choose fields" in me.get("/opportunities/").text
+    me.post("/opportunities/digest/choice", data={"fields": ["medical_physics", "fission", "nonsense"],
+                                                  "audience": ["students"]})
+
+    async def chosen():
+        async with AsyncSessionLocal() as db:
+            return await db.get(User, student.id)
+    u = run(chosen())
+    assert u.digest_fields == "fission,medical_physics" and u.digest_audience == "students"
+    page = me.get("/opportunities/").text
+    assert 'value="medical_physics" checked' in page and 'value="computing" checked' not in page
+
+    boss = world.client(world.user("adm", admin=True))
+    _add(boss, title="DG med phys school", audience=["students"], fields=["medical_physics"])
+    _add(boss, title="DG fission and fusion school", audience=["students", "researchers"], fields=["fusion", "fission"])
+    _add(boss, title="DG med phys call for PIs", kind="call", audience=["pis"], fields=["medical_physics"])
+    _add(boss, title="DG accelerator school", audience=["students"], fields=["accelerators"])
+    _add(boss, title="DG nothing said")
+
+    async def go():
+        async with AsyncSessionLocal() as db:
+            return await opportunities.send_digest(db, TODAY)
+    assert run(go()) == 2
+    mine, all_of_it = sent[student.email], sent[everyone.email]
+    for title in ("DG med phys school", "DG fission and fusion school", "DG nothing said"):
+        assert title in mine
+    assert "DG med phys call for PIs" not in mine and "DG accelerator school" not in mine
+    assert "Só as das áreas" in mine and "Só as das áreas" not in all_of_it
+    assert all(t in all_of_it for t in ("DG med phys call for PIs", "DG accelerator school", "DG nothing said"))
+
+    # Nothing in their fields: no e-mail for them at all
+    sent.clear()
+    _add(boss, title="DG computing school", audience=["students"], fields=["computing"])
+    assert run(go()) == 1 and student.email not in sent and "DG computing school" in sent[everyone.email]
+
+    me.post("/opportunities/digest/choice", data={})   # nothing ticked: everything again
+    assert run(chosen()).digest_fields is None and run(chosen()).digest_audience is None
+
+
 def test_digest_goes_out_once_on_monday(monkeypatch):
     calls = []
 

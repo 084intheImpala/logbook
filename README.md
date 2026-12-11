@@ -1043,6 +1043,15 @@ gets one e-mail (Portuguese and English) with what was published since the last
 one, and the deadlines coming up in the next 14 days. With nothing new, nothing
 is sent.
 
+Each person can choose what it brings: under the button, **Everything: choose
+fields** opens tick boxes for the **fields** and **who it's for** (several of
+each; nothing ticked = everything), kept in `users.digest_fields` /
+`users.digest_audience` (migration `0035`, `POST /opportunities/digest/choice`).
+An opportunity goes in someone's e-mail when one of its fields is among theirs
+and it is for one of their audiences (`opportunities.wanted`); one without a
+field or audience always goes. Someone with nothing new in their fields gets no
+e-mail that week; the e-mail says it is filtered and where to change it.
+
 ### The logbook's mailbox
 
 The app reads the logbook's own Gmail (`SMTP_USER`, the same app password as
@@ -1089,7 +1098,7 @@ Opportunities and mailbox**, under *How to add more sources*.
 The tables are `opportunity_sources` and `opportunities`, plus
 `users.opportunity_digest` (migration `0029`) and `users.reviews_opportunities`
 / `users.forwards_mail` (migration `0030`); `0031` and `0032` add sources; `0034` adds
-`opportunities.audience` and `opportunities.fields`. Opportunities aren't in
+`opportunities.audience` and `opportunities.fields`, `0035` `users.digest_fields` / `users.digest_audience`. Opportunities aren't in
 `sample.json`. The mailbox status is kept in memory only (it starts empty
 when the app restarts).
 
