@@ -136,8 +136,9 @@ async def set_condition(request: Request, sample_id: int, condition: str = Form(
 @router.post("/samples/{sample_id}/delete")
 async def delete_sample(request: Request, sample_id: int, confirm: str = Form(""), db: AsyncSession = Depends(get_db),
                         user: User = Depends(require_api_admin)):
-    """Delete a sample, as its page does: its files go to the trash (unless shared), its ID stays
-    taken. Refused while pieces cut from it are left (delete them first). `confirm` must be its ID."""
+    """Delete a sample, as its page does: its files go to the trash (unless shared); its ID is
+    free again (only recoded IDs stay reserved). Refused while pieces cut from it are left (delete
+    them first). `confirm` must be its ID."""
     sample = await _one(db, sample_id)
     if confirm != (sample.code or ""):
         raise HTTPException(status_code=400, detail=f"Send confirm={sample.code} to delete {sample.code}.")
