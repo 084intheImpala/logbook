@@ -8,7 +8,7 @@
   changes also go in the README's data model / `sample.json` table (bump `FORMAT` in `backend/sample_backup.py`).
 - Every user-visible string is translated: English in the code/templates, Portuguese in `backend/translations/`.
   In templates, don't put `"` inside a `_("...")` string.
-- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0036`).
+- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0037`).
 - Add tests in `tests/` for new behaviour. They run on a throwaway SQLite DB; never touch the real DB or `uploads/`.
   This machine isn't the DB host: say what needs running there (e.g. migrations).
 - Each new feature gets its own branch, always branched from `main`; commit on that branch. Only commit when asked.
@@ -109,6 +109,7 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   reviewer publishes (`User.reviews_opportunities`, any user; none chosen = admins; `User.can_review_opportunities`).
   `inbox.py` also forwards any other unread inbox mail (not tests) to the admins with `forwards_mail` (none = all);
   both chosen at `/admin/opportunities/people`.
+  Source kind `euraxess` (`parse_euraxess`): every page of a EURAXESS search (funding offers, migration `0036`).
   Duplicates: the form's side panel (`/opportunities/similar`, `opportunities.similar`), same link refused on save
   (`same_link_key`, `duplicate_ok` to override), sources skip links already here. Weekly opt-in digest
   on Mondays. Who it's for and fields (`OPPORTUNITY_AUDIENCES` / `OPPORTUNITY_FIELDS` in `models.py`, several of

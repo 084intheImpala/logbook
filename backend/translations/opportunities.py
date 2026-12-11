@@ -50,6 +50,9 @@ PT = {
     "Fields": "Áreas",
     "tick all that apply": "assinale todas as que se aplicam",
     # What the weekly e-mail brings (list.html, routers/opportunities.py digest_choice)
+    "EURAXESS search (every offer listed)": "Pesquisa no EURAXESS (todas as ofertas listadas)",
+    "EURAXESS: make the search on euraxess.ec.europa.eu/jobs/search (e.g. Offer type: Funding, a research field) and paste its address; every offer listed comes in, page by page. Keywords narrow it further.":
+        "EURAXESS: faça a pesquisa em euraxess.ec.europa.eu/jobs/search (p. ex. Offer type: Funding, uma área de investigação) e cole o endereço; entram todas as ofertas listadas, página a página. As palavras-chave filtram mais.",
     "Only:": "Só:",
     "Everything: choose fields": "Tudo: escolher áreas",
     "Tick what you want in the e-mail; nothing ticked brings everything. Opportunities without a field or audience always come.":

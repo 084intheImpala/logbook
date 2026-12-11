@@ -1,6 +1,7 @@
 """Reading the opportunity sources (models.OpportunitySource): RSS/Atom feeds,
 iCal calendars, Indico categories, the EU Funding & Tenders portal's search
-(its public key, no account) and plain web pages watched for changes.
+(its public key, no account), a EURAXESS search (every page of its listing)
+and plain web pages watched for changes.
 
 `fetch` is synchronous (run it in a thread) and never raises: it gives what it
 found and, on any failure, the error to show on the admin's sources page.
@@ -12,6 +13,7 @@ import hashlib
 import json
 import logging
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -315,6 +317,106 @@ def parse_eu(data: bytes, today: date) -> list[Found]:
     return found
 
 
+# EURAXESS (euraxess.ec.europa.eu): a search of its jobs and funding offers, e.g.
+# /jobs/search?f[0]=offer_type:funding, read page by page (?page=1, 2…; ten offers each).
+# No feed: each offer is a block of the listing's HTML (title link, funder, country
+# label, "Posted on", summary, and Deadline / Research Field / Funding Programme).
+EURAXESS = "https://euraxess.ec.europa.eu"
+EURAXESS_MAX_PAGES = 30    # 300 offers; a search bigger than that is cut off
+EURAXESS_PAUSE = 1.0       # seconds between pages, to be gentle
+_MONTHS = {m: i for i, m in enumerate(("january", "february", "march", "april", "may", "june", "july", "august",
+                                       "september", "october", "november", "december"), 1)}
+_MONTH = "(" + "|".join(_MONTHS) + ")"
+
+
+def _written_date(text: str) -> date | None:
+    """The first date written out in `text`: "20 January 2027", "6th February 2026", "November 5, 2024"."""
+    text = (text or "").lower()
+    for pattern, order in ((rf"\b(\d{{1,2}})\s*(?:st|nd|rd|th)?\s+(?:of\s+)?{_MONTH},?\s+(\d{{4}})", "dmy"),
+                           (rf"\b{_MONTH}\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+(\d{{4}})", "mdy")):
+        m = re.search(pattern, text)
+        if m:
+            day, month, year = (m[1], m[2], m[3]) if order == "dmy" else (m[2], m[1], m[3])
+            try:
+                return date(int(year), _MONTHS[month], int(day))
+            except ValueError:
+                continue
+    return None
+
+
+def _euraxess_page(url: str, page: int) -> str:
+    parts = urllib.parse.urlsplit(url)
+    query = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True) if k != "page"]
+    if page:
+        query.append(("page", str(page)))
+    return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
+
+
+def euraxess_last_page(html: str) -> int:
+    """The highest ?page= the listing's pager links to (0: one page only)."""
+    return max((int(n) for n in re.findall(r"[?&](?:amp;)?page=(\d+)", html)), default=0)
+
+
+def _euraxess_meta(block: str, name: str) -> str:
+    m = re.search(rf'class="id-{name}\b.*?ecl-text-standard[^>]*>(.*?)</div></div>', block, re.S)
+    return " ".join(html_to_text(m[1]).split()) if m else ""
+
+
+def parse_euraxess(html: str, today: date) -> list[Found]:
+    """The offers on one page of a EURAXESS search."""
+    if "ecl-content-block__title" not in html and "euraxess" not in html.lower():
+        raise ValueError("not a EURAXESS search page")
+    found = []
+    for block in html.split('<div class="label-thumbnail-wrapper')[1:]:
+        m = re.search(r'<h3 class="ecl-content-block__title"><a\s+href="([^"]+)"[^>]*>(.*?)</a>', block, re.S)
+        if not m:
+            continue
+        path, title = m[1], _short(html_to_text(m[2]), 300)
+        if not title:
+            continue
+        labels = [" ".join(html_to_text(x).split()) for x in re.findall(r'class="ecl-label[^"]*"\s*>(.*?)</span>', block, re.S)]
+        country = ", ".join(x for x in labels if x and x.upper() not in ("FUNDING", "JOB OFFER", "EXPIRES SOON", "HOSTING"))
+        org = re.search(r'primary-meta-item"><a [^>]*>(.*?)</a>', block, re.S)
+        posted = re.search(r"Posted on:\s*([^<]+)", block)
+        summary = re.search(r'ecl-content-block__description">(.*?)</div>', block, re.S)
+        deadline_text = _euraxess_meta(block, "Deadline")
+        # Open all the time ("rolling", "any time"): no deadline, whatever dates the text also names
+        always = re.search(r"any ?time|rolling|continuous|year[- ]round|all year|ongoing", deadline_text, re.I)
+        deadline = None if always else _written_date(deadline_text)
+        if not deadline and not always:
+            # "Two calls per year"…: kept, unless all it names are past years ("June 2024")
+            years = [int(y) for y in re.findall(r"\b(20\d\d)\b", deadline_text)]
+            if years and max(years) < today.year:
+                continue
+        lines = [html_to_text(summary[1]) if summary else ""]
+        if not deadline and deadline_text:
+            lines.append(f"Deadline: {deadline_text}")
+        for name, label in (("Research-Field", "Research field"), ("Funding-Programme", "Funding programme")):
+            value = _euraxess_meta(block, name)
+            value = re.sub(rf"^{label}\s*", "", value, flags=re.IGNORECASE)
+            if value and not value.lower().startswith("not funded by"):
+                lines.append(f"{label}: {value}")
+        lines.append("From EURAXESS.")
+        found.append(Found(
+            external_id=f"euraxess:{path}"[:500], title=title,
+            url=safe_url(urllib.parse.urljoin(EURAXESS, path)),
+            description=_long("\n\n".join(x for x in lines if x)),
+            organiser=_short(html_to_text(org[1]), 200) if org else None,
+            location=_short(country, 200), deadline=deadline, kind="fellowship",
+            dated=_written_date(posted[1]) if posted else None))
+    return found
+
+
+def _euraxess(url: str, today: date) -> list[Found]:
+    """Every page of the search at `url`."""
+    first = _decode(_get(_euraxess_page(url, 0)))
+    items = parse_euraxess(first, today)
+    for page in range(1, min(euraxess_last_page(first), EURAXESS_MAX_PAGES - 1) + 1):
+        time.sleep(EURAXESS_PAUSE)
+        items += parse_euraxess(_decode(_get(_euraxess_page(url, page))), today)
+    return items
+
+
 def page_hash(data: bytes) -> str:
     """A fingerprint of a page's visible text: changes in scripts and markup don't count."""
     return hashlib.sha256(html_to_text(_decode(data)).encode("utf-8")).hexdigest()
@@ -349,6 +451,9 @@ def fetch(kind: str, url: str, keywords: list[str], old_hash: str | None = None,
                         items.append(item)
             keywords = []   # already searched for
             return _select(items, keywords, today)
+        if kind == "euraxess":
+            # The whole search, not only the newest MAX_ITEMS: the filters are in its address
+            return _select(_euraxess(url, today), keywords, today, limit=EURAXESS_MAX_PAGES * 10)
         data = _get(url)
         if kind == "page":
             new_hash = page_hash(data)
@@ -366,15 +471,17 @@ def fetch(kind: str, url: str, keywords: list[str], old_hash: str | None = None,
     return _select(items, keywords, today)
 
 
-def _select(items: list[Found], keywords: list[str], today: date) -> Result:
+def _select(items: list[Found], keywords: list[str], today: date, limit: int = MAX_ITEMS) -> Result:
     oldest = today - timedelta(days=MAX_AGE_DAYS)
 
     def current(i: Found) -> bool:
         if i.deadline:   # still time to apply?
             return i.deadline >= today
+        if i.external_id.startswith("euraxess:"):   # rolling: listed as long as EURAXESS lists it
+            return True
         if i.ends_on or i.starts_on:   # an event: not one that is over
             return (i.ends_on or i.starts_on) >= today
         return not (i.dated and i.dated < oldest)
     items = [i for i in items if matches(i, keywords) and current(i)]
     items.sort(key=lambda i: i.dated or i.starts_on or date.min, reverse=True)
-    return Result(items[:MAX_ITEMS])
+    return Result(items[:limit])

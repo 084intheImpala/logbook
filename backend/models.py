@@ -760,7 +760,8 @@ OPPORTUNITY_FIELDS = {"semiconductors": "Semiconductors", "materials": "Material
                       "computing": "Computing", "research_infrastructures": "Research infrastructures"}
 OPPORTUNITY_STATUS = {"pending": "Waiting for review", "published": "Published", "dismissed": "Dismissed"}
 SOURCE_KINDS = {"feed": "RSS / Atom feed", "ical": "Calendar (iCal)", "indico": "Indico category",
-                "eu": "EU Funding & Tenders calls", "page": "Web page (watch for changes)"}
+                "eu": "EU Funding & Tenders calls", "euraxess": "EURAXESS search (every offer listed)",
+                "page": "Web page (watch for changes)"}
 
 
 class OpportunitySource(Base):

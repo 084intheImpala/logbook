@@ -186,6 +186,89 @@ def test_eu_funding_and_tenders_calls(web):
     assert "An internal error occurred" in _get_source(s.id).last_error
 
 
+def _euraxess_offer(path, title, country, org, posted, deadline, field="Natural sciences", summary="An offer."):
+    """One offer of a EURAXESS listing, marked up as the site does."""
+    return f"""<li><div class="label-thumbnail-wrapper ecl-u-d-flex"><div><ul class="ecl-content-block__label-container">
+<li class="ecl-content-block__label-item"><span class="ecl-label ecl-label--low">FUNDING</span></li>
+<li class="ecl-content-block__label-item"><span class="ecl-label ecl-label--highlight">{country}</span></li>
+<li class="ecl-content-block__label-item"><span class="ecl-label ecl-label--high">EXPIRES SOON</span></li></ul></div></div>
+<article class="ecl-content-item"><div class="ecl-content-block"><ul class="ecl-content-block__primary-meta-container">
+<li class="ecl-content-block__primary-meta-item"><a href="/partnering/organisations/profile/x" hreflang="en">{org}</a></li>
+<li class="ecl-content-block__primary-meta-item">Posted on: {posted}</li></ul>
+<h3 class="ecl-content-block__title"><a
+  href="{path}"
+  class="ecl-link ecl-link--standalone"
+>{title}</a></h3><div class="ecl-content-block__description"><p>{summary}</p></div>
+<ul class="ecl-content-block__secondary-meta-container"><li><span><div class="id-Deadline  ecl-u-d-flex"><div class="ecl-u-d-flex"><span>
+            Deadline:
+          </span></div><div class="ecl-text-standard ecl-u-d-flex ecl-u-flex-column">
+          {deadline}
+        </div></div><div class="id-Funding-Programme  ecl-u-d-flex"><div class="ecl-u-d-flex"><span>Funding Programme:</span></div><div class="ecl-text-standard ecl-u-d-flex"><a href="/jobs/search?x">Not funded by a EU programme</a></div></div><div class="id-Research-Field  ecl-u-d-flex"><div class="ecl-u-d-flex"><span>Research Field:</span></div><div class="ecl-text-standard ecl-u-d-flex">Research Field {field}</div></div></span></li></ul></div></article></li>"""
+
+
+def _euraxess_page(*offers, last_page=1):
+    pager = "".join(f'<a href="?f%5B0%5D=offer_type%3Afunding&amp;page={n}">{n + 1}</a>' for n in range(1, last_page + 1))
+    return f"<html><body><h1>EURAXESS</h1><ul>{''.join(offers)}</ul><nav>{pager}</nav></body></html>".encode()
+
+
+def test_euraxess_search_every_page(web, monkeypatch):
+    monkeypatch.setattr(opportunities_fetch, "EURAXESS_PAUSE", 0)
+    url = "https://euraxess.ec.europa.eu/jobs/search?f%5B0%5D=offer_type%3Afunding"
+    web[url] = _euraxess_page(
+        _euraxess_offer("/jobs/funding/phd-printed-electronics", "PhD in printed electronics &amp; inks", "Latvia",
+                        "Latvian Council of Science", "1 December 2026", "27 December 2026", summary="Functional <b>inks</b>."),
+        _euraxess_offer("/jobs/funding/humboldt", "Humboldt Research Fellowship", "Germany", "Humboldt Foundation",
+                        "3 March 2025", "Applications accepted continuously; selection three times a year.", field="All"),
+        _euraxess_offer("/jobs/funding/closed", "Closed scholarship", "Ireland", "Galway", "1 January 2026",
+                        "5 pm (Irish Time) Friday, 6th February 2026"),
+        last_page=1)
+    web[url + "&page=1"] = _euraxess_page(
+        _euraxess_offer("/jobs/funding/old-2024", "Old one", "Portugal", "Porto", "1 June 2024",
+                        "From June 6 th to june 20th of 2024"),
+        _euraxess_offer("/jobs/funding/us-style", "Green hydrogen scholarships", "Tunisia", "Ministry", "1 May 2024",
+                        "For postdocs: any time. For master’s students: November 5, 2024."),
+        last_page=1)
+    s = _source(kind="euraxess", url=url)
+    assert _check(s.id) == 3
+    found = {o.external_id: o for o in _found(s.id)}
+    assert set(found) == {"euraxess:/jobs/funding/phd-printed-electronics", "euraxess:/jobs/funding/humboldt",
+                          "euraxess:/jobs/funding/us-style"}   # the past ones left out
+    phd = found["euraxess:/jobs/funding/phd-printed-electronics"]
+    assert phd.title == "PhD in printed electronics & inks" and phd.deadline == date(2026, 12, 27)
+    assert phd.url == "https://euraxess.ec.europa.eu/jobs/funding/phd-printed-electronics"
+    assert phd.location == "Latvia" and phd.organiser == "Latvian Council of Science" and phd.kind == "fellowship"
+    assert "Functional inks." in phd.description and "Research field: Natural sciences" in phd.description
+    assert "<b>" not in phd.description and "Not funded" not in phd.description
+    rolling = found["euraxess:/jobs/funding/humboldt"]
+    assert rolling.deadline is None and "Deadline: Applications accepted continuously" in rolling.description
+    hydrogen = found["euraxess:/jobs/funding/us-style"]
+    assert hydrogen.deadline is None   # "November 5, 2024" is past, but it is open "any time": kept, undated
+    assert _check(s.id) == 0   # nothing twice
+    assert _get_source(s.id).last_error is None
+
+    web[url] = b"<html>Service unavailable</html>"
+    _check(s.id)
+    assert "Could not understand it" in _get_source(s.id).last_error
+
+
+def test_dates_written_out():
+    w = opportunities_fetch._written_date
+    assert w("20 January 2027") == date(2027, 1, 20)
+    assert w("5 pm (Irish Time) Friday, 6th February 2026") == date(2026, 2, 6)
+    assert w("Applications by November 5, 2024 at noon") == date(2024, 11, 5)
+    assert w("Rolling submissions") is None and w("31 February 2027") is None
+
+
+def test_the_euraxess_source_replaces_the_page_watch():
+    async def sources():
+        async with AsyncSessionLocal() as db:
+            return {s.url: s for s in (await db.execute(select(OpportunitySource))).scalars()}
+    by_url = run(sources())
+    new = by_url["https://euraxess.ec.europa.eu/jobs/search?f%5B0%5D=offer_type%3Afunding"]
+    assert new.kind == "euraxess" and new.active
+    assert not by_url["https://euraxess.ec.europa.eu/funding/search"].active
+
+
 def test_a_watched_page_reports_a_change_once(web):
     url = "https://example.org/calls"
     web[url] = b"<html><body><h1>Calls</h1><p>None open.</p><script>t=1</script></body></html>"
