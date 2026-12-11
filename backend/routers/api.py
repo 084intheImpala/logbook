@@ -24,7 +24,7 @@ from backend.config import settings
 from backend.database import get_db
 from backend.import_guide import guide
 from backend.lineage import pieces_of
-from backend.models import SAMPLE_CONDITIONS, Opportunity, Sample, User
+from backend.models import OPPORTUNITY_AUDIENCES, OPPORTUNITY_FIELDS, OPPORTUNITY_KINDS, SAMPLE_CONDITIONS, Opportunity, Sample, User
 from backend.routers import files as file_routes
 from backend.routers import opportunities as opportunity_routes
 from backend.routers import sample_import as import_routes
@@ -136,8 +136,9 @@ async def set_condition(request: Request, sample_id: int, condition: str = Form(
 @router.post("/samples/{sample_id}/delete")
 async def delete_sample(request: Request, sample_id: int, confirm: str = Form(""), db: AsyncSession = Depends(get_db),
                         user: User = Depends(require_api_admin)):
-    """Delete a sample, as its page does: its files go to the trash (unless shared), its ID stays
-    taken. Refused while pieces cut from it are left (delete them first). `confirm` must be its ID."""
+    """Delete a sample, as its page does: its files go to the trash (unless shared); its ID is
+    free again (only recoded IDs stay reserved). Refused while pieces cut from it are left (delete
+    them first). `confirm` must be its ID."""
     sample = await _one(db, sample_id)
     if confirm != (sample.code or ""):
         raise HTTPException(status_code=400, detail=f"Send confirm={sample.code} to delete {sample.code}.")
@@ -337,7 +338,8 @@ async def deny_request(request: Request, request_id: int, db: AsyncSession = Dep
 def _opportunity(o: Opportunity) -> dict:
     return {"id": o.id, "title": o.title, "kind": o.kind, "organiser": o.organiser, "url": o.url,
             "deadline": o.deadline, "starts_on": o.starts_on, "ends_on": o.ends_on, "location": o.location,
-            "funding": o.funding, "description": o.description, "tags": o.tag_list, "status": o.status,
+            "funding": o.funding, "description": o.description, "tags": o.tag_list,
+            "audience": o.audience_list, "fields": o.field_list, "status": o.status,
             "from_newsletter": o.from_newsletter, "source": o.source.name if o.source else None,
             "created_at": o.created_at}
 
@@ -350,6 +352,35 @@ async def list_opportunities(status: str = "pending", db: AsyncSession = Depends
     found = (await db.execute(select(Opportunity).where(Opportunity.status == status)
                               .order_by(Opportunity.id.desc()))).scalars()
     return {"opportunities": [_opportunity(o) for o in found]}
+
+
+def _keys(text: str, allowed: dict, name: str) -> str | None:
+    given = [x.strip() for x in text.split(",") if x.strip()]
+    if unknown := [x for x in given if x not in allowed]:
+        raise HTTPException(status_code=400, detail=f"Unknown {name}: {', '.join(unknown)}. One or more of: {', '.join(allowed)}")
+    return opportunity_routes.clean_keys(given, allowed)
+
+
+@router.post("/opportunities/{opportunity_id}")
+async def edit_opportunity(opportunity_id: int, kind: str | None = Form(None), audience: str | None = Form(None),
+                           fields: str | None = Form(None), tags: str | None = Form(None),
+                           db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+    """Set its `kind` (one of OPPORTUNITY_KINDS), `audience` and `fields` (comma-separated keys:
+    several may apply), and/or free `tags` (comma-separated). Each one sent replaces what was
+    there (empty clears it); what isn't sent stays."""
+    o = await opportunity_routes._get(db, opportunity_id)
+    if kind is not None:
+        if kind not in OPPORTUNITY_KINDS:
+            raise HTTPException(status_code=400, detail=f"kind is one of: {', '.join(OPPORTUNITY_KINDS)}")
+        o.kind = kind
+    if audience is not None:
+        o.audience = _keys(audience, OPPORTUNITY_AUDIENCES, "audience")
+    if fields is not None:
+        o.fields = _keys(fields, OPPORTUNITY_FIELDS, "fields")
+    if tags is not None:
+        o.tags = opportunity_routes.clean_tags(tags)
+    await db.commit()
+    return _opportunity(o)
 
 
 @router.post("/opportunities/{opportunity_id}/publish")

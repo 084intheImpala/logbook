@@ -315,6 +315,23 @@ def test_reviewing_opportunities(key):
     assert "API key “Claude”" in _log("opportunity_published")[-1].detail
 
 
+def test_setting_an_opportunitys_kind_and_tags(key):
+    school = _opportunity(title="API tagged school")
+    c = _api(key)
+    r = c.post(f"/api/v1/opportunities/{school}", data={"kind": "school", "tags": " students, accelerators,,students "})
+    assert r.json()["kind"] == "school" and r.json()["tags"] == ["students", "accelerators"]
+    r = c.post(f"/api/v1/opportunities/{school}", data={"tags": "fusion"})   # kind left as it was
+    assert r.json()["kind"] == "school" and r.json()["tags"] == ["fusion"]
+    assert c.post(f"/api/v1/opportunities/{school}", data={"tags": ""}).json()["tags"] == []
+    assert c.post(f"/api/v1/opportunities/{school}", data={"kind": "party"}).status_code == 400
+    r = c.post(f"/api/v1/opportunities/{school}", data={"audience": "students", "fields": "medical_physics, fusion"})
+    assert r.json()["audience"] == ["students"] and r.json()["fields"] == ["fusion", "medical_physics"]
+    assert r.json()["tags"] == []   # not sent: kept (cleared above)
+    assert c.post(f"/api/v1/opportunities/{school}", data={"fields": "fusion, astrology"}).status_code == 400
+    assert c.post(f"/api/v1/opportunities/{school}", data={"fields": ""}).json()["fields"] == []
+    assert c.post("/api/v1/opportunities/999999", data={"kind": "school"}).status_code == 404
+
+
 # ── Corrections ──────────────────────────────────────────────────────────────
 
 def _sample_row(sample_id: int) -> Sample | None:

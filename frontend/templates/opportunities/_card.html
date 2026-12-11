@@ -5,6 +5,8 @@
     <div class="min-w-0 flex-1">
       <div class="flex flex-wrap items-center gap-2 text-xs mb-1">
         <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-medium">{{ _(o.kind_label) }}</span>
+        {% for k in o.field_list %}<a href="/opportunities/?field={{ k }}" class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100">{{ _(fields[k]) }}</a>{% endfor %}
+        {% for k in o.audience_list %}<a href="/opportunities/?audience={{ k }}" class="px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 hover:bg-violet-100">{{ _(audiences[k]) }}</a>{% endfor %}
         {% if o.organiser %}<span class="text-gray-500">{{ o.organiser }}</span>{% endif %}
         {% for x in o.tag_list %}<a href="/opportunities/?tag={{ x|urlencode }}" class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 hover:bg-gray-200">{{ x }}</a>{% endfor %}
       </div>

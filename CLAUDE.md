@@ -8,7 +8,7 @@
   changes also go in the README's data model / `sample.json` table (bump `FORMAT` in `backend/sample_backup.py`).
 - Every user-visible string is translated: English in the code/templates, Portuguese in `backend/translations/`.
   In templates, don't put `"` inside a `_("...")` string.
-- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0034`).
+- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0036`).
 - Add tests in `tests/` for new behaviour. They run on a throwaway SQLite DB; never touch the real DB or `uploads/`.
   This machine isn't the DB host: say what needs running there (e.g. migrations).
 - Each new feature gets its own branch, always branched from `main`; commit on that branch. Only commit when asked.
@@ -111,7 +111,9 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   both chosen at `/admin/opportunities/people`.
   Duplicates: the form's side panel (`/opportunities/similar`, `opportunities.similar`), same link refused on save
   (`same_link_key`, `duplicate_ok` to override), sources skip links already here. Weekly opt-in digest
-  on Mondays. The hourly `opportunities.loop` starts in `main.lifespan`; `OPPORTUNITIES_FETCH=false` in tests, which stub
+  on Mondays. Who it's for and fields (`OPPORTUNITY_AUDIENCES` / `OPPORTUNITY_FIELDS` in `models.py`, several of
+  each, comma-separated keys in `audience` / `fields`) are filters next to kind; tags stay free. Each reader picks fields/audience for the digest
+  (`User.digest_fields` / `digest_audience`, none = all; `opportunities.wanted`). The hourly `opportunities.loop` starts in `main.lifespan`; `OPPORTUNITIES_FETCH=false` in tests, which stub
   `opportunities_fetch._get` and `inbox.connect`.
 - **API** (admins only; `routers/api.py`, gate in `api_keys.py`, keys at `/admin/api-keys`, `routers/api_keys.py`,
   `models.ApiKey`): JSON at `/api/v1`, every route behind `require_api_admin` (set on the router): `Authorization:

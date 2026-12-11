@@ -34,7 +34,19 @@
     <label class="block text-sm text-gray-700">{{ _("Where") }}<input name="location" maxlength="200" value="{{ values.location or '' }}" placeholder="Trieste, Italy / online" class="{{ input_cls }}"></label>
     <label class="block text-sm text-gray-700">{{ _("Funding") }}<input name="funding" maxlength="300" value="{{ values.funding or '' }}" placeholder="{{ _('e.g. travel and accommodation covered') }}" class="{{ input_cls }}"></label>
   </div>
-  <label class="block text-sm text-gray-700">{{ _("Tags") }}<input name="tags" maxlength="300" value="{{ values.tags or '' }}" placeholder="{{ _('comma-separated, e.g. nuclear data, PhD, detectors') }}" class="{{ input_cls }}"></label>
+  <fieldset class="text-sm text-gray-700">
+    <legend>{{ _("For") }} <span class="text-xs text-gray-400">({{ _("tick all that apply") }})</span></legend>
+    <div class="flex flex-wrap gap-x-4 gap-y-1 mt-1">
+      {% for key, label in audiences.items() %}<label class="inline-flex items-center gap-1.5"><input type="checkbox" name="audience" value="{{ key }}" {% if key in (values.audience or []) %}checked{% endif %}> {{ _(label) }}</label>{% endfor %}
+    </div>
+  </fieldset>
+  <fieldset class="text-sm text-gray-700">
+    <legend>{{ _("Fields") }} <span class="text-xs text-gray-400">({{ _("tick all that apply") }})</span></legend>
+    <div class="flex flex-wrap gap-x-4 gap-y-1 mt-1">
+      {% for key, label in fields.items() %}<label class="inline-flex items-center gap-1.5"><input type="checkbox" name="fields" value="{{ key }}" {% if key in (values.fields or []) %}checked{% endif %}> {{ _(label) }}</label>{% endfor %}
+    </div>
+  </fieldset>
+  <label class="block text-sm text-gray-700">{{ _("Tags") }}<input name="tags" maxlength="300" value="{{ values.tags or '' }}" placeholder="{{ _('comma-separated, for what the lists above miss, e.g. nuclear data, detectors') }}" class="{{ input_cls }}"></label>
   <label class="block text-sm text-gray-700">{{ _("Description") }} <span class="text-xs text-gray-400">(Markdown)</span>
     <textarea name="description" rows="6" class="{{ input_cls }} font-mono">{{ values.description or '' }}</textarea></label>
   {% if duplicate %}

@@ -32,6 +32,8 @@
         <div class="font-semibold">{% if o.url %}<a href="{{ o.url }}" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ o.title }} ↗</a>{% else %}{{ o.title }}{% endif %}</div>
         <div class="text-xs text-gray-600 mt-1">
           {% if not o.from_newsletter %}{{ _(o.kind_label) }}{% endif %}
+          {% for k in o.field_list %} · {{ _(fields[k]) }}{% endfor %}
+          {% if o.audience_list %} · {% for k in o.audience_list %}{{ _(audiences[k]) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
           {% if o.deadline %} · {{ _("Deadline") }} {{ o.deadline }}{% endif %}
           {% if o.starts_on %} · {{ o.starts_on }}{% if o.ends_on %} – {{ o.ends_on }}{% endif %}{% endif %}
           {% if o.location %} · {{ o.location }}{% endif %}
