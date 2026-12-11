@@ -1246,6 +1246,7 @@ API is used from outside the lab network: the key travels in a header.
 | `POST /api/v1/approvals/requests/{id}/approve` · `/deny` | |
 | `GET /api/v1/opportunities?status=pending` | the review queue (or `published`, `dismissed`) |
 | `POST /api/v1/opportunities/{id}/publish` · `/dismiss` | a newsletter isn't published as it is |
+| `POST /api/v1/opportunities/{id}` | set `kind` and/or `tags` (comma-separated; replaces them, empty clears); what isn't sent stays |
 
 For example, with the key in an environment variable:
 

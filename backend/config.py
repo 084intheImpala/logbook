@@ -34,6 +34,7 @@ class Settings(BaseSettings):
 
     class Config:
         env_file = BASE_DIR / ".env"
+        extra = "ignore"   # .env may hold other tools' settings (e.g. LOGBOOK_API_KEY for API scripts)
 
 settings = Settings()
 settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)

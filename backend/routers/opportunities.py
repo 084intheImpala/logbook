@@ -118,6 +118,11 @@ def _day(text: str) -> date | None:
         return None
 
 
+def clean_tags(text: str) -> str | None:
+    """Comma-separated tags as stored: trimmed, each once, in the order given."""
+    return ", ".join(dict.fromkeys(x.strip() for x in text.split(",") if x.strip()))[:300] or None
+
+
 def _read(form, request: Request, o: Opportunity) -> tuple[dict, str | None]:
     """Fill `o` from the form; (what was typed, the error if any)."""
     values = {k: (form.get(k) or "").strip() for k in ("title", "kind", "organiser", "url", "location", "funding",
@@ -142,7 +147,7 @@ def _read(form, request: Request, o: Opportunity) -> tuple[dict, str | None]:
     o.location = values["location"][:200] or None
     o.funding = values["funding"][:300] or None
     o.description = values["description"] or None
-    o.tags = ", ".join(dict.fromkeys(x.strip() for x in values["tags"].split(",") if x.strip()))[:300] or None
+    o.tags = clean_tags(values["tags"])
     o.deadline, o.starts_on, o.ends_on = days["deadline"], days["starts_on"], days["ends_on"]
     return values, None
 

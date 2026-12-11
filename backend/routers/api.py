@@ -24,7 +24,7 @@ from backend.config import settings
 from backend.database import get_db
 from backend.import_guide import guide
 from backend.lineage import pieces_of
-from backend.models import SAMPLE_CONDITIONS, Opportunity, Sample, User
+from backend.models import OPPORTUNITY_KINDS, SAMPLE_CONDITIONS, Opportunity, Sample, User
 from backend.routers import files as file_routes
 from backend.routers import opportunities as opportunity_routes
 from backend.routers import sample_import as import_routes
@@ -351,6 +351,22 @@ async def list_opportunities(status: str = "pending", db: AsyncSession = Depends
     found = (await db.execute(select(Opportunity).where(Opportunity.status == status)
                               .order_by(Opportunity.id.desc()))).scalars()
     return {"opportunities": [_opportunity(o) for o in found]}
+
+
+@router.post("/opportunities/{opportunity_id}")
+async def edit_opportunity(opportunity_id: int, kind: str | None = Form(None), tags: str | None = Form(None),
+                           db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+    """Set its `kind` (school, fellowship, call, access, conference, other) and/or its `tags`
+    (comma-separated; they replace the old ones, empty clears them). What isn't sent stays."""
+    o = await opportunity_routes._get(db, opportunity_id)
+    if kind is not None:
+        if kind not in OPPORTUNITY_KINDS:
+            raise HTTPException(status_code=400, detail=f"kind is one of: {', '.join(OPPORTUNITY_KINDS)}")
+        o.kind = kind
+    if tags is not None:
+        o.tags = opportunity_routes.clean_tags(tags)
+    await db.commit()
+    return _opportunity(o)
 
 
 @router.post("/opportunities/{opportunity_id}/publish")
