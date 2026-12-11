@@ -13,7 +13,7 @@ from backend.models import (DEFAULT_VISIBILITY, SAMPLE_CONDITIONS, Sample, Sampl
 from backend.sample_ids import next_code, piece_codes
 from backend import recode
 from backend.activity import log as log_activity
-from backend.utils import save_upload, chosen_files, delete_attachments_of
+from backend.utils import save_upload, chosen_files, delete_attachments_of, public_url
 from backend.auth import (require_login, load_sample, can_view, can_edit, can_edit_entry, can_propose, can_decide,
                           coordinates_user, in_owner_team, is_coordinator_of, is_owner, is_performer, is_proposer)
 from backend import timeline as tl
@@ -398,7 +398,7 @@ async def sample_print(
     page = await _page(request, db, sample_id, current_user)
     return templates.TemplateResponse("samples/print.html", page | {
         "printed_at": datetime.now().replace(microsecond=0),
-        "page_url": str(request.url_for("sample_detail", sample_id=sample_id)),
+        "page_url": public_url(request.app.url_path_for("sample_detail", sample_id=sample_id)),
     })
 
 

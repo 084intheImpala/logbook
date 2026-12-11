@@ -1230,15 +1230,6 @@ reservas); recebe um email, e quem a tinha é avisado de que foi cancelada. A p�
 uma linha \ui{Reservas} com as reservas que a indicam, e \ui{Reservar
 equipamento para ela}.
 
-\paragraph{No Google Calendar (ou no Outlook, ou no telemóvel).} No fundo da
-página do calendário, \ui{Mostrar os endereços} dá um endereço com todos os
-equipamentos e um por equipamento. No Google Calendar (por exemplo na conta
-Google do logbook): \emph{Outros calendários} $\rightarrow$ \ui{+}
-$\rightarrow$ \emph{A partir do URL}, e cole o endereço. Só serve para ver:
-o Google atualiza-o de poucas em poucas horas, por isso as reservas fazem-se
-no logbook. Quem tiver um endereço pode ler as reservas sem entrar no
-logbook, por isso partilhe-o só dentro do laboratório.
-
 %=====================================================================
 \section{Oportunidades: escolas, bolsas, concursos}\label{sec:opportunities}
 %=====================================================================
@@ -1535,6 +1526,20 @@ docker compose up -d
 docker compose exec app python -m backend.create_admin
 \end{verbatim}
 \end{tcolorbox}
+
+\subsection{Num servidor, com HTTPS}
+
+Num servidor, o logbook fica atrás de um \emph{reverse proxy} (nginx, Apache,
+Caddy ou o da instituição) que trata do HTTPS e passa os pedidos ao uvicorn na
+porta 8000, que não deve ficar acessível de fora. Em \texttt{.env}, o
+\texttt{BASE\_URL} passa a \texttt{https://\ldots}: o \emph{cookie} de sessão
+só é então enviado por HTTPS (no PC do laboratório, em \texttt{http://}, não,
+senão cada página perderia a sessão). Os endereços nas impressões e nos emails
+vêm do \texttt{BASE\_URL}. Sem sessão iniciada só se chega à página de entrada,
+à de recuperação da palavra-passe e aos links de entrada enviados por email; as
+páginas automáticas do FastAPI (\texttt{/docs}, \texttt{/openapi.json}) estão
+desligadas e o PostgreSQL só aceita ligações da própria máquina. Os pormenores
+estão no \texttt{README.md}.
 
 \subsection{Cópias de segurança automáticas}
 

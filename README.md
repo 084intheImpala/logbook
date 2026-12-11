@@ -86,11 +86,35 @@ networking, use regular port publishing. In `docker-compose.yml`, change the
 
 - `DATABASE_URL` must use `db` (the Postgres service name), because the app
   is no longer on the host network.
-- The `ports:` line in the `db` service (`5432:5432`) is then optional. It's
-  only needed if you want to reach Postgres from outside Docker (e.g. for
-  `pg_dump` from the host).
+- The `ports:` line in the `db` service (`127.0.0.1:5432:5432`) is then
+  optional. It's only needed if you want to reach Postgres from outside Docker
+  (e.g. for `pg_dump` from the host). Keep the `127.0.0.1:`: without it Docker
+  publishes Postgres to the whole network.
 - Set `BASE_URL` in `.env` to the address users will open, so emailed login
   links point to the right place.
+
+### On a server, over HTTPS
+
+Put the logbook behind a reverse proxy (nginx, Apache, Caddy, or the
+institution's) that handles HTTPS and passes requests to uvicorn on port 8000;
+port 8000 itself shouldn't be reachable from outside. Then:
+
+- Set `BASE_URL=https://…` in `.env`. With an `https://` address the login
+  cookie is marked *Secure* (sent only over HTTPS); with `http://` (the lab PC)
+  it isn't, or every page would lose the login. Printouts and e-mails give
+  addresses from `BASE_URL`, not from the request, which reaches the app over
+  plain http.
+- If the proxy isn't on the same machine, tell uvicorn to trust its
+  `X-Forwarded-*` headers: `FORWARDED_ALLOW_IPS=<proxy address>` in the `app`
+  service's `environment`.
+- Drop `--reload` from the `app` command.
+
+What's reachable without logging in: the login page, *Forgot password* and the
+e-mailed login links (`/magic`), and the static files (CSS, JavaScript, icons).
+Every other page sends you to the login page, and `/api/v1` needs an API key.
+FastAPI's automatic `/docs`, `/redoc` and `/openapi.json`, which would list every
+route, are turned off (`backend/main.py`); the API is described under
+[The API](#the-api-admins-only) instead. Postgres is published on `127.0.0.1` only.
 
 ---
 
@@ -930,15 +954,6 @@ deleted, only **retired**: it can't be booked any more, but its bookings stay.
 The list starts (migration `0027`) with the Agilent B1500A only. It is
 separate from the equipment dropdowns on the step and analysis forms:
 adding equipment here doesn't change them, and the other way round.
-
-**In Google Calendar (or Outlook, or a phone).** The bottom of the Calendar
-page lists calendar feed addresses (iCalendar `.ics`): one with all the
-equipment and one per piece. In Google Calendar (e.g. the logbook's Google
-account): *Other calendars → + → From URL*, paste the address. The feed is
-read-only and Google refreshes it every few hours, so bookings are made in
-the logbook, not in Google. A feed needs no login: its address carries a key
-made from `SECRET_KEY` (changing `SECRET_KEY` changes the addresses), so
-share it only inside the lab. Feeds go back 90 days.
 
 The tables are `equipment`, `bookings` and `booking_samples` (migrations
 `0027`, `0028`). Bookings aren't in `sample.json`: they are scheduling, not the

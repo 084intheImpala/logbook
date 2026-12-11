@@ -101,7 +101,7 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   equipment's responsible or admin may change/cancel (others → e-mail + activity log); admins can book for, or
   give a booking to, someone else ("Booked for"). `Equipment.weekends` off (the Agilent): no booking touching Sat/Sun. Week grid server-rendered
   (`week_grid` lanes). Equipment kept by admins at `/admin/equipment` (`routers/equipment.py`, retire if booked).
-  Read-only `.ics` feeds `/calendar/feed/{all|<id>}.ics?key=` (HMAC of `SECRET_KEY`) for Google Calendar to subscribe.
+  No `.ics` feeds (removed: nothing is reachable without a login).
   Sample page "Bookings" row; not in `sample.json`.
 - **Opportunities** (`routers/opportunities.py`, `opportunities.py`, `models.Opportunity*`): schools, fellowships, calls,
   transnational access for the lab. Sources (feed / iCal / Indico / EU Funding & Tenders search / watched page, `opportunities_fetch.py`) checked twice
@@ -123,4 +123,7 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   shared with the page), opportunities. Activity log detail gets "API key “name”" (`api_keys.via_api`).
 - **Search and CSV export** (`routers/search.py`, `export.py`), suggestions inbox, e-mail notifications. Search filters
   by study too; ticked samples survive a new search (`sel` in the form, "Also selected" box above the results).
+- **Serving** (README "On a server, over HTTPS"): without a login only `/login`, `/forgot-password`, `/magic`, `/static`;
+  FastAPI's `/docs`/`/redoc`/`/openapi.json` off; session cookie `https_only` when `BASE_URL` is `https://`; absolute
+  links from `BASE_URL` (`utils.public_url`), never `request.url_for`; Postgres published on `127.0.0.1` only.
 - **Backup**: each sample's `sample.json` is rewritten next to its files in `uploads/` (`sample_backup.py`).

@@ -17,6 +17,12 @@ from backend.config import settings
 from backend.trash import move_to_trash
 
 
+def public_url(path: str) -> str:
+    """`path` on the address users open (BASE_URL), not the one the request came in on:
+    behind an HTTPS proxy the app itself is reached over plain http."""
+    return settings.BASE_URL.rstrip("/") + path
+
+
 def chosen_files(files: list) -> list[UploadFile]:
     """Browsers send an empty string for a file input left empty; keep real files only.
     (Parsed uploads are Starlette's UploadFile, the base class of FastAPI's.)"""

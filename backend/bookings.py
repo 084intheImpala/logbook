@@ -6,20 +6,13 @@ the same equipment may not overlap; one may start when the other ends.
 Anyone logged in can book; admins can also book for someone else, or give a
 booking to someone else. The booker, an admin or the person responsible for
 the equipment can change or cancel a booking.
-
-The calendar feeds (.ics) let a calendar app, e.g. the logbook's Google
-Calendar, subscribe to the bookings: no login, a key made from SECRET_KEY
-instead (`feed_key`).
 """
-import hashlib
-import hmac
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.config import settings
 from backend.models import DAY_END, DAY_START, Booking, BookingSample, Equipment, Sample, User
 
 LAB_TZ = ZoneInfo("Europe/Lisbon")
@@ -27,7 +20,6 @@ LAB_TZ = ZoneInfo("Europe/Lisbon")
 COLOURS = ["#2563eb", "#16a34a", "#d97706", "#dc2626", "#7c3aed", "#0891b2", "#db2777", "#65a30d"]
 # DAY_START, DAY_END (models): the hours the week view shows (bookings outside them are
 # clipped to its edges), and what an "All day" booking covers
-FEED_PAST = timedelta(days=90)   # how far back a feed goes
 
 
 def can_change(user: User | None, booking: Booking) -> bool:
@@ -144,58 +136,3 @@ async def samples_by_codes(db: AsyncSession, text: str) -> tuple[list[Sample], l
         else:
             found.append(sample)
     return found, missing
-
-
-# ── Calendar feeds (.ics) ─────────────────────────────────────────────────────
-
-def feed_key(scope: str) -> str:
-    """The key in a feed's address; `scope` is "all" or an equipment id."""
-    return hmac.new(settings.SECRET_KEY.encode(), f"calendar-feed:{scope}".encode(), hashlib.sha256).hexdigest()[:32]
-
-
-def feed_url(scope: str) -> str:
-    return f"{settings.BASE_URL.rstrip('/')}/calendar/feed/{scope}.ics?key={feed_key(scope)}"
-
-
-def _utc(moment: datetime) -> str:
-    return moment.replace(tzinfo=LAB_TZ).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-
-
-def _escape(text: str) -> str:
-    return (text.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
-            .replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", ""))
-
-
-def _fold(line: str) -> str:
-    """Lines longer than 75 octets go on continuation lines (RFC 5545 3.1)."""
-    out, current = [], b""
-    for ch in line:
-        encoded = ch.encode()
-        if len(current) + len(encoded) > (75 if not out else 74):
-            out.append(current.decode())
-            current = b""
-        current += encoded
-    out.append(current.decode())
-    return "\r\n ".join(out)
-
-
-def ics(bookings: list[Booking], name: str) -> str:
-    host = settings.BASE_URL.split("://")[-1].split("/")[0].split(":")[0] or "logbook"
-    now = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//CTN Logbook//Calendar//EN", "CALSCALE:GREGORIAN",
-             "METHOD:PUBLISH", f"X-WR-CALNAME:{_escape(name)}", "X-WR-TIMEZONE:Europe/Lisbon"]
-    for b in bookings:
-        who = b.user.display_name if b.user else ""
-        description = [b.purpose or ""]
-        if b.samples:
-            description.append("Samples: " + ", ".join(s.code or s.label or str(s.id) for s in b.samples))
-        description.append(f"{settings.BASE_URL.rstrip('/')}/calendar/{b.id}")
-        lines += ["BEGIN:VEVENT", f"UID:booking-{b.id}@{host}", f"DTSTAMP:{now}",
-                  f"DTSTART:{_utc(b.start)}", f"DTEND:{_utc(b.end)}",
-                  f"SUMMARY:{_escape(f'{b.equipment.name}: {who}')}",
-                  f"DESCRIPTION:{_escape(chr(10).join(d for d in description if d))}"]
-        if b.equipment.location:
-            lines.append(f"LOCATION:{_escape(b.equipment.location)}")
-        lines.append("END:VEVENT")
-    lines.append("END:VCALENDAR")
-    return "\r\n".join(_fold(line) for line in lines) + "\r\n"

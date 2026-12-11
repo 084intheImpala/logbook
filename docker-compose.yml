@@ -8,8 +8,10 @@ services:
       POSTGRES_DB: logbook
     volumes:
       - pgdata:/var/lib/postgresql/data
+    # On this machine only (127.0.0.1): the app reaches it through host networking, and
+    # nothing on the network can. Never publish it as "5432:5432".
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
 
   app:
     build: .

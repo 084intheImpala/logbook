@@ -1,9 +1,9 @@
-"""Calendar (/calendar): booking time on equipment, and the calendar feeds. (Pages in Portuguese, the default.)"""
+"""Calendar (/calendar): booking time on equipment. (Pages in Portuguese, the default.)"""
 import re
 
 from sqlalchemy import select
 
-from backend.bookings import feed_key, week_grid
+from backend.bookings import week_grid
 from backend.database import AsyncSessionLocal
 from backend.models import Equipment
 from tests.loop import run
@@ -93,31 +93,6 @@ def test_a_booking_names_samples_the_user_can_see(world):
     assert f"/calendar/new?sample={seen.code}" in page
 
 
-def test_calendar_feed(world):
-    me = world.user("cal-feeder")
-    eq = _equipment("Cal sputter")
-    client = world.client(me)
-    _book(client, eq, "2027-01-10T10:00", "2027-01-10T12:30", purpose="Ti, then Au")   # winter: UTC+0
-    _book(client, eq, "2027-07-10T10:00", "2027-07-10T12:00")                         # summer: UTC+1
-    anyone = world.client(None)
-    assert anyone.get(f"/calendar/feed/{eq}.ics?key=wrong").status_code == 404
-    assert anyone.get(f"/calendar/feed/{eq}.ics?key={feed_key('all')}").status_code == 404
-    r = anyone.get(f"/calendar/feed/{eq}.ics?key={feed_key(str(eq))}")
-    assert r.status_code == 200 and r.headers["content-type"].startswith("text/calendar")
-    body = r.text
-    assert "BEGIN:VEVENT" in body and "DTSTART:20270110T100000Z" in body and "DTEND:20270110T123000Z" in body
-    assert "DTSTART:20270710T090000Z" in body
-    assert "SUMMARY:Cal sputter: Cal-Feeder" in body and "Ti\\, then Au" in body
-    bid = _booking_id(client, eq, "2027-01-10")
-    link = f"/calendar/{bid}"
-    assert link in body.replace("\r\n ", "") and f"{link}/edit" not in body
-    assert client.get(link).status_code == 200
-    assert all(len(line.encode()) <= 75 for line in body.split("\r\n"))
-    every = anyone.get(f"/calendar/feed/all.ics?key={feed_key('all')}").text
-    assert "Cal sputter" in every
-    assert f"/calendar/feed/{eq}.ics?key={feed_key(str(eq))}" in client.get("/calendar/").text
-
-
 def test_admins_keep_the_equipment_list(world):
     admin, user = world.user("cal-boss", admin=True), world.user("cal-pleb")
     boss = world.client(admin)
@@ -171,8 +146,6 @@ def test_all_day_books_eight_to_eight(world):
     _book(world.client(other), eq, "2027-02-03T06:00", "2027-02-03T08:00")
     # No day given: refused
     _book(client, eq, "", "", status=400, all_day="1", day="")
-    feed = world.client(None).get(f"/calendar/feed/{eq}.ics?key={feed_key(str(eq))}").text
-    assert "DTSTART:20270203T080000Z" in feed and "DTEND:20270203T200000Z" in feed
 
 
 def test_admins_book_for_others(world):
@@ -252,3 +225,10 @@ def test_migration_0028_closes_the_agilent_at_weekends():
             migration.upgrade()
         rows = dict(conn.execute(sa.text("SELECT name, weekends FROM equipment")).all())
     assert not rows["Agilent B1500A"] and rows["XRD"]
+
+
+def test_no_calendar_feeds(world):
+    """The .ics feeds are gone: nothing on the calendar is reachable without a login."""
+    eq = _equipment("Cal no feed")
+    assert world.client(None).get(f"/calendar/feed/{eq}.ics?key=x").status_code != 200
+    assert "/calendar/feed/" not in world.client(world.user("cal-nofeed")).get("/calendar/").text
