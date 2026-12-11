@@ -739,6 +739,12 @@ class BookingSample(Base):
 
 OPPORTUNITY_KINDS = {"school": "School / course", "fellowship": "Fellowship / grant", "call": "Funding call",
                      "access": "Transnational access", "conference": "Conference / workshop", "other": "Other"}
+# Who an opportunity is for, and its field: fixed lists (tick several), filtered on like the kind
+OPPORTUNITY_AUDIENCES = {"students": "Students", "researchers": "Researchers", "pis": "Project leaders (PIs)"}
+OPPORTUNITY_FIELDS = {"semiconductors": "Semiconductors", "materials": "Materials", "photonics": "Photonics",
+                      "accelerators": "Accelerators", "fusion": "Fusion", "fission": "Fission",
+                      "medical_physics": "Medical physics", "particle_physics": "Particle physics",
+                      "computing": "Computing", "research_infrastructures": "Research infrastructures"}
 OPPORTUNITY_STATUS = {"pending": "Waiting for review", "published": "Published", "dismissed": "Dismissed"}
 SOURCE_KINDS = {"feed": "RSS / Atom feed", "ical": "Calendar (iCal)", "indico": "Indico category",
                 "eu": "EU Funding & Tenders calls", "page": "Web page (watch for changes)"}
@@ -789,6 +795,8 @@ class Opportunity(Base):
     funding: Mapped[str | None] = mapped_column(String(300))   # e.g. "travel and accommodation covered"
     description: Mapped[str | None] = mapped_column(Text)      # Markdown
     tags: Mapped[str | None] = mapped_column(String(300))      # comma-separated
+    audience: Mapped[str | None] = mapped_column(String(100))  # comma-separated keys of OPPORTUNITY_AUDIENCES
+    fields: Mapped[str | None] = mapped_column(String(300))    # comma-separated keys of OPPORTUNITY_FIELDS
     status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False, index=True)
     source_id: Mapped[int | None] = mapped_column(ForeignKey("opportunity_sources.id", ondelete="SET NULL"))
     # The source's own id for it (feed guid, event uid, e-mail Message-ID), so it is never added twice
@@ -811,6 +819,18 @@ class Opportunity(Base):
     @property
     def tag_list(self) -> list[str]:
         return [t.strip() for t in (self.tags or "").split(",") if t.strip()]
+
+    @property
+    def audience_list(self) -> list[str]:
+        """Keys of OPPORTUNITY_AUDIENCES, in the list's order."""
+        given = set((self.audience or "").split(","))
+        return [k for k in OPPORTUNITY_AUDIENCES if k in given]
+
+    @property
+    def field_list(self) -> list[str]:
+        """Keys of OPPORTUNITY_FIELDS, in the list's order."""
+        given = set((self.fields or "").split(","))
+        return [k for k in OPPORTUNITY_FIELDS if k in given]
 
 
 class ApiKey(Base):

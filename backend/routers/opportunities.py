@@ -17,7 +17,8 @@ from backend.auth import require_login
 from backend.config import settings
 from backend.database import get_db
 from backend.i18n import t
-from backend.models import OPPORTUNITY_KINDS, SOURCE_KINDS, Opportunity, OpportunitySource, User
+from backend.models import (OPPORTUNITY_AUDIENCES, OPPORTUNITY_FIELDS, OPPORTUNITY_KINDS, SOURCE_KINDS, Opportunity,
+                            OpportunitySource, User)
 from backend.opportunities_fetch import safe_url
 from backend.routers.admin import require_admin
 from backend.templating import templates
@@ -62,6 +63,8 @@ async def opportunity_list(request: Request, db: AsyncSession = Depends(get_db),
     q = (request.query_params.get("q") or "").strip()
     kind = request.query_params.get("kind") or ""
     tag = (request.query_params.get("tag") or "").strip()
+    audience = request.query_params.get("audience") or ""
+    field = request.query_params.get("field") or ""
     today = date.today()
     published = (await db.execute(select(Opportunity).where(Opportunity.status == "published"))).scalars().all()
     tags = sorted({x for o in published for x in o.tag_list}, key=str.lower)
@@ -70,6 +73,10 @@ async def opportunity_list(request: Request, db: AsyncSession = Depends(get_db),
         if kind and o.kind != kind:
             return False
         if tag and tag.lower() not in (x.lower() for x in o.tag_list):
+            return False
+        if audience and audience not in o.audience_list:
+            return False
+        if field and field not in o.field_list:   # one of its fields
             return False
         if q:
             text = " ".join(filter(None, (o.title, o.organiser, o.location, o.funding, o.description, o.tags))).lower()
@@ -84,7 +91,9 @@ async def opportunity_list(request: Request, db: AsyncSession = Depends(get_db),
         "open": [o for o in found if not opps.is_closed(o, today)],
         "past": [o for o in found if opps.is_closed(o, today)][::-1],
         "mine_waiting": mine_waiting, "kinds": OPPORTUNITY_KINDS, "tags": tags,
-        "q": q, "kind": kind, "tag": tag, "filtered": bool(q or kind or tag),
+        "audiences": OPPORTUNITY_AUDIENCES, "fields": OPPORTUNITY_FIELDS,
+        "q": q, "kind": kind, "tag": tag, "audience": audience, "field": field,
+        "filtered": bool(q or kind or tag or audience or field),
         "can_edit": lambda o: can_edit(current_user, o), **_flash(request),
     })
 
@@ -108,7 +117,13 @@ async def toggle_digest(request: Request, db: AsyncSession = Depends(get_db),
 def _values(o: Opportunity) -> dict:
     return {k: getattr(o, k) or "" for k in ("title", "kind", "organiser", "url", "location", "funding",
                                              "description", "tags")} | {
-        k: getattr(o, k).isoformat() if getattr(o, k) else "" for k in ("deadline", "starts_on", "ends_on")}
+        k: getattr(o, k).isoformat() if getattr(o, k) else "" for k in ("deadline", "starts_on", "ends_on")} | {
+        "audience": o.audience_list, "fields": o.field_list}
+
+
+def clean_keys(given, allowed: dict) -> str | None:
+    """Ticked keys of a fixed list (audience, fields) as stored: known ones only, in the list's order."""
+    return ",".join(k for k in allowed if k in set(given)) or None
 
 
 def _day(text: str) -> date | None:
@@ -127,6 +142,7 @@ def _read(form, request: Request, o: Opportunity) -> tuple[dict, str | None]:
     """Fill `o` from the form; (what was typed, the error if any)."""
     values = {k: (form.get(k) or "").strip() for k in ("title", "kind", "organiser", "url", "location", "funding",
                                                        "description", "tags", "deadline", "starts_on", "ends_on")}
+    values["audience"], values["fields"] = form.getlist("audience"), form.getlist("fields")
     if not values["title"]:
         return values, t(request, "The opportunity needs a title.")
     url = values["url"]
@@ -148,6 +164,8 @@ def _read(form, request: Request, o: Opportunity) -> tuple[dict, str | None]:
     o.funding = values["funding"][:300] or None
     o.description = values["description"] or None
     o.tags = clean_tags(values["tags"])
+    o.audience = clean_keys(values["audience"], OPPORTUNITY_AUDIENCES)
+    o.fields = clean_keys(values["fields"], OPPORTUNITY_FIELDS)
     o.deadline, o.starts_on, o.ends_on = days["deadline"], days["starts_on"], days["ends_on"]
     return values, None
 
@@ -156,7 +174,8 @@ def _form(request, current_user, o: Opportunity | None, values: dict, error=None
           duplicate: Opportunity | None = None):
     return templates.TemplateResponse("opportunities/form.html", {
         "request": request, "current_user": current_user, "o": o, "values": values, "error": error,
-        "kinds": OPPORTUNITY_KINDS, "newsletter": newsletter, "duplicate": duplicate,
+        "kinds": OPPORTUNITY_KINDS, "audiences": OPPORTUNITY_AUDIENCES, "fields": OPPORTUNITY_FIELDS,
+        "newsletter": newsletter, "duplicate": duplicate,
     }, status_code=status_code)
 
 
@@ -291,7 +310,7 @@ async def queue(request: Request, db: AsyncSession = Depends(get_db), admin: Use
     return templates.TemplateResponse("opportunities/queue.html", {
         "request": request, "current_user": admin, "pending": pending, "dismissed": dismissed,
         "reviewers": await opps.responsible(db),
-        "kinds": OPPORTUNITY_KINDS, **_flash(request),
+        "kinds": OPPORTUNITY_KINDS, "audiences": OPPORTUNITY_AUDIENCES, "fields": OPPORTUNITY_FIELDS, **_flash(request),
     })
 
 

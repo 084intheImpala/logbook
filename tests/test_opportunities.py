@@ -464,6 +464,45 @@ def test_list_order_closed_and_filters(world):
     assert "ZZ sooner deadline" in found and "ZZ later deadline" not in found
 
 
+def test_filter_by_audience_and_field(world):
+    """A medical physics student: for students, in medical physics; an opportunity may be in several fields."""
+    boss = world.client(world.user("adm", admin=True))
+    later = (date.today() + timedelta(days=30)).isoformat()
+    _add(boss, title="AF med phys school", deadline=later, audience=["students"], fields=["medical_physics", "fission"])
+    _add(boss, title="AF med phys call", deadline=later, kind="call", audience=["pis"], fields=["medical_physics"])
+    _add(boss, title="AF accelerator school", deadline=later, audience=["students", "researchers"],
+         fields=["accelerators"])
+    _add(boss, title="AF unknown keys", deadline=later, audience=["aliens"], fields=["astrology", "computing"])
+
+    async def find(title):
+        async with AsyncSessionLocal() as db:
+            return (await db.execute(select(Opportunity).where(Opportunity.title == title))).scalar_one()
+    school = run(find("AF med phys school"))
+    assert school.audience == "students" and school.fields == "fission,medical_physics"   # the list's order
+    assert school.field_list == ["fission", "medical_physics"]
+    odd = run(find("AF unknown keys"))
+    assert odd.audience is None and odd.fields == "computing"
+
+    boss.get("/opportunities/")   # clears the "published" message
+    page = boss.get("/opportunities/?audience=students&field=medical_physics").text
+    assert "AF med phys school" in page
+    assert "AF med phys call" not in page and "AF accelerator school" not in page
+    both = boss.get("/opportunities/?field=fission").text   # its second field
+    assert "AF med phys school" in both and "AF med phys call" not in both
+    students = boss.get("/opportunities/?audience=students").text
+    assert "AF med phys school" in students and "AF accelerator school" in students and "AF med phys call" not in students
+    everyone = boss.get("/opportunities/").text
+    assert all(t in everyone for t in ("AF med phys school", "AF med phys call", "AF accelerator school"))
+    assert "Medical physics" in everyone or "Física médica" in everyone
+
+    form = boss.get(f"/opportunities/{school.id}/edit").text
+    assert 'value="medical_physics" checked' in form and 'value="students" checked' in form
+    assert 'value="pis" checked' not in form
+    boss.post(f"/opportunities/{school.id}/edit", data=_values(school) | {"audience": ["students", "researchers"]})
+    school = run(find("AF med phys school"))
+    assert school.audience == "students,researchers" and school.fields is None   # nothing ticked: cleared
+
+
 def test_newsletter_is_made_into_opportunities(world):
     admin = world.user("adm", admin=True)
     boss = world.client(admin)

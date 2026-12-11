@@ -27,6 +27,14 @@
       <option value="">{{ _("All kinds") }}</option>
       {% for key, label in kinds.items() %}<option value="{{ key }}" {% if kind == key %}selected{% endif %}>{{ _(label) }}</option>{% endfor %}
     </select>
+    <select name="audience" class="{{ input_cls }}">
+      <option value="">{{ _("Everyone") }}</option>
+      {% for key, label in audiences.items() %}<option value="{{ key }}" {% if audience == key %}selected{% endif %}>{{ _(label) }}</option>{% endfor %}
+    </select>
+    <select name="field" class="{{ input_cls }}">
+      <option value="">{{ _("All fields") }}</option>
+      {% for key, label in fields.items() %}<option value="{{ key }}" {% if field == key %}selected{% endif %}>{{ _(label) }}</option>{% endfor %}
+    </select>
     {% if tags %}
     <select name="tag" class="{{ input_cls }}">
       <option value="">{{ _("All tags") }}</option>

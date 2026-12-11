@@ -159,6 +159,7 @@ Equipment         (what people book on the Calendar: name, where, colour, who's 
       └── BookingSample (a sample the booking is for)
 OpportunitySource (where the logbook looks for opportunities: a feed, iCal, Indico category or watched page)
  └── Opportunity  (a school, fellowship, call or access programme: deadline, dates, place, funding;
+                   who it's for and its fields (fixed lists, several of each), free tags;
                    pending / published / dismissed; also from newsletters or added by people)
 ApiKey            (an admin's key for the JSON API: name, start of the key, its SHA-256, last used, expiry, revoked)
 ```
@@ -952,7 +953,21 @@ conferences that people in the lab might apply to. It does not have to be
 nuclear physics: anything useful to the lab goes. Soonest deadline first, then
 those without one; a deadline in the next 14 days is shown in red with how many
 days are left; closed ones (past the deadline, or over) are folded away at the
-bottom. Filters for kind and tag, and a search box.
+bottom. Filters for kind, **who it's for** and **field**, tag, and a search box:
+a medical physics student picks *Students* and *Medical physics* and sees
+what is for students in medical physics.
+
+**Who it's for and its fields** are fixed lists, like the kind, and an
+opportunity can have several of each (a school for students and researchers,
+a call in fusion and materials); the field filter finds it under any of
+them. *For*: Students, Researchers, Project leaders (PIs)
+(`models.OPPORTUNITY_AUDIENCES`). *Fields*: Semiconductors, Materials,
+Photonics, Accelerators, Fusion, Fission, Medical physics, Particle physics,
+Computing, Research infrastructures (`models.OPPORTUNITY_FIELDS`; a new one is
+a line there plus its Portuguese). Stored as comma-separated keys in
+`opportunities.audience` / `opportunities.fields` (migration `0034`), shown on
+each card (click one to filter by it) and in the review list. Free **tags** are
+for whatever the lists miss.
 
 **Where they come from.** Three ways, and all of them wait for a reviewer
 (status *pending*) before they are shown:
@@ -989,7 +1004,8 @@ bottom. Filters for kind and tag, and a search box.
   **Makes opportunities from it**: the form opens with the newsletter beside
   it, saved once per opportunity in it; then the newsletter is dismissed.
 - **People**: **+ Add an opportunity** (title, kind, organiser, link,
-  application deadline, dates, where, funding, tags, a description in
+  application deadline, dates, where, funding, who it's for and its fields
+  (tick boxes), tags, a description in
   Markdown). A reviewer's own is published straight away; anyone else's waits,
   and they see it on the page as "waiting for review" and can still change it.
 
@@ -1072,7 +1088,8 @@ Opportunities and mailbox**, under *How to add more sources*.
 
 The tables are `opportunity_sources` and `opportunities`, plus
 `users.opportunity_digest` (migration `0029`) and `users.reviews_opportunities`
-/ `users.forwards_mail` (migration `0030`); `0031` and `0032` add sources. Opportunities aren't in
+/ `users.forwards_mail` (migration `0030`); `0031` and `0032` add sources; `0034` adds
+`opportunities.audience` and `opportunities.fields`. Opportunities aren't in
 `sample.json`. The mailbox status is kept in memory only (it starts empty
 when the app restarts).
 
@@ -1246,7 +1263,7 @@ API is used from outside the lab network: the key travels in a header.
 | `POST /api/v1/approvals/requests/{id}/approve` · `/deny` | |
 | `GET /api/v1/opportunities?status=pending` | the review queue (or `published`, `dismissed`) |
 | `POST /api/v1/opportunities/{id}/publish` · `/dismiss` | a newsletter isn't published as it is |
-| `POST /api/v1/opportunities/{id}` | set `kind` and/or `tags` (comma-separated; replaces them, empty clears); what isn't sent stays |
+| `POST /api/v1/opportunities/{id}` | set `kind`, `audience`, `fields` (comma-separated keys, e.g. `students` / `medical_physics,fission`; an unknown key is refused) and/or `tags`; each one sent replaces what was there (empty clears), what isn't sent stays |
 
 For example, with the key in an environment variable:
 

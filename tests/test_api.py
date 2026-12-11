@@ -324,6 +324,11 @@ def test_setting_an_opportunitys_kind_and_tags(key):
     assert r.json()["kind"] == "school" and r.json()["tags"] == ["fusion"]
     assert c.post(f"/api/v1/opportunities/{school}", data={"tags": ""}).json()["tags"] == []
     assert c.post(f"/api/v1/opportunities/{school}", data={"kind": "party"}).status_code == 400
+    r = c.post(f"/api/v1/opportunities/{school}", data={"audience": "students", "fields": "medical_physics, fusion"})
+    assert r.json()["audience"] == ["students"] and r.json()["fields"] == ["fusion", "medical_physics"]
+    assert r.json()["tags"] == []   # not sent: kept (cleared above)
+    assert c.post(f"/api/v1/opportunities/{school}", data={"fields": "fusion, astrology"}).status_code == 400
+    assert c.post(f"/api/v1/opportunities/{school}", data={"fields": ""}).json()["fields"] == []
     assert c.post("/api/v1/opportunities/999999", data={"kind": "school"}).status_code == 404
 
 
