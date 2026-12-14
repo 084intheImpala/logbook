@@ -11,7 +11,7 @@ PT = {
     "Sign in": "Iniciar sessão",
     # Sidebar sections ("Samples" and "Admin" are elsewhere)
     "Lab": "Laboratório",
-    "For you": "Para si",
+    "Manage": "Gestão",
     "Catalogue": "Catálogo",
     "Attach the same photos or files to several entries at once":
         "Juntar as mesmas fotografias ou ficheiros a várias entradas de uma vez",

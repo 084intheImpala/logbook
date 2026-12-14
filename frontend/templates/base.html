@@ -109,7 +109,8 @@
         <div class="text-lg font-semibold">Thin Films</div>
       </div>
       <div class="flex-1 py-4">
-        {# Grouped by topic: samples and what goes with them, the lab, what waits for you, admin #}
+        {# Grouped by topic: samples and their reference lists, the lab, managing (admins, coordinators);
+           at the bottom what is personal: Approvals (everything waiting for you) and Suggestions #}
         <div class="px-5 pt-0 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">{{ _("Samples") }}</div>
         <a href="/samples/" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if (request.url.path.startswith('/samples') and 'admin' not in request.url.path) or request.url.path.startswith('/attach') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
@@ -118,10 +119,6 @@
         <a href="/studies/" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith('/studies') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13C10.832 18.477 9.246 18 7.5 18S4.168 18.477 3 19.253v-13C4.168 5.477 5.754 5 7.5 5s3.332.477 4.5 1.253zm0 0C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
           {{ _("Studies") }}
-        </a>
-        <a href="/procedures/" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith('/procedures') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
-          {{ _("Procedures") }}
         </a>
         {% set CATALOGUE_PATHS = ('/substrates', '/projects') %}{# the lists under Catalogue (_catalogue_tabs.html) #}
         <a href="/substrates/" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith(CATALOGUE_PATHS) %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
@@ -133,26 +130,24 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
           {{ _("Calendar") }}
         </a>
+        <a href="/procedures/" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith('/procedures') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
+          {{ _("Procedures") }}
+        </a>
         <a href="/opportunities/" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith('/opportunities') or request.url.path.startswith('/admin/opportunities') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.42a12.08 12.08 0 01.66 6.48A11.95 11.95 0 0012 20.06a11.95 11.95 0 00-6.82-2.94 12.08 12.08 0 01.66-6.48L12 14z"/></svg>
           {{ _("Opportunities") }}
           {% if current_user and current_user.opportunity_badge %}<span class="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center" title="{{ _('Opportunities waiting for review') }}">{{ current_user.opportunity_badge }}</span>{% endif %}
         </a>
         {% if current_user %}
-        <div class="px-5 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">{{ _("For you") }}</div>
-        <a href="/approvals" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith('/approvals') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-          {{ _("Approvals") }}
-          {% if current_user and current_user.approval_badge %}<span class="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center" title="{{ _('Waiting for your decision') }}">{{ current_user.approval_badge }}</span>{% endif %}
-        </a>
+        {% if current_user.is_admin or current_user.is_coordinator %}
+        <div class="px-5 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">{{ _("Manage") }}</div>
         {% if current_user.is_coordinator %}
         <a href="/team" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith('/team') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
           {{ _("My team") }}
         </a>
         {% endif %}
-        {% if current_user.is_admin or current_user.is_coordinator %}
-        <div class="px-5 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">{{ _("Admin") }}</div>
         <a href="/activity" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith('/activity') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
           {{ _("Activity log") }}
@@ -165,6 +160,11 @@
         {% endif %}
         {% endif %}
         <div class="my-3 border-t border-gray-800"></div>
+        <a href="/approvals" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith('/approvals') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          {{ _("Approvals") }}
+          {% if current_user and current_user.approval_badge %}<span class="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center" title="{{ _('Waiting for your decision') }}">{{ current_user.approval_badge }}</span>{% endif %}
+        </a>
         {# One item: admins land on the Inbox (everyone's, badge = open ones), others on their own (badge = replies) #}
         <a href="{% if current_user.is_admin %}/admin/suggestions{% else %}/suggestions{% if not request.url.path.startswith('/suggestions') %}?page={{ request.url.path|urlencode }}{% endif %}{% endif %}"
            class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith(('/suggestions', '/admin/suggestions')) %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">

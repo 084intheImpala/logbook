@@ -1,4 +1,4 @@
-"""The sidebar, grouped by topic: Samples, Lab, For you, Admin; Suggestions at the bottom."""
+"""The sidebar, grouped by topic: Samples, Lab, Manage; Approvals and Suggestions at the bottom."""
 
 
 def _nav(client) -> str:
@@ -9,29 +9,30 @@ def _order(nav, *texts):
     return [nav.index(t) for t in texts] == sorted(nav.index(t) for t in texts)
 
 
-def test_a_researcher_sees_three_sections(world):
+def test_a_researcher_sees_samples_and_lab_then_their_own(world):
     nav = _nav(world.client(world.user("nav-plain")))
-    assert _order(nav, ">Amostras<", 'href="/samples/"', 'href="/studies/"', 'href="/procedures/"',
-                  'href="/substrates/"', ">Laboratório<", 'href="/calendar/"',
-                  'href="/opportunities/"', ">Para si<", 'href="/approvals"', 'href="/suggestions')
+    assert _order(nav, ">Amostras<", 'href="/samples/"', 'href="/studies/"', 'href="/substrates/"',
+                  ">Laboratório<", 'href="/calendar/"', 'href="/procedures/"', 'href="/opportunities/"',
+                  'href="/approvals"', 'href="/suggestions')
     for gone in ('href="/samples/new"', 'href="/attach"', 'href="/search"', 'href="/projects/"'):
         assert gone not in nav                     # buttons on the Samples page, or a tab under Catalogue
     assert "Catálogo" in nav
-    for hidden in ('href="/team"', 'href="/activity"', 'href="/admin/', ">Administração<"):
+    for hidden in ('href="/team"', 'href="/activity"', 'href="/admin/', ">Gestão<"):
         assert hidden not in nav
 
 
-def test_a_coordinator_gets_my_team_and_the_activity_log(world):
+def test_a_coordinator_manages_their_team_and_sees_the_activity_log(world):
     coord = world.user("nav-coord")
     world.team("navteam", coordinators=[coord])
     nav = _nav(world.client(coord))
-    assert _order(nav, ">Para si<", 'href="/approvals"', 'href="/team"', ">Administração<", 'href="/activity"')
+    assert _order(nav, 'href="/opportunities/"', ">Gestão<", 'href="/team"', 'href="/activity"',
+                  'href="/approvals"', 'href="/suggestions')
     assert 'href="/admin/' not in nav
 
 
-def test_an_admin_gets_the_admin_section(world):
+def test_an_admin_manages_the_logbook(world):
     nav = _nav(world.client(world.user("nav-admin", admin=True)))
-    assert _order(nav, ">Administração<", 'href="/activity"', 'href="/admin/"', 'href="/admin/suggestions"')
+    assert _order(nav, ">Gestão<", 'href="/activity"', 'href="/admin/"', 'href="/approvals"', 'href="/admin/suggestions"')
     assert 'href="/suggestions' not in nav and nav.count("Sugestões") == 1      # one item, landing on the Inbox
 
 

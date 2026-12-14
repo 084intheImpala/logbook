@@ -1339,12 +1339,13 @@ colour may need a line there.
 
 ## The Samples page: mine, all, search and export
 
-The sidebar is grouped by topic: **Samples** (Samples, Studies, Procedures,
-Catalogue: the shared reference lists, Substrates and Partners, one tab each), **Lab** (Calendar, Opportunities), **For you**
-(Approvals; My team for coordinators) and **Admin** (Activity log for admins
-and coordinators; Configurations for admins), with Suggestions (for admins, the Inbox) at
-the bottom. New Sample, Import and Add files are buttons at the top of the
-Samples page.
+The sidebar is grouped by topic: **Samples** (Samples, Studies, and Catalogue:
+the shared reference lists, Substrates and Partners, a tab each), **Lab**
+(Calendar, Procedures, Opportunities) and, for admins and coordinators,
+**Manage** (My team for coordinators, Activity log, Configurations for
+admins). At the bottom, what is personal: **Approvals** (everything waiting
+for you, with a badge) and **Suggestions** (for admins, the Inbox). New
+Sample, Import and Add files are buttons at the top of the Samples page.
 
 The **Samples** page opens on **My samples**: the ones you own, those owned by
 a team you're in, and those shared with you with **Edit** (an admin's or
