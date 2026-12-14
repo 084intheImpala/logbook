@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Step & analysis types") }} — Logbook{% endblock %}
+{% block content %}
+{% include "admin/_tabs.html" %}
+{% if flash %}
+<div class="mb-6 bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3 rounded-lg flex items-start gap-2">
+  <svg class="w-4 h-4 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+  <span>{{ flash }}</span>
+</div>
+{% endif %}
+{% if flash_error %}
+<div class="mb-6 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg flex items-start gap-2">
+  <svg class="w-4 h-4 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+  <span>{{ flash_error }}</span>
+</div>
+{% endif %}
+
+<!-- ═══ CONFIGURATIONS ═══════════════════════════════════════════════════════ -->
+<h1 class="text-2xl font-bold mb-1">{{ _("Step & analysis types") }}</h1>
+<p class="text-sm text-gray-500 mb-6">{{ _("Define the process step types and analysis types available in the logbook.") }}</p>
+
+{# Where a type is usually done: a new entry's Where starts there #}
+{% macro place_select(value) %}
+<label class="block text-xs font-medium text-gray-700 mb-1">{{ _("Usually done at") }}</label>
+<select name="default_location" class="w-full border border-gray-300 rounded px-2 py-1.5 text-sm bg-white">
+  <option value="">— {{ _("nowhere in particular") }}</option>
+  {% for p in places %}<option value="{{ p }}" {% if value == p %}selected{% endif %}>{{ p }}</option>{% endfor %}
+  {% if value and value not in places %}<option value="{{ value }}" selected>{{ value }}</option>{% endif %}
+</select>
+{% endmacro %}
+
+{% macro type_panel(title, kind, types, usage, color, example) %}
+<div>
+  <h3 class="text-base font-semibold text-gray-700 mb-3">{{ title }}</h3>
+  <div class="bg-white rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-100 mb-4">
+    {% for t in types %}
+    <details class="group">
+      <summary class="px-4 py-3 cursor-pointer list-none">
+        <div class="flex items-center gap-2">
+          <span class="font-medium text-sm flex-1">{{ t.name }}</span>
+          {% if t.default_location %}<span class="text-xs text-gray-500">📍 {{ t.default_location }}</span>{% endif %}
+          <span class="text-xs text-gray-400">{{ _("1 entry") if usage.get(t.id, 0) == 1 else _("{count} entries", count=usage.get(t.id, 0)) }}</span>
+          <span class="text-xs text-{{ color }}-600 group-open:hidden">{{ _("Edit") }}</span>
+        </div>
+        {% if t.description %}<div class="text-xs text-gray-400">{{ t.description }}</div>{% endif %}
+        {% if t.parameter_schema %}
+        <div class="mt-1 flex flex-wrap gap-1">
+          {% for f in t.parameter_schema %}
+          <span class="bg-gray-100 text-gray-500 text-xs px-1.5 py-0.5 rounded">{{ _(f.label or f.key) }}{% if f.unit %} [{{ f.unit }}]{% endif %}{% if f.type == "variant" %}: {{ f.options|map(attribute="value")|join(" / ") }}{% elif f.type in ("choice", "modes") %} ▾{% endif %}</span>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </summary>
+      <div class="px-4 pb-4 space-y-3">
+        <form method="post" action="/admin/{{ kind }}/{{ t.id }}/edit" class="space-y-3">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-gray-700 mb-1">{{ _("Name") }}</label>
+              <input name="name" required value="{{ t.name }}" class="w-full border border-gray-300 rounded px-2 py-1.5 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-gray-700 mb-1">{{ _("Description") }}</label>
+              <input name="description" value="{{ t.description or '' }}" class="w-full border border-gray-300 rounded px-2 py-1.5 text-sm">
+            </div>
+            <div>{{ place_select(t.default_location) }}</div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-700 mb-1">{{ _("Parameter Schema (JSON)") }}</label>
+            <textarea name="parameter_schema_json" rows="{{ [4, (t.parameter_schema or [])|length + 2]|max }}"
+                      class="w-full border border-gray-300 rounded px-2 py-1.5 text-xs font-mono">{{ t.parameter_schema|schema_json }}</textarea>
+            <p class="text-xs text-gray-400 mt-1">{{ _("Existing entries keep their stored values. New keys appear empty the next time an entry is edited; removed keys stay on old entries.") }}</p>
+            <p class="text-xs text-gray-400 mt-1">{{ _('Field types: number (with unit), duration, text, longtext, choice (a dropdown list, "list"), variant ("options", each with its own fields), check (a tick box with "fields" shown when ticked), modes (tick several from a list, each with "fields"). See the README.') }}</p>
+          </div>
+          <button type="submit" class="bg-{{ color }}-600 text-white text-xs px-4 py-1.5 rounded hover:bg-{{ color }}-700">{{ _("Save") }}</button>
+        </form>
+        {% if not usage.get(t.id) %}
+        <form method="post" action="/admin/{{ kind }}/{{ t.id }}/delete"
+              onsubmit='return confirm({{ _("Delete type {name}?", name=t.name)|tojson }})'>
+          <button class="text-xs text-red-500 hover:underline">{{ _("Delete type") }}</button>
+        </form>
+        {% endif %}
+      </div>
+    </details>
+    {% else %}
+    <div class="px-4 py-6 text-center text-sm text-gray-400">{{ _("None yet.") }}</div>
+    {% endfor %}
+  </div>
+
+  <details class="bg-white rounded-xl border border-gray-200 shadow-sm">
+    <summary class="px-4 py-3 text-sm font-medium text-{{ color }}-600 cursor-pointer">+ {{ _("Add new type") }}</summary>
+    <form method="post" action="/admin/{{ kind }}/new" class="px-4 pb-4 space-y-3">
+      <div>
+        <label class="block text-xs font-medium text-gray-700 mb-1">{{ _("Name") }}</label>
+        <input name="name" required class="w-full border border-gray-300 rounded px-2 py-1.5 text-sm">
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-700 mb-1">{{ _("Description") }}</label>
+        <input name="description" class="w-full border border-gray-300 rounded px-2 py-1.5 text-sm">
+      </div>
+      <div>{{ place_select(default_location) }}</div>
+      <div>
+        <label class="block text-xs font-medium text-gray-700 mb-1">{{ _("Parameter Schema (JSON)") }}</label>
+        <textarea name="parameter_schema_json" rows="5" placeholder='{{ example }}'
+                  class="w-full border border-gray-300 rounded px-2 py-1.5 text-xs font-mono">[]</textarea>
+      </div>
+      <button type="submit" class="bg-{{ color }}-600 text-white text-xs px-4 py-1.5 rounded hover:bg-{{ color }}-700">{{ _("Add") }}</button>
+    </form>
+  </details>
+</div>
+{% endmacro %}
+
+<div class="grid grid-cols-2 gap-8">
+  {{ type_panel(_("Process Step Types"), "step-types", step_types, step_usage, "blue",
+                '[{"key":"temperature","label":"Temperature","type":"number","unit":"°C"}]') }}
+  {{ type_panel(_("Analysis Types"), "analysis-types", analysis_types, analysis_usage, "emerald",
+                '[{"key":"energy","label":"Beam Energy","type":"number","unit":"keV"}]') }}
+</div>
+{% endblock %}

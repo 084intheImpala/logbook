@@ -11,8 +11,8 @@ from sqlalchemy import select
 from backend.api_keys import hash_key, new_key
 from backend.database import AsyncSessionLocal
 from backend.main import app
-from backend.models import (AccessRequest, ActivityLog, ApiKey, Opportunity, ProcessStep, ProcessStepType, Sample,
-                            SampleShare, User)
+from backend.models import (AccessRequest, ActivityLog, ApiKey, Opportunity, OpportunitySource, ProcessStep,
+                            ProcessStepType, Sample, SampleShare, User)
 from tests.loop import run
 
 
@@ -409,3 +409,27 @@ def test_uploading_files_to_a_sample_and_an_entry(world, key):
     assert c.post(f"/api/v1/samples/{other.id}/files", data={"entity_type": "step", "entity_id": step_id},
                   files=[("files", ("x.txt", b"x", "text/plain"))]).status_code == 400
     assert c.post(f"/api/v1/samples/{sample.id}/files").status_code == 400
+
+
+def test_turning_an_opportunity_source_off_and_on(key, admin):
+    async def make():
+        async with AsyncSessionLocal() as db:
+            source = OpportunitySource(name="API watched page", kind="page", url="https://example.org/blocked",
+                                       last_error="Could not read it: 403 - Disallowed by robots.txt")
+            db.add(source)
+            await db.commit()
+            return source.id
+    source_id = run(make())
+    c = _api(key)
+    [listed] = [x for x in c.get("/api/v1/opportunity-sources").json()["sources"] if x["id"] == source_id]
+    assert listed["active"] and listed["last_error"].endswith("Disallowed by robots.txt") and listed["published"] == 0
+    r = c.post(f"/api/v1/opportunity-sources/{source_id}", data={"active": "false"})
+    assert r.status_code == 200 and r.json()["active"] is False
+    entry = _log("opportunity_source_off")[-1]
+    assert entry.target == "API watched page" and "API key “Claude”" in entry.detail
+    c.post(f"/api/v1/opportunity-sources/{source_id}", data={"active": "false"})   # already off: not logged again
+    assert len([x for x in _log("opportunity_source_off") if x.target == "API watched page"]) == 1
+    assert c.post(f"/api/v1/opportunity-sources/{source_id}", data={"active": "true"}).json()["active"] is True
+    assert _log("opportunity_source_on")[-1].target == "API watched page"
+    assert c.post(f"/api/v1/opportunity-sources/{source_id}", data={}).status_code == 422
+    assert c.post("/api/v1/opportunity-sources/999999", data={"active": "false"}).status_code == 404

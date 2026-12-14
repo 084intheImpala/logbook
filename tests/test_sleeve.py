@@ -11,10 +11,10 @@ def test_the_sheet_has_a_block_per_sample_with_its_stack_timeline_and_qr_code(wo
     _deposit(client, first, "2026-03-02", target="Ga2O3", thickness="200")
     world.step(first, "annealed")
 
-    listing = client.get("/samples/").text
+    listing = client.get("/samples/?show=all").text
     assert 'action="/samples/sleeve"' in listing and f'name="ids" value="{first.id}"' in listing
     assert listing.index('action="/samples/sleeve"') < listing.index("<table")   # a button in the header
-    found = client.get("/search?q=one").text
+    found = client.get("/samples/?show=all&q=one").text
     assert found.index('action="/samples/sleeve"') < found.index("Exportar resultados (CSV)") < found.index("<table")
     assert 'class="sleeve-all"' in found
 
@@ -154,11 +154,11 @@ def test_a_sample_s_tick_box_names_the_samples_it_was_cut_from(world):
 
     def ancestors(html, sample):
         return re.search(rf'value="{sample.id}" class="sleeve-box"[^>]*data-ancestors="([^"]*)"', html).group(1)
-    for html in (client.get("/samples/").text, client.get("/search?q=ticked").text):
+    for html in (client.get("/samples/?show=all").text, client.get("/samples/?show=all&q=ticked").text):
         assert ancestors(html, mother) == ""
         assert ancestors(html, a) == str(mother.id)
         assert sorted(ancestors(html, a1).split()) == sorted([str(mother.id), str(a.id)])
-    assert "withPieces" in client.get("/samples/").text
+    assert "withPieces" in client.get("/samples/?show=all").text
 
 
 def test_the_sheet_has_a_title_field_that_names_it(world):
@@ -234,24 +234,24 @@ def test_samples_ticked_on_the_search_page_stay_ticked_on_the_next_search(world)
     kept = world.sample(owner, label="alpha kept")
     other = world.sample(owner, label="beta other")
     # Ticked on a search for "alpha", then searching for "beta"
-    page = client.get(f"/search?q=beta&sel={kept.id}").text
+    page = client.get(f"/samples/?show=all&q=beta&sel={kept.id}").text
     assert other.code in page
     assert "Também selecionadas" in page                          # listed apart, still ticked
     assert f'name="ids" value="{kept.id}" class="sleeve-box" checked' in page
     assert f'name="sel" value="{kept.id}"' in page                 # and sent with the next search
-    assert f'href="/search?sel={kept.id}"' in page                 # Clear keeps it too
+    assert f'href="/samples/?show=all&amp;sel={kept.id}"' in page          # Clear keeps it too
     # Among the results it is just ticked in its row
-    page = client.get(f"/search?q=alpha&sel={kept.id}").text
+    page = client.get(f"/samples/?show=all&q=alpha&sel={kept.id}").text
     assert "Também selecionadas" not in page and 'checked></td>' in page
     # Rubbish in `sel` is ignored
-    assert client.get("/search?sel=x&sel=999999").status_code == 200
+    assert client.get("/samples/?show=all&sel=x&sel=999999").status_code == 200
 
 
 def test_the_search_page_has_one_tick_box_per_sample_for_the_manifesto_and_sharing(world):
     owner, mate = world.user("one-box"), world.user("one-box-mate")
     client = world.client(owner)
     sample = world.sample(owner, label="single box")
-    page = client.get("/search?q=single").text
+    page = client.get("/samples/?show=all&q=single").text
     assert page.count(f'value="{sample.id}"') == 1 and "share-box" not in page
     assert 'id="bulk-share"' in page and 'name="sample_ids"' in page     # filled from the ticks when sharing
     r = client.post("/samples/share", data={"sample_ids": [sample.id], "user_id": mate.id, "access": "view"})

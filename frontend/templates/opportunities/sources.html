@@ -2,7 +2,7 @@
 {% block title %}{{ _("Opportunity sources") }} — Logbook{% endblock %}
 {% block content %}
 {% set input_cls = "border border-gray-300 rounded px-2 py-1.5 text-sm bg-white" %}
-<div class="text-xs text-gray-400 mb-4"><a href="/opportunities/" class="hover:underline">{{ _("Opportunities") }}</a> / <a href="/admin/opportunities" class="hover:underline">{{ _("Review") }}</a> / {{ _("Sources") }}</div>
+{% include "opportunities/_tabs.html" %}
 <h1 class="text-2xl font-bold mb-1">{{ _("Opportunity sources") }}</h1>
 <p class="text-sm text-gray-500 mb-6">{{ _("Where the logbook looks for opportunities by itself, twice a day. What it finds waits for review. With keywords, only entries mentioning one of them are kept. A watched page only says that it changed: open it to see what is new.") }}</p>
 

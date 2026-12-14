@@ -1,0 +1,13 @@
+{# Opportunities: the published ones for everyone; reviewers also get Review (with what waits), admins Sources and
+   Reviewers and mail (who reviews, who gets forwarded mail). Nobody else sees tabs. #}
+{% from "_tabs.html" import tabs %}
+{% if current_user.can_review_opportunities %}
+{% set path = request.url.path %}
+{% set items = [("/opportunities/", _("Published"), path.startswith("/opportunities")),
+                ("/admin/opportunities", _("Review"), path.rstrip("/") == "/admin/opportunities", current_user.opportunity_badge)] %}
+{% if current_user.is_admin %}
+{% set items = items + [("/admin/opportunities/sources", _("Sources"), path.startswith("/admin/opportunities/sources")),
+                        ("/admin/opportunities/people", _("Reviewers and mail"), path.startswith("/admin/opportunities/people"))] %}
+{% endif %}
+{{ tabs(items, heading=_("Opportunities")) }}
+{% endif %}

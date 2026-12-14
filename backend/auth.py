@@ -60,7 +60,12 @@ async def require_login(
     if not user.initials and not request.url.path.startswith(PROFILE_EXEMPT_PATHS):
         raise RequiresProfileException()
     from backend.approvals import count_to_decide   # imported here: approvals imports this module
-    user.approval_badge = await count_to_decide(db, user)
+    user.pending_badge = (await db.execute(
+        select(func.count()).select_from(Sample)
+        .where(Sample.owner_id == user.id, Sample.requested_by_id.is_not(None))
+    )).scalar() or 0
+    # Everything waiting for the user, on the Approvals page: proposals, access requests, samples to confirm
+    user.approval_badge = await count_to_decide(db, user) + user.pending_badge
     user.suggestion_badge = await _suggestion_badge(db, user)
     user.opportunity_badge = 0
     if user.can_review_opportunities:   # opportunities waiting, for whoever is responsible for them
@@ -69,10 +74,6 @@ async def require_login(
         if user.reviews_opportunities or not reviewers_chosen:
             user.opportunity_badge = (await db.execute(
                 select(func.count()).select_from(Opportunity).where(Opportunity.status == "pending"))).scalar() or 0
-    user.pending_badge = (await db.execute(
-        select(func.count()).select_from(Sample)
-        .where(Sample.owner_id == user.id, Sample.requested_by_id.is_not(None))
-    )).scalar() or 0
     return user
 
 
@@ -116,6 +117,17 @@ def in_owner_team(user: User | None, sample) -> bool:
     """A member of the team that owns a sample without an owner."""
     return (user is not None and sample.owner_id is None and sample.owner_team_id is not None
             and sample.owner_team_id in _teams(user))
+
+
+def is_mine(user: User | None, sample) -> bool:
+    """A sample on the Samples page's "Mine": owned by the user or a team they're in, or shared with them to
+    edit. Admins' and coordinators' rights over everything don't count, nor ownerless samples open to all."""
+    if user is None:
+        return False
+    if sample.owner_id == user.id or in_owner_team(user, sample):
+        return True
+    share = _share_for(user, sample)
+    return bool(share and share.can_edit)
 
 
 def _teams(user: User | None) -> set[int]:

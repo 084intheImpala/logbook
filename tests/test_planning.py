@@ -83,7 +83,7 @@ def test_a_planned_step_is_on_the_timeline_but_not_in_search_or_exports(world):
     assert "Planeado" in html and "para 2030-01-15" in html
     assert f"/samples/{sample.id}/steps/{step.id}/edit?done=1" in html and "Marcar como feito" in html
 
-    search = client.get("/search", params={"technique": "Deposition", "q": sample.code}).text
+    search = client.get("/samples/", params={"show": "all", "technique": "Deposition", "q": sample.code}).text
     assert sample.code not in _entries(search)
     assert "PlanMachine1" not in client.get("/search/export.csv", params={"q": sample.code}).text
 
@@ -97,7 +97,7 @@ def test_a_planned_step_is_on_the_timeline_but_not_in_search_or_exports(world):
     assert r.status_code == 303
     assert not _steps(sample)[0].planned
     assert "Marcar como feito" not in client.get(f"/samples/{sample.id}").text
-    assert sample.code in _entries(client.get("/search", params={"technique": "Deposition"}).text)
+    assert sample.code in _entries(client.get("/samples/", params={"show": "all", "technique": "Deposition"}).text)
     assert "PlanMachine1" in client.get("/search/export.csv", params={"q": sample.code}).text
 
 
@@ -145,11 +145,11 @@ def test_search_only_offers_filters_for_parameters_in_use(world):
     sample = world.sample(owner)
     client = world.client(owner)
     _deposit(client, sample, machine="FilterMachine3", power="80")
-    html = client.get("/search", params={"technique": "Deposition", "q": sample.code}).text
+    html = client.get("/samples/", params={"show": "all", "technique": "Deposition", "q": sample.code}).text
     assert 'name="min.power"' in html and 'name="pf.machine"' in html
     assert 'name="pf.station"' not in html and 'name="min.target_thickness"' not in html
     # A filter in use stays offered even if nothing has it
-    html = client.get("/search", params={"technique": "Deposition", "q": sample.code, "pf.station": "x"}).text
+    html = client.get("/samples/", params={"show": "all", "technique": "Deposition", "q": sample.code, "pf.station": "x"}).text
     assert 'name="pf.station"' in html
 
 

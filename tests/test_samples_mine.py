@@ -1,0 +1,109 @@
+"""The Samples page: "Mine" (the default) or "All", and searching on the same page (/search moved there)."""
+import uuid
+
+import pytest
+
+from backend.auth import is_mine
+from backend.database import AsyncSessionLocal
+from backend.lineage import load_sample_full
+from backend.models import User
+from tests.loop import run
+
+
+@pytest.fixture(scope="module")
+def lab(world):
+    me, other, admin = world.user("mine-me"), world.user("mine-other"), world.user("mine-admin", admin=True)
+    team = world.team("mineteam", members=[me])
+    tag = uuid.uuid4().hex[:8]
+    label = lambda what: f"{what}-{tag}"
+    samples = {
+        "owned": world.sample(me, label=label("owned"), tags=[tag]),
+        "team": world.sample(None, owner_team_id=team.id, label=label("teamowned"), tags=[tag]),
+        "edit": world.sample(other, shared_edit=[me], label=label("editshared"), tags=[tag]),
+        "view": world.sample(other, shared_view=[me], label=label("viewshared"), tags=[tag]),
+        "public": world.sample(other, visibility="public", label=label("othersample"), tags=[tag]),
+        "open": world.sample(None, visibility="public", label=label("ownerless"), tags=[tag]),
+    }
+    return dict(me=me, other=other, admin=admin, tag=tag, samples=samples, label=label,
+                client=world.client(me), admin_client=world.client(admin))
+
+
+def _listed(lab, html):
+    return {k for k, s in lab["samples"].items() if s.label in html}
+
+
+def test_is_mine_counts_owned_team_owned_and_edit_shared_only(lab):
+    async def check():
+        async with AsyncSessionLocal() as db:
+            me = await db.get(User, lab["me"].id)
+            admin = await db.get(User, lab["admin"].id)
+            out = {}
+            for k, s in lab["samples"].items():
+                sample = await load_sample_full(db, s.id)
+                out[k] = (is_mine(me, sample), is_mine(admin, sample))
+            return out
+    found = run(check())
+    assert {k for k, (m, _) in found.items() if m} == {"owned", "team", "edit"}
+    assert not any(a for _, a in found.values())                 # an admin's rights over everything don't count
+    assert not is_mine(None, lab["samples"]["owned"])
+
+
+def test_the_page_opens_on_mine(lab):
+    html = lab["client"].get("/samples/").text
+    assert _listed(lab, html) == {"owned", "team", "edit"}
+    assert 'aria-current="true">As minhas' in html
+
+
+def test_all_lists_every_sample(lab):
+    html = lab["client"].get("/samples/?show=all").text
+    assert _listed(lab, html) == set(lab["samples"])
+
+
+def test_an_admin_s_mine_is_only_their_own(lab):
+    html = lab["admin_client"].get("/samples/").text
+    assert _listed(lab, html) == set()
+    assert "Ver todas as amostras" in html                       # an empty Mine points to All
+
+
+def test_searching_keeps_mine_or_all(lab):
+    client = lab["client"]
+    mine = client.get("/samples/", params={"tag": lab["tag"]}).text
+    assert _listed(lab, mine) == {"owned", "team", "edit"}
+    assert "amostras encontradas" in mine                        # the search results, not the tree
+    every = client.get("/samples/", params={"tag": lab["tag"], "show": "all"}).text
+    assert _listed(lab, every) == set(lab["samples"])
+    text = client.get("/samples/", params={"q": lab["label"]("editshared")}).text
+    assert _listed(lab, text) == {"edit"}
+    # Switching keeps what was searched for
+    assert f'href="/samples/?tag={lab["tag"]}&amp;show=all"' in mine
+
+
+def test_the_old_search_address_lands_on_all_samples(lab):
+    r = lab["client"].get("/search", params={"q": "x y", "tag": lab["tag"]})
+    assert r.status_code == 303
+    assert r.headers["location"] == f"/samples/?q=x+y&tag={lab['tag']}&show=all"
+    r = lab["client"].get("/search", params={"show": "mine"})
+    assert r.headers["location"] == "/samples/?show=mine"
+
+
+def test_the_csv_export_follows_mine_or_all(lab):
+    client = lab["client"]
+    page = client.get("/samples/", params={"tag": lab["tag"]}).text
+    assert f"/search/export.csv?tag={lab['tag']}&amp;show=mine" in page
+    mine = client.get("/search/export.csv", params={"tag": lab["tag"], "show": "mine"}).text
+    assert _listed(lab, mine) == {"owned", "team", "edit"}
+    every = client.get("/search/export.csv", params={"tag": lab["tag"]}).text
+    assert _listed(lab, every) == set(lab["samples"])
+
+
+def test_the_sidebar_has_no_search_tab(lab):
+    html = lab["client"].get("/samples/").text
+    assert 'href="/search"' not in html
+
+
+def test_ticked_samples_stay_ticked_switching_mine_and_all(lab):
+    owned = lab["samples"]["owned"]
+    html = lab["client"].get(f"/samples/?show=all&sel={owned.id}").text
+    assert f'value="{owned.id}" class="sleeve-box" aria-label="{owned.title}" data-ancestors="" checked' in html
+    assert f'name="sel" value="{owned.id}"' in html               # sent with the next search
+    assert f'href="/samples/?show=mine&amp;sel={owned.id}"' in html

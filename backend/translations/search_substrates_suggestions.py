@@ -1,4 +1,4 @@
-"""Portuguese for the Search, Substrates and Suggestions pages."""
+"""Portuguese for searching (on the Samples page), the Substrates and Suggestions pages."""
 PT = {
     # ── Search ────────────────────────────────────────────────────────────────
     "Search": "Pesquisa",
@@ -39,6 +39,16 @@ PT = {
     "Year": "Ano",
     "Film material": "Material do filme",
     "(none)": "(nenhum)",
+
+    # Samples page: Mine / All (search is on the same page)
+    "My samples": "As minhas",
+    "All samples": "Todas",
+    "Which samples": "Que amostras",
+    "Samples you own, your team owns or that are shared with you to edit":
+        "Amostras suas, da sua equipa ou partilhadas consigo para editar",
+    "More filters": "Mais filtros",
+    "You have no samples of your own yet.": "Ainda não tem amostras suas.",
+    "See all samples": "Ver todas as amostras",
 
     # ── Substrates ────────────────────────────────────────────────────────────
     "Substrates": "Substratos",

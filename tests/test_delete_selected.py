@@ -36,7 +36,7 @@ def test_the_list_has_the_button_and_asking_deletes_nothing(world):
     owner = world.user("bulk-ask")
     a, b = world.sample(owner), world.sample(owner)
     client = world.client(owner)
-    listing = client.get("/samples/").text
+    listing = client.get("/samples/?show=all").text
     assert 'id="delete-selected"' in listing
     # first in the header buttons, away from the Manifesto button: showing up moves nothing else
     assert listing.index('id="delete-selected"') < listing.index('id="sleeve-form"')
@@ -55,7 +55,7 @@ def test_deletes_the_ticked_samples_with_their_files_and_logs_each(world):
     client = world.client(owner)
     r = client.post("/samples/delete-selected", data=_ids(a, b))
     assert r.status_code == 303 and r.headers["location"] == "/samples/"
-    assert "Eliminadas 2 amostras." in client.get("/samples/").text
+    assert "Eliminadas 2 amostras." in client.get("/samples/?show=all").text
     assert _exists(a, b, kept) == [False, False, True]
 
     async def go():

@@ -455,15 +455,15 @@ class Importer:
             substrate = self.look.substrate(name) if name else None
             if substrate is None:
                 if name:
-                    c.error(where, "substrate {name} isn't in the Substrates library (add it there first)", name=repr(name))
+                    c.error(where, "substrate {name} isn't in the logbook (add it first under Catalogue → Substrates)", name=repr(name))
                 else:
-                    c.error(where, '"substrate" is needed: a name from the Substrates library')
+                    c.error(where, '"substrate" is needed: a name from Catalogue → Substrates')
         else:
             name = c.text(where, item, "project")
             project = self.look.project(name) if name else None
             if project is None:
                 if name:
-                    c.error(where, "no project {name} (give its code or name; add it on the Partners tab)", name=repr(name))
+                    c.error(where, "no project {name} (give its code or name; add it first under Catalogue → Partners)", name=repr(name))
                 else:
                     c.error(where, 'a project sample needs "project": its code or name')
             if not fields["description"]:

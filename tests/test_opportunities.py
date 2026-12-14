@@ -200,6 +200,44 @@ def test_a_watched_page_reports_a_change_once(web):
     assert o.title == "Calls page: the page changed" and o.url == url
 
 
+REFUSED = """<html><head><title>Server inaccessibility</title></head><body>
+<h1>Server inaccessibility</h1><p>403 - Disallowed by robots.txt</p>
+<p>Status ID: 331182fc / Request ID: {id}</p>
+<h2>de</h2><p>Der Server ist vorübergehend nicht verfügbar</p></body></html>"""
+
+
+def test_a_watched_page_that_answers_with_an_error_page_is_not_a_change(web):
+    url = "https://example.org/funding"
+    web[url] = b"<html><body><h1>Funding</h1><p>Two calls open.</p></body></html>"
+    s = _source(kind="page", url=url, name="Funding page")
+    assert _check(s.id) == 0
+    good = _get_source(s.id).page_hash
+    for request_id in ("2256047975", "2248607977"):   # a new id each time: still no change
+        web[url] = REFUSED.format(id=request_id).encode()
+        assert _check(s.id) == 0
+        source = _get_source(s.id)
+        assert source.last_error == "Could not read it: 403 - Disallowed by robots.txt"
+        assert source.page_hash == good   # the real page's fingerprint is kept
+    web[url] = b"<html><body><h1>Funding</h1><p>Two calls open.</p></body></html>"
+    assert _check(s.id) == 0   # back as it was: nothing new
+    assert _get_source(s.id).last_error is None
+    web[url] = b"<html><body><h1>Funding</h1><p>Three calls open.</p></body></html>"
+    assert _check(s.id) == 1
+    assert _found(s.id)[0].title == "Funding page: the page changed"
+
+
+@pytest.mark.parametrize("text, refused", [
+    ("Just a moment...\nChecking your browser", "Just a moment..."),
+    ("Access Denied\nYou don't have permission to access this page", "Access Denied"),
+    ("503 Service Unavailable\nNo server is available", "503 Service Unavailable"),
+    ("Home\nUsers\nApplying for beamtime\nNext proposal submission deadline: 15 February 2027\n"
+     "Proposals for standard beamtime access can be submitted all year.", None),
+    ("Calls\nThe 2027 call is open: 403 places, see the captcha-free form below." + "x" * 400, None),
+])
+def test_what_counts_as_an_error_page(text, refused):
+    assert opportunities_fetch.error_page(text) == refused
+
+
 def test_a_source_that_fails_keeps_the_error(web):
     s = _source(kind="feed", url="https://example.org/missing")
     assert _check(s.id) == 0
@@ -329,12 +367,12 @@ def test_a_failed_forward_stays_unread_for_next_time(mailbox, monkeypatch):
     assert [m["subject"] for m in sent] == ["Fwd: Fine one"]
 
 
-def test_forwarded_to_the_admins_chosen_in_the_admin_panel(mailbox, world):
+def test_forwarded_to_the_admins_chosen_under_reviewers_and_mail(mailbox, world):
     box, sent, boss = mailbox
     other = world.user("second", admin=True)
     user = world.user("plain")
     page = world.client(boss).get("/admin/opportunities/people").text
-    assert "Oportunidades e caixa de correio" in page
+    assert "Revisores e correio" in page
     assert "Como acrescentar mais fontes" in page and settings.SMTP_USER in page
     # A non-admin can't be chosen to get the forwards; the chosen admin gets them alone
     world.client(boss).post("/admin/opportunities/people", data={"forward": [str(other.id), str(user.id)]})
@@ -760,3 +798,18 @@ def test_a_source_leaves_out_links_already_here(web, world):
     s = _source(kind="feed", url="https://example.org/rss2", keywords="school, access")
     _check(s.id)
     assert [o.title for o in _found(s.id)] == ["Bad link school"]   # not the FIB call, already added by hand
+
+
+def test_the_tabs_follow_who_you_are(world):
+    """Published for everyone, Review for reviewers, Sources and Reviewers and mail for admins."""
+    def main(user, path="/opportunities/"):
+        return world.client(user).get(path).text.split("<main", 1)[1]
+    plain = main(world.user("tabs-plain"))
+    assert 'href="/admin/opportunities"' not in plain and 'aria-current="page"' not in plain   # no tabs at all
+    reviewer = main(world.user("tabs-reviewer", reviews_opportunities=True))
+    assert 'href="/admin/opportunities"' in reviewer and 'href="/admin/opportunities/sources"' not in reviewer
+    admin = world.user("tabs-admin", admin=True)
+    for path in ("/opportunities/", "/admin/opportunities", "/admin/opportunities/sources", "/admin/opportunities/people"):
+        page = main(admin, path)
+        assert f'<a href="{path}" aria-current="page"' in page
+        assert 'href="/admin/opportunities/people"' in page

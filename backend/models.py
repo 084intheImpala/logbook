@@ -24,7 +24,7 @@ class User(Base):
     # What that e-mail brings: comma-separated keys of OPPORTUNITY_FIELDS / OPPORTUNITY_AUDIENCES; none = all
     digest_fields: Mapped[str | None] = mapped_column(String(300))
     digest_audience: Mapped[str | None] = mapped_column(String(100))
-    # Chosen in Admin → Opportunities and mailbox: reviews (publishes) opportunities; an admin who
+    # Chosen in Opportunities → Reviewers and mail: reviews (publishes) opportunities; an admin who
     # gets the logbook's forwarded e-mail. With nobody chosen, all admins do.
     reviews_opportunities: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     forwards_mail: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)

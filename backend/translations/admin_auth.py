@@ -18,8 +18,10 @@ PT = {
     "There is already a team called {name}.": "Já existe uma equipa chamada {name}.",
     # ── Admin panel ──────────────────────────────────────────────────────────
     "Admin": "Administração",
-    "Admin Panel": "Painel de administração",
-    "Manage users and configurations.": "Gerir utilizadores e configurações.",
+    # Configurations' tabs (admin/_tabs.html)
+    "Users & teams": "Utilizadores e equipas",
+    "Step & analysis types": "Tipos de passo e de análise",
+    "Who can sign in, and the teams they belong to.": "Quem pode entrar, e as equipas a que pertence.",
     "Export full database (CSV)": "Exportar a base de dados completa (CSV)",
     "Email is not configured — set {var} in {file} to send credentials automatically.":
         "O email não está configurado — defina {var} em {file} para enviar as credenciais automaticamente.",

@@ -223,7 +223,7 @@ they were cut from.
 
 Everyone sets their display name and initials (2–4 letters, unique) on first
 login; they're asked again until they do. Once someone has samples, only an
-admin can change their initials (Configurations → Users).
+admin can change their initials (Configurations → Users & teams).
 
 ### Sample types
 
@@ -240,7 +240,7 @@ Each type is explained beside its button on the new-sample form.
 - **Bulk:** a bulk crystal or membrane, e.g. a 5×5 mm piece of a library
   substrate. **External ID** holds the identifier given by whoever cut it.
 - **Project:** a commercial sample, or any sample sent for a project or
-  collaboration, thin film or not. Choose its project from the Partners tab
+  collaboration, thin film or not. Choose its project from Catalogue → Partners
   (for a commercial sample, a project for its supplier) and describe the sample
   (both required); optionally add their own ID or the product/batch number, and
   a spec sheet (PDF or photo). Its owner is the researcher who receives it.
@@ -270,14 +270,14 @@ and Update from a file carry all three (`POST /samples/{id}/condition`).
 
 ### Substrate library
 
-The **Substrates** tab lists the substrates samples are made from, with
+The **Substrates** tab of the **Catalogue** lists the substrates samples are made from, with
 thickness, orientation, polishing, size, supplier, batch number, notes and spec files
 (PDF or photos). Anyone can add one; whoever added it and admins can edit
 it. A substrate used by any sample can't be deleted.
 
-### Projects (the Partners tab)
+### Projects (Catalogue → Partners)
 
-The **Partners** tab lists the projects: collaborations with universities and
+The **Partners** tab of the **Catalogue** lists the projects: collaborations with universities and
 centres that send us samples, and the companies we buy commercial samples
 from. For each: name, institution or company, code, country,
 contact person and email, notes. One institution can have several projects,
@@ -286,7 +286,7 @@ entered, so each is spelled the same way. The code (2–6 letters or digits)
 works like a researcher's initials in sample IDs, so it can't be anyone's
 initials (and initials can't be a project's code). It's fixed once a sample
 uses it. Anyone can add a project; whoever added it and admins can edit it,
-and a project with samples can't be deleted. Search can group results by
+and a project with samples can't be deleted. Searching on the Samples page can group results by
 project, and the CSV has `project` and `institution` columns.
 
 ### Timeline
@@ -362,7 +362,7 @@ form (Ctrl+V) goes into the Photos field, named `screenshot_<date>_<time>.png`,
 with a preview under the notes (× takes it out); it is uploaded on the next save.
 
 To add the same photos or files to several entries at once, across samples,
-use the **Add files** tab (`/attach`, `routers/attach.py`). Filter by type
+use **Add files** at the top of the Samples page (`/attach`, `routers/attach.py`). Filter by type
 (one step or analysis type, or any step / any analysis), date range (with
 **Today** and **Yesterday** shortcuts), sample or notes, and **Done by me**
 (on by default: entries you performed). Only entries you can edit are listed,
@@ -667,7 +667,7 @@ Unknown fields are errors, so typos don't get lost.
 | `team` | Instead of `owner`, when nobody is known: the sample [belongs to the team](#samples-owned-by-a-team) and its ID starts with the team's name (`WBS-2019-001`; the name must be 2–6 letters or digits). Only the team's members and admins can import a team's samples. Without `owner` or `team` the sample is yours. |
 | `year` | The year in its ID. If left out: the year of its first dated entry, or else this year. Samples in one import are numbered in date order. |
 | `sample_type` | `thin_film` (default), `bulk` or `project`. |
-| `substrate` | A thin film or bulk sample's substrate, by its name in the Substrates library (add missing ones there first). |
+| `substrate` | A thin film or bulk sample's substrate, by its name under Catalogue → Substrates (add missing ones there first; the Import page links to the forms). |
 | `project` | A project sample's project, by code or name; a project sample also needs a `description`. |
 | `label`, `film_material`, `substrate_dimensions`, `external_id`, `description`, `tags`, `visibility`, `is_reference` | As on the sample form. `visibility` is `personal`, `team` (default) or `public`. |
 | `condition`, `condition_on`, `condition_note` | Only for a sample that is no longer there: `missing` or `destroyed`, the date (default today) and what happened. |
@@ -683,7 +683,7 @@ Unknown fields are errors, so typos don't get lost.
 | `performed_at` | `YYYY-MM-DD`; leave it out if the day isn't known (say what is known in the notes). |
 | `performed_by` | A username (the entry is then linked to them), or any name for someone without an account. |
 | `location`, `notes` | As on the form. |
-| `parameters` | The type's parameters by key, as stored (see [Steps and analyses: parameters](#steps-and-analyses-parameters) and *Configurations → Step types*): numbers can be typed with a decimal comma, durations as minutes or `min:ss`, tick boxes as `true`, modes as `{"mode": {"sub-key": value}}`. Keys the type doesn't have are kept as extra parameters, with a warning. New dropdown values are added to their lists. |
+| `parameters` | The type's parameters by key, as stored (see [Steps and analyses: parameters](#steps-and-analyses-parameters) and *Configurations → Step & analysis types*): numbers can be typed with a decimal comma, durations as minutes or `min:ss`, tick boxes as `true`, modes as `{"mode": {"sub-key": value}}`. Keys the type doesn't have are kept as extra parameters, with a warning. New dropdown values are added to their lists. |
 | `procedure` | The title of the procedure followed. |
 | `files` | Files for the entry, as for the sample. |
 | `ref`, `on`, `partial` | Depositions only: `ref` names a deposition so a later one (on this sample or a piece cut after it) can sit on it with `"on": "<ref>"`; `"on": "substrate"` puts it on the bare substrate; `partial` makes it cover only part (see [Layers](#layers)). |
@@ -944,8 +944,8 @@ e-mail, and the old booker is told theirs was cancelled. The sample page has a
 **Bookings** row listing the bookings that name the sample, with **Book
 equipment for it**.
 
-**Equipment.** Admins keep the list under **Admin → Equipment for the
-calendar** (`/admin/equipment`, `routers/equipment.py`): name, where it is,
+**Equipment.** Admins keep the list under **Configurations → Equipment**
+(`/admin/equipment`, `routers/equipment.py`): name, where it is,
 who is responsible, colour, notes, and **Can be booked at weekends**. Without
 that tick, no booking on it may take in any of a Saturday or Sunday (ending at
 Saturday 00:00 is fine): the form says so. The Agilent B1500A starts without
@@ -996,11 +996,14 @@ for whatever the lists miss.
   `https://api.tech.ec.europa.eu/search-api/prod/rest/search?apiKey=SEDIA`, the
   portal's own public key, no account; each keyword is one search, quotes for
   a phrase; open and forthcoming calls, with their next deadline) or a web page watched for
-  changes (only "the page changed", with the link: open it to see what is new).
+  changes (only "the page changed", with the link: open it to see what is new;
+  an error or refusal page served in its place, e.g. "403 - Disallowed by
+  robots.txt" or a firewall's "Just a moment...", is not a change: it is shown
+  as the source's error and the page's last fingerprint is kept).
   A source can have keywords: then only entries mentioning one of them are
   kept. Events that are over, entries older than 120 days and those past their
   deadline are left out; nothing is added twice. Admins keep the list under
-  **Opportunities → Review → Sources** (`/admin/opportunities/sources`): add,
+  the **Sources** tab of Opportunities (`/admin/opportunities/sources`): add,
   change, pause, delete (what a source found stays), **Check now**, and the
   last error. The list starts (migration `0029`) with IAEA and ICTP (joint
   ICTP–IAEA schools) on Indico, CERN schools, the ENEN, EURO-LABS, RIANA, COST
@@ -1037,14 +1040,17 @@ slash, `#…` or `utm_` parameters) is refused unless **It isn't the same one:
 save it anyway** is ticked, and a source leaves out entries whose link is
 already here (added by hand, or by another source).
 
-**Who reviews.** Admins choose under **Admin → Opportunities and mailbox**
+**Tabs.** Opportunities has tabs (`opportunities/_tabs.html`) for those who review: *Published*, *Review*
+(with what waits), and for admins *Sources* and *Reviewers and mail*. Everyone else sees just the list.
+
+**Who reviews.** Admins choose under **Opportunities → Reviewers and mail**
 (`/admin/opportunities/people`) who is responsible for reviewing
 (`users.reviews_opportunities`). They can be anyone, admins or not; with nobody
 chosen, all admins are. The responsible people see a count next to
 Opportunities in the sidebar; any admin can review as well. Reviewers who
 aren't admins get the review list but not the sources or that settings page.
 
-**Reviewing.** The **Review** button (`/admin/opportunities`) lists what is waiting: **Publish**, **Edit and publish**
+**Reviewing.** The **Review** tab (`/admin/opportunities`) lists what is waiting: **Publish**, **Edit and publish**
 (fill in the kind, deadline and funding a feed doesn't give), or **Dismiss**
 (dismissed ones are kept so a source doesn't bring them back, and can be put
 **Back to review**). Publishing and dismissing are in the activity log.
@@ -1079,8 +1085,8 @@ The app reads the logbook's own Gmail (`SMTP_USER`, the same app password as
    e.g. "Test", "[TEST] smtp"; "Testing beam time" is not one) are just marked
    read. **Everything else is forwarded to the admins**: replies to the
    logbook's e-mails, bounces, subscription confirmations, a newsletter with
-   no filter yet. It goes to the admins ticked under **Admin → Opportunities
-   and mailbox** (`users.forwards_mail`), or to every admin with an e-mail
+   no filter yet. It goes to the admins ticked under **Opportunities → Reviewers
+   and mail** (`users.forwards_mail`), or to every admin with an e-mail
    address if none is, as "Fwd: <subject>" with the original attached;
    replying answers the sender. A message is
    marked read only once it is dealt with: if the forward fails it is tried
@@ -1101,8 +1107,8 @@ page, with **Check everything now**.
    the label **Opportunities** (and, if you like, *Skip the Inbox*).
 
 A newsletter that arrives before its filter exists is forwarded to the admins:
-that is the reminder to add the filter. These steps are also on **Admin →
-Opportunities and mailbox**, under *How to add more sources*.
+that is the reminder to add the filter. These steps are also on **Opportunities →
+Reviewers and mail**, under *How to add more sources*.
 
 | Setting (`.env`) | Default | |
 |---|---|---|
@@ -1159,9 +1165,9 @@ admin input, in three tiers:
 | **Coordinator** (of one team) | Has the **owner's rights on every sample owned by a member of their team**: view, edit, share, change visibility, delete, and hand to another member of the team (straight away, no confirmation). Sees their members' studies, even personal ones (not their personal procedures). Answers proposals and access requests (below). On the **My team** page: adds people who have no team, removes members (not coordinators), creates accounts for new members (they join the team and get the usual welcome email; or, without an email, an account for someone who has left, see below) and resets members' passwords. |
 | **Member** | Their own samples, anything shared with them, what a sample's visibility shows them, and *proposing* entries on teammates' samples. |
 
-Admins manage teams under *Configurations → Teams*. When an admin creates an account
+Admins manage teams under *Configurations → Users & teams*. When an admin creates an account
 (*Create new user*), they pick its **Team** and the new person is in it straight away (preselected when
-there is only one team; *— no team —* leaves them without one). **Send a message** (Configurations) emails everyone, one team's
+there is only one team; *— no team —* leaves them without one). **Send a message** (Configurations → Users & teams) emails everyone, one team's
 members or one person, each with their own copy; it needs email configured. People normally belong to
 one team; the data model allows several, and a coordinator's rights apply to
 each team they coordinate. Management actions (deleting or handing over
@@ -1185,7 +1191,7 @@ dates and files of all its steps and analyses, not only the list of steps.
 lets the person delete the sample or manage its sharing.
 
 Owners share from the **Sharing** panel on a sample's page, or select
-several samples on the **Search** page and share them at once (the same tick
+several samples in the search results on the **Samples** page and share them at once (the same tick
 boxes as the Manifesto; ticked samples you don't own are skipped). Each share
 is **View** (read details and download files) or **Edit** (also add and
 change steps, analyses and files). Only the owner, an admin or a coordinator
@@ -1239,11 +1245,13 @@ When an admin assigns it, it goes straight to them. Otherwise the new owner
 has to confirm it:
 
 - They get an email with links to the samples (if SMTP is set up and they
-  have an email address). They also see a badge on **Samples** and a list
-  at the top of that page.
+  have an email address). It waits for them on the **Approvals** page
+  (counted in its sidebar badge) and in a list at the top of the Samples
+  page; whoever assigned it sees it on Approvals under *Waiting for someone
+  else*.
 - Until they answer, the sample shows "awaiting confirmation" and whoever
   assigned it has edit access, which they keep afterwards.
-- On the sample's page they can **Accept** it, or **Decline** it, which
+- On Approvals or the sample's page they can **Accept** it, or **Decline** it, which
   gives it back to whoever assigned it, by email too. The ID never changes.
 
 ## The API (admins only)
@@ -1252,7 +1260,7 @@ A JSON API at `/api/v1` (`routers/api.py`) lets a program (an AI assistant
 preparing an import, a script) work with the logbook in an admin's name.
 **Only admins can use it**: nobody else can make API requests at all.
 
-**Keys.** An admin makes a key under **Admin → API keys** (`/admin/api-keys`,
+**Keys.** An admin makes a key under **Configurations → API keys** (`/admin/api-keys`,
 `routers/api_keys.py`): a name (what it is for) and, if wanted, an expiry
 date. The key (`lbk_…`) is shown **once**; only its SHA-256 is stored
 (`api_keys` table, migration `0033`). The page lists each key's start, when
@@ -1275,7 +1283,7 @@ API is used from outside the lab network: the key travels in a header.
 | Request | |
 |---|---|
 | `GET /api/v1/me` | whose key it is |
-| `GET /api/v1/samples?q=&material=&investigator=&sample_type=&technique=&tag=&study=` | samples found as on the Search tab (`q`: words anywhere; the rest exact, any case; `study`: its id) |
+| `GET /api/v1/samples?q=&material=&investigator=&sample_type=&technique=&tag=&study=` | samples found as when searching on the Samples page, among all samples (`q`: words anywhere; the rest exact, any case; `study`: its id) |
 | `GET /api/v1/samples/options` | the values those filters can take (researchers, materials, techniques, tags, studies) |
 | `GET /api/v1/samples/{id}` | the sample's whole record: the same document as its `sample.json` |
 | `GET /api/v1/manifesto?ids=1&ids=2&title=` | the link to the manifesto of those samples, to open and print (the browser lays it out) |
@@ -1288,6 +1296,8 @@ API is used from outside the lab network: the key travels in a header.
 | `GET /api/v1/opportunities?status=pending` | the review queue (or `published`, `dismissed`) |
 | `POST /api/v1/opportunities/{id}/publish` · `/dismiss` | a newsletter isn't published as it is |
 | `POST /api/v1/opportunities/{id}` | set `kind`, `audience`, `fields` (comma-separated keys, e.g. `students` / `medical_physics,fission`; an unknown key is refused) and/or `tags`; each one sent replaces what was there (empty clears), what isn't sent stays |
+| `GET /api/v1/opportunity-sources` | where the logbook looks for opportunities: each source's kind, address, keywords, `active`, last check and error, and how many it found were published |
+| `POST /api/v1/opportunity-sources/{id}` | `active=false` turns a source off (no longer checked; what it found stays), `active=true` back on; logged |
 
 For example, with the key in an environment variable:
 
@@ -1300,8 +1310,9 @@ curl -H "Authorization: Bearer $LOGBOOK_API_KEY" -F files=@samples.zip "$BASE_UR
 ## Suggestions
 
 Everyone has a **💡 Suggestions** tab to send an idea, problem or question;
-it records which page they came from. Admins see everything in the
-**Inbox** tab (badge = open suggestions), filter by open/solved, reply, and
+it records which page they came from. For admins the same item opens the
+**Inbox** (`/admin/suggestions`; badge = open suggestions), with a second tab, *Your suggestions*, to send
+their own (`suggestions/_tabs.html`). In the Inbox they filter by open/solved, reply, and
 mark suggestions solved or reopen them. Each suggestion is a thread: the
 author sees replies on their Suggestions page (with a badge for unread
 replies) and can answer back.
@@ -1326,13 +1337,33 @@ Parameter labels (Method, Duration, …) are translated. Dark
 mode remaps the Tailwind colour classes in `base.html`, so a page using a new
 colour may need a line there.
 
-## Search and export
+## The Samples page: mine, all, search and export
 
-The **Search** tab filters samples by free text, researcher, sample type,
+The sidebar is grouped by topic: **Samples** (Samples, Studies, and Catalogue:
+the shared reference lists, Substrates and Partners, a tab each), **Lab**
+(Calendar, Procedures, Opportunities) and, for admins and coordinators,
+**Manage** (My team for coordinators, Activity log, Configurations for
+admins). At the bottom, what is personal: **Approvals** (everything waiting
+for you, with a badge) and **Suggestions** (for admins, the Inbox). New
+Sample, Import and Add files are buttons at the top of the Samples page.
+
+The **Samples** page opens on **My samples**: the ones you own, those owned by
+a team you're in, and those shared with you with **Edit** (an admin's or
+coordinator's rights over other people's samples don't count, nor ownerless
+samples open to everyone). **All samples** lists every one; the counts are on
+the two buttons, and switching keeps what you searched for and what you
+ticked (`/samples/?show=mine|all`, `auth.is_mine`). With nothing searched for
+the samples are a tree, pieces under the sample they were cut from.
+
+Search is on the same page (there is no separate Search tab any more; old
+`/search?…` links land on the Samples page with *All samples*). The box at
+the top searches free text; **More filters** opens the rest. Once anything is
+searched for, the page lists the results instead of the tree, among your
+samples or all of them as chosen above. It filters samples by free text, researcher, sample type,
 material, technique, tag and study (the studies you can see; the samples in
 the study itself, not pieces cut from them; a **Study** column lists them), and groups results by researcher, year, type,
 material, technique or tag. **Export results
-(CSV)** downloads the matching samples, with details left blank for
+(CSV)** downloads the matching samples (yours or all, as shown), with details left blank for
 samples you can't view. Free-text search only matches details you can see.
 Filtering by a technique also lists that technique's entries on the matching
 samples above them, newest first (undated ones last): date, sample, one
@@ -1367,7 +1398,7 @@ entries table.
 **Columns** above the table picks which parameter columns are shown (and
 where, performed by, notes). The choice is remembered per technique in each
 person's browser (`localStorage`), so everyone keeps their own.
-Admins can download the whole database from the admin page. The CSV has one row per step/analysis, with a
+Admins can download the whole database with *Export full database (CSV)*, at the end of the Configurations tabs. The CSV has one row per step/analysis, with a
 `param:<key>` column per parameter.
 
 ### Steps and analyses: parameters
@@ -1458,8 +1489,8 @@ depositions go by the measured rate (Use the last known rate, the rate plot)
 when there is one, else the typed one.
 
 **Rate history.** The plot of the rate over time, one line per machine,
-target, gas (atmosphere), gas flow and power (case aside), is on the search
-page (Search by technique: Deposition); the sample page only lists the
+target, gas (atmosphere), gas flow and power (case aside), is on the Samples
+page when searching by technique (More filters → Technique: Deposition); the sample page only lists the
 measurements and their average. Undated depositions aren't drawn.
 `backend/deposition_rate.py` (the conditions are `CONDITION_KEYS`, the steps
 that keep the thickness `THICKNESS_KEEPING_STEPS`), `backend/rate_plot.py`,
@@ -1530,8 +1561,8 @@ listing them, tick them on
 the **Samples** list or in the search results (the box in the header ticks
 all shown; ticking a sample also ticks the pieces cut from it, and theirs, that
 are on the page, even collapsed ones, and unticking it unticks them) and click **Manifesto** at the top, next to **Import** /
-**Export results (CSV)**. On the search page the ticks survive a new search
-(and **Clear**): samples ticked earlier that the new search doesn't find are
+**Export results (CSV)**. The ticks survive a new search
+(and **Clear**, and switching between My samples and All samples): samples ticked earlier that the new search doesn't find are
 listed above the results under *Also selected (from earlier searches)*, still
 ticked, so you can gather samples from several searches (query parameter `sel`).
 It opens one A4 page with a compact block per sample, in ID order, pieces
@@ -1605,7 +1636,11 @@ its run from the edit form instead.
 
 ## Adding or changing a step / analysis type
 
-Admins manage types under **Configurations**: add, edit (name, description,
+**Configurations** (admins) has a tab per page: *Users & teams* (`/admin/`), *Step & analysis
+types* (`/admin/types`), *Equipment* (`/admin/equipment`) and *API keys* (`/admin/api-keys`), with *Export full
+database (CSV)* at the end (`admin/_tabs.html`, using the shared `_tabs.html` macro).
+
+Admins manage types under **Configurations → Step & analysis types**: add, edit (name, description,
 where it's usually done, schema) or delete (only when unused). Editing a schema never changes stored
 data: values whose field was removed stay on existing entries and are still
 shown. Each type has a `parameter_schema`, a JSON list of fields. Every

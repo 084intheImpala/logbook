@@ -9,7 +9,7 @@ from backend import approvals
 from backend.auth import can_edit, can_view, load_sample, require_login
 from backend.database import get_db
 from backend.i18n import t
-from backend.models import AccessRequest, User
+from backend.models import AccessRequest, Sample, User
 from backend.templating import templates
 
 router = APIRouter(tags=["approvals"])
@@ -29,9 +29,14 @@ async def inbox(request: Request, db: AsyncSession = Depends(get_db), current_us
     my_requests = list((await db.execute(select(AccessRequest).where(
         AccessRequest.user_id == current_user.id, AccessRequest.status == "pending")
         .order_by(AccessRequest.created_at))).scalars())
+    # Samples handed over: to the user, waiting for them to confirm; by the user, waiting for the new owner
+    handed_to_me = list((await db.execute(select(Sample).where(
+        Sample.owner_id == current_user.id, Sample.requested_by_id.is_not(None)).order_by(Sample.code))).scalars())
+    handed_by_me = list((await db.execute(select(Sample).where(
+        Sample.requested_by_id == current_user.id, Sample.owner_id != current_user.id).order_by(Sample.code))).scalars())
     return templates.TemplateResponse("approvals/index.html", {
         "request": request, "current_user": current_user, "entries": rows, "requests": requests,
-        "mine": mine, "my_requests": my_requests,
+        "mine": mine, "my_requests": my_requests, "handed_to_me": handed_to_me, "handed_by_me": handed_by_me,
         "flash": request.session.pop("flash", None), "flash_error": request.session.pop("flash_error", None),
     })
 

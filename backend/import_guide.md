@@ -82,7 +82,7 @@ errors**, so a typo is never silently lost: use exactly the field names below.
 | `team` | Instead of `owner`, when nobody is known: the sample belongs to the team and its ID starts with the team's name. Only the team's members (and admins) can import a team's samples. With neither, the sample belongs to whoever uploads it. |
 | `year` | The year in its ID. If left out: the year of its first dated entry, else this year. Samples are numbered in date order. |
 | `sample_type` | `thin_film` (default), `bulk` or `project`. |
-| `substrate` | A thin film or bulk sample's substrate, by its exact name in the Substrates library (listed below). If one is missing, the person adds it in the Logbook first. |
+| `substrate` | A thin film or bulk sample's substrate, by its exact name in the Substrates library (listed below). If one is missing, the person adds it in the Logbook first (Catalogue → Substrates). |
 | `project` | A project sample's project, by code or name; a project sample also needs a `description`. |
 | `label`, `film_material`, `substrate_dimensions`, `external_id`, `description`, `tags` (a list), `is_reference` (true/false) | As on the sample form. |
 | `visibility` | `personal`, `team` (default) or `public`. |

@@ -44,7 +44,8 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   `Cut` and `Devices made` are special step types (`lineage.SPECIAL_STEP_TYPES`) with their own forms.
 - **Access**: visibility personal/team/public, shares (view/edit), teams with coordinators who have owner rights
   over members' samples (`auth.py`, `routers/team*.py`), proposed entries awaiting owner approval, access requests,
-  hand-over of a sample to another owner with confirmation (`approvals.py`).
+  hand-over of a sample to another owner with confirmation (`approvals.py`; listed on Approvals for both sides,
+  counted in its badge: `user.approval_badge` includes `pending_badge`).
 - **Activity log** of management actions for admins/coordinators (`activity.py`).
 - **Add files** tab (`routers/attach.py`): find entries across samples (type, dates, done by me) and attach the
   same photos/files to all ticked ones; stored once and shared (`copy_attachment`).
@@ -108,7 +109,7 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   a day, newsletters read over IMAP from the `Opportunities` label (`inbox.py`), or added by people; all `pending` until a
   reviewer publishes (`User.reviews_opportunities`, any user; none chosen = admins; `User.can_review_opportunities`).
   `inbox.py` also forwards any other unread inbox mail (not tests) to the admins with `forwards_mail` (none = all);
-  both chosen at `/admin/opportunities/people`.
+  both chosen at `/admin/opportunities/people` (the "Reviewers and mail" tab).
   Duplicates: the form's side panel (`/opportunities/similar`, `opportunities.similar`), same link refused on save
   (`same_link_key`, `duplicate_ok` to override), sources skip links already here. Weekly opt-in digest
   on Mondays. Who it's for and fields (`OPPORTUNITY_AUDIENCES` / `OPPORTUNITY_FIELDS` in `models.py`, several of
@@ -120,10 +121,22 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   Bearer lbk_…`, only the SHA-256 stored, 401 unknown/revoked/expired, 403 once the owner isn't admin; the session
   never counts there. Samples (search via `search._search`, record = `sample_backup.documents`), manifesto link,
   import check/run (token `api<user id>x…`, `sample_import.finish_import`), approvals (`approvals.approve_entry` etc.,
-  shared with the page), opportunities. Activity log detail gets "API key “name”" (`api_keys.via_api`).
-- **Search and CSV export** (`routers/search.py`, `export.py`), suggestions inbox, e-mail notifications. Search filters
-  by study too; ticked samples survive a new search (`sel` in the form, "Also selected" box above the results).
+  shared with the page), opportunities, their sources (list, `active` on/off). Activity log detail gets "API key “name”" (`api_keys.via_api`).
+- **Samples page = list + search** (`samples.list_samples`, `samples/list.html` with `_tree.html` / `_results.html`):
+  opens on "My samples" (`show=mine`, `auth.is_mine`: owned, owner team's, edit-shared; not admin/coordinator rights),
+  "All samples" with `show=all`. Nothing searched → the tree; any filter (`search.has_filters`) → results from
+  `search.search_context` (`routers/search.py`, `export.py` for CSV, which takes `show` too). No Search tab: `/search` redirects
+  to `/samples/?…&show=all`. Search filters by study too; ticked samples survive a new search and Mine/All (`sel`,
+  "Also selected" box above the results). Suggestions inbox, e-mail notifications.
 - **Serving** (README "On a server, over HTTPS"): without a login only `/login`, `/forgot-password`, `/magic`, `/static`;
   FastAPI's `/docs`/`/redoc`/`/openapi.json` off; session cookie `https_only` when `BASE_URL` is `https://`; absolute
   links from `BASE_URL` (`utils.public_url`), never `request.url_for`; Postgres published on `127.0.0.1` only.
+- **Sidebar** (`base.html`): grouped by topic, Samples / Lab / Manage (admins, coordinators), then Approvals and Suggestions at the bottom; "Catalogue" is one
+  item for the reference lists (Substrates, Partners), a tab each (`_catalogue_tabs.html` + `CATALOGUE_PATHS`); New Sample,
+  Import and Add files are buttons on the Samples page, not tabs (`tests/test_sidebar.py`).
+- **Tabs** (`_tabs.html` macro `tabs(items, heading, extra)`): pages that are one of several share a tab strip.
+  Configurations (`admin/_tabs.html`): Users & teams `/admin/`, Step & analysis types `/admin/types` (type edits
+  redirect there, `admin.TYPES`), Equipment, API keys; the full CSV export at its end.
+  Opportunities (`opportunities/_tabs.html`, reviewers only): Published, Review (badge), Sources, Reviewers and mail.
+  Suggestions (`suggestions/_tabs.html`, admins): the sidebar item opens the Inbox `/admin/suggestions`; Your suggestions.
 - **Backup**: each sample's `sample.json` is rewritten next to its files in `uploads/` (`sample_backup.py`).

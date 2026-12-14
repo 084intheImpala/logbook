@@ -1,0 +1,7 @@
+{# Suggestions: admins read everyone's in the Inbox and send their own like anyone; others see no tabs #}
+{% from "_tabs.html" import tabs %}
+{% if current_user.is_admin %}
+{% set path = request.url.path %}
+{{ tabs([("/admin/suggestions", _("Inbox"), path.startswith("/admin/suggestions"), current_user.suggestion_badge),
+         ("/suggestions", _("Your suggestions"), path.startswith("/suggestions"))], heading=_("Suggestions")) }}
+{% endif %}

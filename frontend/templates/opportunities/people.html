@@ -1,13 +1,9 @@
 {% extends "base.html" %}
-{% block title %}{{ _("Opportunities and mailbox") }} — Logbook{% endblock %}
+{% block title %}{{ _("Reviewers and mail") }} — Logbook{% endblock %}
 {% block content %}
-<div class="text-xs text-gray-400 mb-4"><a href="/admin/" class="hover:underline">{{ _("Admin") }}</a> / {{ _("Opportunities and mailbox") }}</div>
-<h1 class="text-2xl font-bold mb-1">{{ _("Opportunities and mailbox") }}</h1>
-<p class="text-sm text-gray-500 mb-6">
-  <a href="/admin/opportunities/sources" class="text-blue-600 hover:underline">{{ _("Sources") }}</a> ·
-  <a href="/admin/opportunities" class="text-blue-600 hover:underline">{{ _("Review") }}</a> ·
-  <a href="#how" class="text-blue-600 hover:underline">{{ _("How to add more sources") }}</a>
-</p>
+{% include "opportunities/_tabs.html" %}
+<h1 class="text-2xl font-bold mb-1">{{ _("Reviewers and mail") }}</h1>
+<p class="text-sm text-gray-500 mb-6"><a href="#how" class="text-blue-600 hover:underline">{{ _("How to add more sources") }}</a></p>
 
 {% if flash %}<div class="mb-4 bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3 rounded-lg">{{ flash }}</div>{% endif %}
 

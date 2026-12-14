@@ -28,7 +28,7 @@ def test_a_new_study_is_owned_by_its_creator_and_listed(world):
     assert "Annealing series" in client.get("/studies/").text
     page = client.get(f"/studies/{study_id}").text
     assert "Annealing series" in page and "Which metal works" in page and me.display_name in page
-    assert 'href="/studies/"' in client.get("/samples/").text     # the sidebar tab
+    assert 'href="/studies/"' in client.get("/samples/?show=all").text     # the sidebar tab
 
 
 def test_visibility_personal_team_public(world):
@@ -712,16 +712,16 @@ def test_search_filters_by_a_study_the_user_can_see(world):
     study_id = _study(client, "Filter study", "personal")
     inside, outside = world.sample(owner, label="inside one"), world.sample(owner, label="outside one")
     client.post("/studies/add-sample", data={"study_id": study_id, "sample_id": inside.id})
-    page = client.get("/search").text
+    page = client.get("/samples/?show=all").text
     assert 'name="study"' in page and f'value="{study_id}"' in page and "Filter study" in page
-    found = client.get(f"/search?study={study_id}").text
+    found = client.get(f"/samples/?show=all&study={study_id}").text
     assert inside.code in found and outside.code not in found
     assert ">Estudo<" in found and f'href="/studies/{study_id}"' in found   # the Study column
     assert inside.code in client.get(f"/search/export.csv?study={study_id}").text
     assert outside.code not in client.get(f"/search/export.csv?study={study_id}").text
     # Someone who can't see the study gets neither its name nor its samples
     other = world.client(stranger)
-    assert "Filter study" not in other.get("/search").text
-    assert inside.code not in other.get(f"/search?study={study_id}").text
+    assert "Filter study" not in other.get("/samples/?show=all").text
+    assert inside.code not in other.get(f"/samples/?show=all&study={study_id}").text
     world.client(owner).post(f"/samples/{inside.id}/visibility", data={"visibility": "public"})
-    assert f'href="/studies/{study_id}"' not in other.get("/search?q=inside").text   # not in its Study column either
+    assert f'href="/studies/{study_id}"' not in other.get("/samples/?show=all&q=inside").text   # not in its Study column either

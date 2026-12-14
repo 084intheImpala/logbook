@@ -37,34 +37,41 @@ async def require_admin(user: User = Depends(require_login)) -> User:
 
 # ── Main admin page ──────────────────────────────────────────────────────────
 
+TYPES = "/admin/types"   # the Step & analysis types tab of Configurations
+
+
 @router.get("/", response_class=HTMLResponse)
 async def admin_index(request: Request, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
-    step_types = (await db.execute(select(ProcessStepType).order_by(ProcessStepType.name))).scalars().all()
-    analysis_types = (await db.execute(select(AnalysisType).order_by(AnalysisType.name))).scalars().all()
-    users = (await db.execute(select(User).order_by(User.username))).scalars().all()
-    teams = (await db.execute(select(Team).order_by(Team.name))).scalars().all()
+    """Configurations → Users & teams (the other tabs: types, equipment, API keys; admin/_tabs.html)."""
+    return templates.TemplateResponse("admin/index.html", {
+        "request": request,
+        "users": (await db.execute(select(User).order_by(User.username))).scalars().all(),
+        "teams": (await db.execute(select(Team).order_by(Team.name))).scalars().all(),
+        "current_user": admin,
+        "flash": request.session.pop("flash", None),
+        "flash_error": request.session.pop("flash_error", None),
+        "email_configured": bool(settings.SMTP_PASSWORD),
+    })
+
+
+@router.get("/types", response_class=HTMLResponse)
+async def admin_types(request: Request, db: AsyncSession = Depends(get_db),
+                      admin: User = Depends(require_admin)):
+    """Configurations → Step & analysis types: their names, places and parameter schemas."""
     step_usage = dict((await db.execute(
         select(ProcessStep.step_type_id, func.count()).group_by(ProcessStep.step_type_id))).all())
     analysis_usage = dict((await db.execute(
         select(Analysis.analysis_type_id, func.count()).group_by(Analysis.analysis_type_id))).all())
-
-    # Pop one-time flash from session
-    flash = request.session.pop("flash", None)
-    flash_error = request.session.pop("flash_error", None)
-
-    return templates.TemplateResponse("admin/index.html", {
+    return templates.TemplateResponse("admin/types.html", {
         "request": request,
-        "step_types": step_types,
-        "analysis_types": analysis_types,
-        "users": users,
-        "teams": teams,
+        "step_types": (await db.execute(select(ProcessStepType).order_by(ProcessStepType.name))).scalars().all(),
+        "analysis_types": (await db.execute(select(AnalysisType).order_by(AnalysisType.name))).scalars().all(),
         "step_usage": step_usage,
         "analysis_usage": analysis_usage,
         "current_user": admin,
-        "flash": flash,
-        "flash_error": flash_error,
-        "email_configured": bool(settings.SMTP_PASSWORD),
+        "flash": request.session.pop("flash", None),
+        "flash_error": request.session.pop("flash_error", None),
         "places": (await option_lists(db)).get(LOCATION_LIST, []),
         "default_location": DEFAULT_LOCATION,
     })
@@ -278,16 +285,16 @@ async def create_type(
         schema = _parse_schema(request, parameter_schema_json)
     except ValueError as exc:
         request.session["flash_error"] = str(exc)
-        return RedirectResponse("/admin/", status_code=303)
+        return RedirectResponse(TYPES, status_code=303)
     if await _name_taken(db, model, name):
         request.session["flash_error"] = t(request, "A type named '{name}' already exists.", name=name)
-        return RedirectResponse("/admin/", status_code=303)
+        return RedirectResponse(TYPES, status_code=303)
     # New techniques get the standard Equipment dropdown (it can be removed by editing the schema)
     db.add(model(name=name, description=description.strip() or None, parameter_schema=with_equipment(schema, name),
                  default_location=default_location.strip() or None))
     await db.commit()
     request.session["flash"] = t(request, "Type '{name}' added.", name=name)
-    return RedirectResponse("/admin/", status_code=303)
+    return RedirectResponse(TYPES, status_code=303)
 
 
 @router.post("/{kind}/{type_id}/edit")
@@ -311,17 +318,17 @@ async def update_type(
         schema = _parse_schema(request, parameter_schema_json)
     except ValueError as exc:
         request.session["flash_error"] = f"{obj.name}: {exc}"
-        return RedirectResponse("/admin/", status_code=303)
+        return RedirectResponse(TYPES, status_code=303)
     if await _name_taken(db, model, name, exclude_id=type_id):
         request.session["flash_error"] = t(request, "A type named '{name}' already exists.", name=name)
-        return RedirectResponse("/admin/", status_code=303)
+        return RedirectResponse(TYPES, status_code=303)
     obj.name = name
     obj.description = description.strip() or None
     obj.parameter_schema = schema
     obj.default_location = default_location.strip() or None
     await db.commit()
     request.session["flash"] = t(request, "Type '{name}' updated. Existing entries keep their stored values.", name=name)
-    return RedirectResponse("/admin/", status_code=303)
+    return RedirectResponse(TYPES, status_code=303)
 
 
 @router.post("/{kind}/{type_id}/delete")
@@ -340,8 +347,8 @@ async def delete_type(
     if used:
         request.session["flash_error"] = (t(request, "Cannot delete '{name}': it is used by 1 entry.", name=obj.name) if used == 1 else
                                          t(request, "Cannot delete '{name}': it is used by {count} entries.", name=obj.name, count=used))
-        return RedirectResponse("/admin/", status_code=303)
+        return RedirectResponse(TYPES, status_code=303)
     await db.delete(obj)
     await db.commit()
     request.session["flash"] = t(request, "Type '{name}' deleted.", name=obj.name)
-    return RedirectResponse("/admin/", status_code=303)
+    return RedirectResponse(TYPES, status_code=303)

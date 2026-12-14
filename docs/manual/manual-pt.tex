@@ -98,23 +98,29 @@ seu perfil (clique no seu nome, no fundo da barra lateral).
 
 \subsection{Orientar-se na aplicação}
 
-A barra lateral à esquerda (um botão de menu no telemóvel) tem:
+A barra lateral à esquerda está arrumada por temas:
 
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}lX@{}}
 \toprule
-\menu{Amostras}       & Todas as amostras do laboratório, das mais recentes para as mais antigas, com os pedaços agrupados sob a amostra de que foram cortados. \\
+\multicolumn{2}{@{}l}{\textbf{Amostras}} \\
+\menu{Amostras}       & As suas amostras (ou todas as do laboratório), das mais recentes para as mais antigas, com os pedaços agrupados sob a amostra de que foram cortados; também onde se pesquisa, agrupa, partilha e exporta (Secção~\ref{sec:search}). No topo: \ui{Importar}, \ui{Adicionar ficheiros} (as mesmas fotografias ou ficheiros em várias entradas de uma vez, Secção~\ref{sec:files}) e \ui{Nova amostra}. \\
 \menu{Estudos}        & Estudos que reúnem várias amostras, referências e notas (Secção~\ref{sec:studies}). \\
-\menu{Procedimentos}  & Como cada pessoa faz uma técnica, passo a passo (Secção~\ref{sec:procedures}). \\
+\menu{Catálogo}       & As listas partilhadas, um separador cada: \ui{Substratos} (a biblioteca de substratos a partir dos quais se fazem as amostras) e \ui{Parceiros} (projetos e colaborações com outras instituições, e fornecedores de amostras comerciais). \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Laboratório}} \\
 \menu{Calendário}     & Reservar tempo nos equipamentos (Secção~\ref{sec:calendar}). \\
+\menu{Procedimentos}  & Como cada pessoa faz uma técnica, passo a passo (Secção~\ref{sec:procedures}). \\
 \menu{Oportunidades}  & Escolas, bolsas, concursos e acesso a outros laboratórios (Secção~\ref{sec:opportunities}). \\
-\menu{Pesquisa}       & Filtrar, agrupar, partilhar e exportar amostras. \\
-\menu{Adicionar ficheiros} & Juntar as mesmas fotografias ou ficheiros a várias entradas de uma vez (Secção~\ref{sec:files}). \\
-\menu{Substratos}     & A biblioteca partilhada de substratos a partir dos quais se fazem as amostras. \\
-\menu{Parceiros}      & Projetos e colaborações com outras instituições, e fornecedores de amostras comerciais. \\
-\menu{Nova amostra}   & Criar uma amostra. \\
-\menu{Sugestões}      & Enviar uma ideia, um problema ou uma pergunta aos administradores. \\
-\menu{Caixa de entrada}, \menu{Configurações} & Só para administradores (Secção~\ref{sec:admin}). \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Gestão} (administradores e coordenadores)} \\
+\menu{A minha equipa} & Só para coordenadores. \\
+\menu{Registo de atividade} & Para administradores e coordenadores. \\
+\menu{Configurações} & Só para administradores (Secção~\ref{sec:admin}). \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{No fundo, o que é seu}} \\
+\menu{Aprovações}     & Tudo o que espera pela sua decisão, com o número ao lado (amostras que lhe foram atribuídas, entradas propostas, pedidos de acesso). \\
+\menu{Sugestões}      & enviar uma ideia, um problema ou uma pergunta aos administradores. Para estes, abre a \ui{Caixa de entrada}. \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -227,7 +233,7 @@ projetos, que são colaboradores externos). Foram pensadas para funcionar quase
 sem intervenção dos administradores, em três níveis:
 \begin{itemize}
   \item \textbf{Administrador:} tudo. Só os administradores criam, renomeiam e
-        apagam equipas (em \menu{Configurações}, \ui{Equipas}), nomeiam e
+        apagam equipas (em \menu{Configurações} $\rightarrow$ \ui{Utilizadores e equipas}), nomeiam e
         retiram coordenadores, mudam pessoas de equipa, alteram IDs de amostras
         e editam tipos de entrada e listas.
   \item \textbf{Coordenador} (de uma equipa): tem os \emph{direitos do
@@ -287,7 +293,7 @@ contas) estão abertas a todos.
 
 \subsection{Criar uma amostra}
 
-Clique em \menu{Nova amostra} e escolha o \ui{Tipo de amostra}:
+Em \menu{Amostras}, clique em \ui{Nova amostra} e escolha o \ui{Tipo de amostra}:
 
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}lX@{}}
@@ -386,8 +392,8 @@ numa caixa) com uma folha que as lista, marque-as na lista \menu{Amostras} ou no
 marca também os pedaços cortados dela, e os pedaços destes, que estejam na
 página, mesmo os escondidos, e desmarcá-la desmarca-os) e carregue em
 \ui{Manifesto}, no topo, ao lado de \ui{Importar} ou de
-\ui{Exportar resultados (CSV)}. Na pesquisa, as marcas mantêm-se ao pesquisar
-outra vez (e em \ui{Limpar}): as amostras marcadas antes que a nova pesquisa não
+\ui{Exportar resultados (CSV)}. As marcas mantêm-se ao pesquisar
+outra vez (e em \ui{Limpar}, e ao mudar entre \ui{As minhas} e \ui{Todas}): as amostras marcadas antes que a nova pesquisa não
 encontra aparecem por cima dos resultados, em \ui{Também selecionadas (de
 pesquisas anteriores)}, ainda marcadas, para juntar amostras de várias pesquisas. Abre-se uma folha A4 com um bloco
 compacto por amostra, por ordem de ID, com os pedaços agrupados sob a
@@ -519,7 +525,7 @@ taxa da deposição na pesquisa, e o cartão indica-a por baixo da medida. As
 deposições seguintes usam a taxa medida (\ui{Usar a última taxa conhecida}, o
 gráfico da taxa) quando a há, senão a introduzida.
 
-O gráfico da taxa ao longo do tempo está na pesquisa (Secção~\ref{sec:search}),
+O gráfico da taxa ao longo do tempo aparece ao pesquisar por técnica em \menu{Amostras} (Secção~\ref{sec:search}),
 não no cartão da deposição.
 
 \textbf{Camadas.} Numa amostra de filme fino, por cima da cronologia aparece o
@@ -677,8 +683,8 @@ mesmo caminho que tinha. Para o recuperar, peça a quem gere o servidor. Um
 ficheiro que outra entrada ainda usa fica onde está.
 
 Para juntar as mesmas fotografias ou ficheiros a várias entradas de uma
-vez, mesmo em amostras diferentes, use o separador \menu{Adicionar
-ficheiros}. Filtre por tipo (um tipo de passo ou análise, ou qualquer passo
+vez, mesmo em amostras diferentes, use o botão \ui{Adicionar
+ficheiros} no topo da página \menu{Amostras}. Filtre por tipo (um tipo de passo ou análise, ou qualquer passo
 / qualquer análise), por datas (os botões \ui{Hoje} e \ui{Ontem} preenchem-nas),
 por amostra ou notas e por \ui{Feitos por mim} (ligado por omissão). Só
 aparecem as entradas que pode alterar. Marque as entradas (ou todas), escolha
@@ -838,7 +844,9 @@ ficheiro \texttt{.json}, vários, ou um \texttt{.zip} com ficheiros
         responsável, o número de entradas e de ficheiros, e os pedaços. Os
         \emph{erros} (um substrato que não está na biblioteca, um tipo de passo
         que não existe, uma data mal escrita, um ficheiro que falta no zip\ldots)
-        impedem a importação: corrija-os e envie outra vez. Os \emph{avisos}
+        impedem a importação: corrija-os e envie outra vez. Um substrato ou um
+        parceiro que ainda não existe acrescenta-se primeiro no \menu{Catálogo}
+        (a explicação \ui{Como escrever o ficheiro} tem as ligações). Os \emph{avisos}
         (por exemplo, um parâmetro que não está no formulário do tipo) não a impedem.
   \item Carregue em \ui{Importar}. A importação fica no registo de atividade,
         com os IDs das amostras novas (uma lista longa aparece cortada na coluna
@@ -991,7 +999,7 @@ com\ldots}, a pessoa, e \ui{Ver} ou \ui{Editar}:
   \item[Editar] Também acrescentar e alterar passos, análises e ficheiros.
 \end{description}
 
-Para partilhar muitas amostras de uma vez, vá a \menu{Pesquisa}, marque as
+Para partilhar muitas amostras de uma vez, pesquise-as em \menu{Amostras}, marque as
 amostras (as mesmas caixas do manifesto; as que não são suas são ignoradas) e use \ui{Partilhar as
 amostras selecionadas com}. Só o responsável ou um administrador pode
 alterar a partilha ou eliminar uma amostra.
@@ -1015,9 +1023,11 @@ Pode tornar outro investigador responsável por uma amostra:
 \end{itemize}
 
 Se não for um administrador a fazê-lo, o novo responsável tem de
-confirmar. Recebe um email e vê a amostra em \emph{Atribuídas a si ---
-confirme, por favor} na página \menu{Amostras}, onde pode \ui{Aceitar} ou
-\ui{Recusar} (devolvendo-a). Até lá, e também depois, quem a atribuiu
+confirmar. Recebe um email e vê a amostra em \menu{Aprovações} (conta no
+número ao lado) e em \emph{Atribuídas a si --- confirme, por favor} na
+página \menu{Amostras}; em ambas, e na página da amostra, pode \ui{Aceitar}
+ou \ui{Recusar} (devolvendo-a). Quem a atribuiu vê-a em \menu{Aprovações},
+em \ui{Aguarda outra pessoa}. Até lá, e também depois, quem a atribuiu
 mantém acesso de edição.
 
 %=====================================================================
@@ -1026,7 +1036,7 @@ mantém acesso de edição.
 
 \subsection{Biblioteca de substratos}
 
-O separador \menu{Substratos} lista os substratos com material, espessura,
+Em \menu{Catálogo}, o separador \ui{Substratos} lista os substratos com material, espessura,
 orientação, polimento, tamanho, fornecedor, n.º de lote, notas e fichas técnicas.
 Qualquer pessoa pode acrescentar um; quem o acrescentou e os
 administradores podem editá-lo. Um substrato usado por alguma amostra não
@@ -1034,7 +1044,7 @@ pode ser eliminado.
 
 \subsection{Parceiros (projetos)}
 
-O separador \menu{Parceiros} lista os projetos: colaborações com outras
+Em \menu{Catálogo}, o separador \ui{Parceiros} lista os projetos: colaborações com outras
 instituições e fornecedores de amostras comerciais. Cada um tem nome,
 instituição ou empresa, código, país, contacto e notas. O código (2--6 letras ou
 algarismos) é usado nos IDs das amostras do projeto; por isso não pode
@@ -1262,7 +1272,9 @@ as reveja antes de serem mostradas a todos:
   \item \textbf{Fontes} que o logbook lê sozinho duas vezes por dia: feeds
     RSS, calendários, categorias do Indico (IAEA, ICTP com as escolas
     conjuntas ICTP--IAEA, escolas do CERN) e páginas vigiadas (só avisam que a
-    página mudou), além da pesquisa de concursos do portal europeu
+    página mudou; se o site responder com uma página de erro ou de recusa,
+    como ``403 -- Disallowed by robots.txt'', isso não conta como mudança e
+    aparece como erro da fonte), além da pesquisa de concursos do portal europeu
     \emph{EU Funding \& Tenders} (sem conta: as palavras-chave são o que se
     procura). Já vem com IAEA, ICTP, CERN, ENEN, EURO-LABS, RIANA, COST,
     LEAPS, ReMade@ARI, EURAXESS, FCT, EuroNanoLab, E-MRS, Europractice,
@@ -1297,21 +1309,25 @@ quem} (várias de cada; sem nada assinalado, recebe tudo) e clique em
 for para quem escolheu; as que não têm área ou destinatários vêm sempre. Numa
 semana sem nada das suas áreas, não recebe e-mail.
 
-\paragraph{Quem revê.} Nas \menu{Configurações}, \ui{Oportunidades e caixa
-de correio}, um administrador escolhe quem é responsável por rever as
+\paragraph{Separadores.} Quem revê vê separadores no topo das
+\menu{Oportunidades}: \ui{Publicadas}, \ui{Rever} (com quantas esperam) e, para
+os administradores, \ui{Fontes} e \ui{Revisores e correio}. Os outros veem só a lista.
+
+\paragraph{Quem revê.} Em \menu{Oportunidades} $\rightarrow$ \ui{Revisores e
+correio}, um administrador escolhe quem é responsável por rever as
 oportunidades (qualquer pessoa, administrador ou não; sem ninguém escolhido,
 são todos os administradores) e que administradores recebem os emails
 reencaminhados (sem ninguém escolhido, todos). Os responsáveis veem ao lado de
 \menu{Oportunidades} quantas estão à espera; qualquer administrador também pode
 rever.
 
-\paragraph{Rever.} O botão \ui{Rever} mostra as que esperam: \ui{Publicar}, \ui{Editar e
+\paragraph{Rever.} O separador \ui{Rever} mostra as que esperam: \ui{Publicar}, \ui{Editar e
 publicar} (para acrescentar o tipo, o prazo e o financiamento que um feed não
 dá) ou \ui{Descartar} (as descartadas ficam guardadas para a fonte não as
 trazer outra vez, e podem \ui{Voltar a rever}). Uma newsletter não se publica
 como está: \ui{Fazer oportunidades a partir dela} abre o formulário com a
 newsletter ao lado; guarda-se uma vez por cada oportunidade que tiver, e no fim
-descarta-se a newsletter. Em \ui{Fontes} (só administradores) acrescentam-se, alteram-se, põem-se em
+descarta-se a newsletter. No separador \ui{Fontes} (só administradores) acrescentam-se, alteram-se, põem-se em
 pausa ou apagam-se as fontes (o que encontraram fica); cada uma pode ter
 palavras-chave, e então só ficam as entradas que mencionem uma delas.
 \ui{Verificar agora} lê logo uma fonte, ou tudo.
@@ -1333,14 +1349,27 @@ criar a etiqueta \texttt{Opportunities}, subscrever as newsletters (à mão: é
 preciso clicar na confirmação, que chega reencaminhada aos administradores) e,
 para cada uma, um filtro pelo remetente que lhe aplica a etiqueta. Uma
 newsletter sem filtro é reencaminhada aos administradores, o que serve de
-lembrete para o criar. Estes passos estão também em \ui{Oportunidades e caixa
-de correio}, nas \menu{Configurações}, em \ui{Como acrescentar mais fontes}.
+lembrete para o criar. Estes passos estão também em \menu{Oportunidades} $\rightarrow$
+\ui{Revisores e correio}, em \ui{Como acrescentar mais fontes}.
 
 %=====================================================================
-\section{Pesquisa e exportação}\label{sec:search}
+\section{Amostras: as minhas, todas, pesquisa e exportação}\label{sec:search}
 %=====================================================================
 
-A \menu{Pesquisa} filtra as amostras por texto livre, investigador, tipo de
+A página \menu{Amostras} abre em \ui{As minhas}: as amostras de que é
+responsável, as da sua equipa e as partilhadas consigo para \emph{editar}
+(os direitos de um administrador ou coordenador sobre as amostras dos outros
+não contam, nem as amostras sem responsável abertas a todos). \ui{Todas}
+mostra todas as amostras do laboratório; os botões indicam quantas há em cada
+caso, e mudar de um para o outro mantém o que pesquisou e o que marcou. Sem
+nada pesquisado, as amostras aparecem em árvore, com os pedaços sob a amostra
+de que foram cortados.
+
+A pesquisa está na mesma página (já não há um separador \menu{Pesquisa};
+as ligações antigas abrem \menu{Amostras} em \ui{Todas}). A caixa no topo
+procura texto livre; \ui{Mais filtros} abre os outros. Assim que pesquisa
+alguma coisa, a página mostra os resultados em vez da árvore, entre as suas
+amostras ou entre todas, conforme o botão escolhido. Filtra as amostras por texto livre, investigador, tipo de
 amostra, material, técnica, etiqueta e estudo (os estudos que pode ver; as
 amostras do próprio estudo, não os pedaços cortados delas; a coluna
 \ui{Estudo} indica-os), e agrupa os resultados (por
@@ -1382,7 +1411,7 @@ Em \ui{Colunas}, por cima da tabela, escolha que colunas quer ver. A escolha
 fica guardada para cada técnica no seu navegador, por isso cada pessoa vê as
 suas.
 
-\ui{Exportar resultados (CSV)} descarrega as amostras encontradas, com uma
+\ui{Exportar resultados (CSV)} descarrega as amostras encontradas (as suas ou todas, como na página), com uma
 linha por passo ou análise e uma coluna \texttt{param:\ldots} por
 parâmetro. Abre-se no Excel, no Origin ou em Python
 (\texttt{pandas.read\_csv}). Os detalhes ficam em branco nas amostras que
@@ -1402,28 +1431,25 @@ quando o fizerem, e pode responder de volta.
 \label{sec:admin}
 %=====================================================================
 
-As \menu{Configurações} têm estas partes.
+As \menu{Configurações} têm um separador por parte, e no fim
+\ui{Exportar a base de dados completa (CSV)}: tudo, independentemente da partilha.
 
 \begin{description}
-  \item[Utilizadores] Criar contas (a palavra-passe temporária é enviada
+  \item[Utilizadores e equipas] Criar contas (a palavra-passe temporária é enviada
     por email, ou mostrada no ecrã se o email não estiver configurado; em
     \ui{Equipa} escolhe-se a equipa onde a pessoa entra logo, já escolhida
     quando só há uma; sem email, uma conta para quem já saiu, com nome e
     iniciais, em que ninguém entra),
     repor palavras-passe, tornar ou deixar de ser administrador, alterar o
-    nome ou as iniciais de alguém, eliminar utilizadores.
-  \item[Tipos de passo de processo / Tipos de análise] Acrescentar, editar
+    nome ou as iniciais de alguém, eliminar utilizadores; enviar uma mensagem;
+    criar, renomear e apagar equipas e escolher os seus coordenadores.
+  \item[Tipos de passo e de análise] Acrescentar, editar
     ou eliminar (quando não estão em uso) tipos. \ui{Feito normalmente em}
     é o local com que começa o \ui{Onde} de um registo novo desse tipo.
     Cada tipo tem um
     \emph{esquema de parâmetros}: uma lista JSON de campos. Editá-lo nunca
     altera os dados já guardados.
-  \item[Exportar a base de dados completa (CSV)] Tudo, independentemente
-    da partilha.
-  \item[Oportunidades e caixa de correio] Quem revê as oportunidades e que
-    administradores recebem os emails reencaminhados pelo logbook
-    (Secção~\ref{sec:opportunities}).
-  \item[Equipamentos do calendário] Os equipamentos que se podem reservar no
+  \item[Equipamento] Os equipamentos que se podem reservar no
     \menu{Calendário} (Secção~\ref{sec:calendar}): nome, onde está, o
     responsável (que pode alterar ou cancelar qualquer reserva dele), cor,
     notas e \ui{Pode ser reservado ao fim de semana}. Sem esta opção nenhuma
@@ -1434,12 +1460,13 @@ As \menu{Configurações} têm estas partes.
     nome (Secção~\ref{sec:api}).
 \end{description}
 
-A \menu{Caixa de entrada} reúne as sugestões de todos; responda, e
+Para os administradores, \menu{Sugestões} abre a \ui{Caixa de entrada}, com as
+sugestões de todos (o separador \ui{As suas sugestões} serve para enviar as suas); responda, e
 marque-as como resolvidas ou reabra-as.
 
 \subsection{Enviar mensagens aos utilizadores}
 
-Em \ui{Enviar uma mensagem}, nas \menu{Configurações}, escolha \ui{Todos}, uma
+Em \ui{Enviar uma mensagem}, em \menu{Configurações} $\rightarrow$ \ui{Utilizadores e equipas}, escolha \ui{Todos}, uma
 equipa (todos os seus membros) ou uma pessoa, escreva o assunto e a mensagem e clique em \ui{Enviar}. Cada
 pessoa recebe a sua própria cópia, por isso os endereços não são mostrados
 aos outros. Requer o email configurado e só chega a utilizadores com
@@ -1451,7 +1478,8 @@ A API deixa um programa (um assistente de IA que prepara uma importação, um
 script) trabalhar no logbook em nome de um administrador: procurar amostras e
 ler o registo completo de uma, verificar uma importação sem guardar nada e
 depois fazê-la, responder às aprovações, rever oportunidades (publicá-las ou
-dispensá-las, dar-lhes um tipo, para quem são, áreas e etiquetas) e obter a ligação
+dispensá-las, dar-lhes um tipo, para quem são, áreas e etiquetas), ver as
+fontes de oportunidades e desligá-las ou voltar a ligá-las, e obter a ligação
 para o manifesto de várias amostras. \textbf{Só os administradores a podem
 usar}; mais ninguém consegue fazer pedidos à API.
 

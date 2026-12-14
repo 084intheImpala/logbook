@@ -246,19 +246,19 @@ def test_search_keeps_a_typed_rate_notes_the_measured_one_and_plots_it(world):
     _deposit(client, c, "2026-06-01", target=target, gas_flow="20", duration="10")
     _measure(client, c, thickness="50")       # nothing typed: the measured 5
 
-    html = client.get("/search", params={"technique": "Deposition", "pf.target": target}).text
+    html = client.get("/samples/", params={"show": "all", "technique": "Deposition", "pf.target": target}).text
     section = html[html.index('id="technique-entries"'):]
     assert "99 nm/min (introduzida; medida 10 nm/min)" in section
     assert "7 nm/min (introduzida)" in section and "5 nm/min (medida)" in section
     assert "data-rate-plot" in section and section.count('class="viz-hit"') == 3
     assert "10 nm/min" in section[section.index("data-rate-plot"):]   # the plot goes by the measured rate
 
-    html = client.get("/search", params={"technique": "Deposition", "pf.target": target,
+    html = client.get("/samples/", params={"show": "all", "technique": "Deposition", "pf.target": target,
                                          "min.deposition_rate": "50"}).text
     section = html[html.index('id="technique-entries"'):]
     assert "99 nm/min" in section and "7 nm/min" not in section and "5 nm/min (medida)" not in section
     # a gas flow that isn't a number is matched as typed
-    html = client.get("/search", params={"technique": "Deposition", "pf.target": target, "min.gas_flow": "20/5"}).text
+    html = client.get("/samples/", params={"show": "all", "technique": "Deposition", "pf.target": target, "min.gas_flow": "20/5"}).text
     section = html[html.index('id="technique-entries"'):]
     assert "99 nm/min" in section and "7 nm/min" not in section
 

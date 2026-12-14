@@ -3,6 +3,7 @@
 {% block title %}{{ _("Suggestions") }} — Logbook{% endblock %}
 {% block content %}
 <div class="max-w-2xl">
+  {% include "suggestions/_tabs.html" %}
   <h1 class="text-2xl font-bold text-gray-900 mb-1">{{ _("Suggestions") }}</h1>
   <p class="text-sm text-gray-500 mb-6">{{ _("Ideas, problems or questions about the logbook. The admins will read it and reply here.") }}</p>
 

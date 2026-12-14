@@ -315,6 +315,29 @@ def parse_eu(data: bytes, today: date) -> list[Found]:
     return found
 
 
+# A refusal or error page in place of the real one (blocked by robots.txt, a
+# firewall or a captcha, the server down): it isn't a change, and its request
+# ids would make every check look like one. Looked for only at the top.
+ERROR_STATUS = re.compile(r"^\s*(?:error\s*)?(?:40[0-9]|429|5[0-9][0-9])\b\s*[-–—:]?\s*\S.*$",
+                          re.IGNORECASE | re.MULTILINE)
+ERROR_WORDS = re.compile(
+    r"disallowed by robots|access denied|request (?:was )?(?:blocked|rejected)"
+    r"|just a moment\.\.\.|attention required|are you a robot|verify (?:that )?you are (?:a )?human"
+    r"|server (?:is )?(?:temporarily )?(?:unavailable|inaccessib)|service (?:temporarily )?unavailable",
+    re.IGNORECASE)
+ERROR_PAGE_TOP = 400
+
+
+def error_page(text: str) -> str | None:
+    """The line saying so (its status code when it gives one), when `text`, a
+    page's visible text, is an error page instead of the page."""
+    top = text[:ERROR_PAGE_TOP]
+    if status := ERROR_STATUS.search(top):
+        return status.group(0).strip()[:200]
+    lines = [line.strip() for line in top.splitlines() if ERROR_WORDS.search(line)]
+    return lines[0][:200] if lines else None
+
+
 def page_hash(data: bytes) -> str:
     """A fingerprint of a page's visible text: changes in scripts and markup don't count."""
     return hashlib.sha256(html_to_text(_decode(data)).encode("utf-8")).hexdigest()
@@ -351,6 +374,9 @@ def fetch(kind: str, url: str, keywords: list[str], old_hash: str | None = None,
             return _select(items, keywords, today)
         data = _get(url)
         if kind == "page":
+            if refused := error_page(html_to_text(_decode(data))):
+                # Keep the old fingerprint: the next good read is compared with it
+                return Result([], error=f"Could not read it: {refused}")
             new_hash = page_hash(data)
             found = []
             if old_hash and new_hash != old_hash:

@@ -96,12 +96,14 @@ PT = {
     "only members of the {team} team (or an admin) can import its samples":
         "só os membros da equipa {team} (ou um administrador) podem importar amostras dela",
     '"sample_type" must be one of {values}': '"sample_type" tem de ser um de {values}',
-    "substrate {name} isn't in the Substrates library (add it there first)":
-        "o substrato {name} não está na biblioteca de Substratos (acrescente-o lá primeiro)",
-    '"substrate" is needed: a name from the Substrates library':
-        'falta "substrate": um nome da biblioteca de Substratos',
-    "no project {name} (give its code or name; add it on the Partners tab)":
-        "não há projeto {name} (indique o código ou o nome; acrescente-o no separador Parceiros)",
+    "substrate {name} isn't in the logbook (add it first under Catalogue → Substrates)":
+        "o substrato {name} não está no logbook (acrescente-o primeiro em Catálogo → Substratos)",
+    '"substrate" is needed: a name from Catalogue → Substrates':
+        'falta "substrate": um nome de Catálogo → Substratos',
+    "Can't find a substrate or a partner (project, institution, supplier)? Add it first in the Catalogue:":
+        "Não encontra um substrato ou um parceiro (projeto, instituição, fornecedor)? Acrescente-o primeiro no Catálogo:",
+    "no project {name} (give its code or name; add it first under Catalogue → Partners)":
+        "não há projeto {name} (indique o código ou o nome; acrescente-o primeiro em Catálogo → Parceiros)",
     'a project sample needs "project": its code or name': 'uma amostra de projeto precisa de "project": o código ou o nome',
     'a project sample needs a "description"': 'uma amostra de projeto precisa de "description"',
     '"visibility" must be one of {values}': '"visibility" tem de ser um de {values}',

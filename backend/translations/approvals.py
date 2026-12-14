@@ -1,8 +1,10 @@
 PT = {
     "Approvals": "Aprovações",
     "Waiting for your decision": "Aguarda a sua decisão",
-    "Entries teammates proposed on your samples and requests for access. The owner decides; a coordinator of the owner's team can decide too once the owner hasn't answered for a few days.":
-        "Entradas propostas por colegas nas suas amostras e pedidos de acesso. Decide o responsável; um coordenador da equipa do responsável também pode decidir se este não responder durante alguns dias.",
+    "Samples handed over to you, entries teammates proposed on your samples and requests for access. The owner decides; a coordinator of the owner's team can decide too once the owner hasn't answered for a few days.":
+        "Amostras que lhe foram atribuídas, entradas propostas por colegas nas suas amostras e pedidos de acesso. Decide o responsável; um coordenador da equipa do responsável também pode decidir se este não responder durante alguns dias.",
+    "Handed over to you by {name}. Is it yours?": "Atribuída a si por {name}. É sua?",
+    "handed over to {name}, waiting for them to confirm": "atribuída a {name}, à espera que confirme",
     "proposed on": "proposto em",
     "by": "por",
     "Approve": "Aprovar",

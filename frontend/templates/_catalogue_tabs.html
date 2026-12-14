@@ -1,0 +1,6 @@
+{# The Catalogue: shared reference lists, one sidebar item with a tab each. To add a list, add a line here
+   and its path to CATALOGUE_PATHS in base.html (so the sidebar item stays highlighted on it) #}
+{% from "_tabs.html" import tabs %}
+{% set path = request.url.path %}
+{{ tabs([("/substrates/", _("Substrates"), path.startswith("/substrates")),
+         ("/projects/", _("Partners"), path.startswith("/projects"))], heading=_("Catalogue")) }}

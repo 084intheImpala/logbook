@@ -170,6 +170,9 @@ PT = {
     "Sent to now:": "Enviados agora para:",
     "Saved.": "Guardado.",
     "Who reviews": "Quem revê",
+    # The tabs (opportunities/_tabs.html)
+    "Published": "Publicadas",
+    "Reviewers and mail": "Revisores e correio",
     "Responsible for reviewing:": "Responsáveis pela revisão:",
     "Choose who gets the forwarded e-mail and who reviews": "Escolher quem recebe os e-mails reencaminhados e quem revê",
 
@@ -213,4 +216,6 @@ PT = {
     "E-mail forwarded to the admins": "E-mail reencaminhado para os administradores",
     "Opportunity published": "Oportunidade publicada",
     "Opportunity dismissed": "Oportunidade descartada",
+    "Opportunity source turned off": "Fonte de oportunidades desligada",
+    "Opportunity source turned back on": "Fonte de oportunidades ligada de novo",
 }
