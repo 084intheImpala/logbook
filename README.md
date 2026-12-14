@@ -1308,8 +1308,9 @@ curl -H "Authorization: Bearer $LOGBOOK_API_KEY" -F files=@samples.zip "$BASE_UR
 ## Suggestions
 
 Everyone has a **💡 Suggestions** tab to send an idea, problem or question;
-it records which page they came from. Admins see everything in the
-**Inbox** tab (badge = open suggestions), filter by open/solved, reply, and
+it records which page they came from. For admins the same item opens the
+**Inbox** (`/admin/suggestions`; badge = open suggestions), with a second tab, *Your suggestions*, to send
+their own (`suggestions/_tabs.html`). In the Inbox they filter by open/solved, reply, and
 mark suggestions solved or reopen them. Each suggestion is a thread: the
 author sees replies on their Suggestions page (with a badge for unread
 replies) and can answer back.
@@ -1339,7 +1340,7 @@ colour may need a line there.
 The sidebar is grouped by topic: **Samples** (Samples, Studies, Procedures,
 Catalogue: the shared reference lists, Substrates and Partners, one tab each), **Lab** (Calendar, Opportunities), **For you**
 (Approvals; My team for coordinators) and **Admin** (Activity log for admins
-and coordinators; Inbox and Configurations for admins), with Suggestions at
+and coordinators; Configurations for admins), with Suggestions (for admins, the Inbox) at
 the bottom. New Sample, Import and Add files are buttons at the top of the
 Samples page.
 

@@ -31,8 +31,8 @@ def test_a_coordinator_gets_my_team_and_the_activity_log(world):
 
 def test_an_admin_gets_the_admin_section(world):
     nav = _nav(world.client(world.user("nav-admin", admin=True)))
-    assert _order(nav, ">Administração<", 'href="/activity"', 'href="/admin/suggestions"', 'href="/admin/"',
-                  'href="/suggestions')
+    assert _order(nav, ">Administração<", 'href="/activity"', 'href="/admin/"', 'href="/admin/suggestions"')
+    assert 'href="/suggestions' not in nav and nav.count("Sugestões") == 1      # one item, landing on the Inbox
 
 
 def test_the_catalogue_is_one_item_with_a_tab_per_list(world):
@@ -43,3 +43,13 @@ def test_the_catalogue_is_one_item_with_a_tab_per_list(world):
         assert 'href="/substrates/" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 bg-gray-800' in nav
         assert 'href="/substrates/"' in main and 'href="/projects/"' in main   # the tabs
         assert f'<a href="{path}" aria-current="page"' in main
+
+
+def test_admins_get_inbox_and_their_own_suggestions_as_tabs(world):
+    client = world.client(world.user("nav-sugg-admin", admin=True))
+    for path in ("/admin/suggestions", "/suggestions"):
+        main = client.get(path).text.split("<main", 1)[1]
+        assert 'href="/admin/suggestions"' in main and 'href="/suggestions"' in main
+        assert f'<a href="{path}" aria-current="page"' in main
+    plain = world.client(world.user("nav-sugg-plain")).get("/suggestions").text.split("<main", 1)[1]
+    assert 'href="/admin/suggestions"' not in plain                  # no tabs for the others
