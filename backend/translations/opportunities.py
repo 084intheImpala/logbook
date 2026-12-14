@@ -170,6 +170,9 @@ PT = {
     "Sent to now:": "Enviados agora para:",
     "Saved.": "Guardado.",
     "Who reviews": "Quem revê",
+    # The tabs (opportunities/_tabs.html)
+    "Published": "Publicadas",
+    "Reviewers and mail": "Revisores e correio",
     "Responsible for reviewing:": "Responsáveis pela revisão:",
     "Choose who gets the forwarded e-mail and who reviews": "Escolher quem recebe os e-mails reencaminhados e quem revê",
 

@@ -1003,7 +1003,7 @@ for whatever the lists miss.
   A source can have keywords: then only entries mentioning one of them are
   kept. Events that are over, entries older than 120 days and those past their
   deadline are left out; nothing is added twice. Admins keep the list under
-  **Opportunities → Review → Sources** (`/admin/opportunities/sources`): add,
+  the **Sources** tab of Opportunities (`/admin/opportunities/sources`): add,
   change, pause, delete (what a source found stays), **Check now**, and the
   last error. The list starts (migration `0029`) with IAEA and ICTP (joint
   ICTP–IAEA schools) on Indico, CERN schools, the ENEN, EURO-LABS, RIANA, COST
@@ -1040,14 +1040,17 @@ slash, `#…` or `utm_` parameters) is refused unless **It isn't the same one:
 save it anyway** is ticked, and a source leaves out entries whose link is
 already here (added by hand, or by another source).
 
-**Who reviews.** Admins choose under **Admin → Opportunities and mailbox**
+**Tabs.** Opportunities has tabs (`opportunities/_tabs.html`) for those who review: *Published*, *Review*
+(with what waits), and for admins *Sources* and *Reviewers and mail*. Everyone else sees just the list.
+
+**Who reviews.** Admins choose under **Opportunities → Reviewers and mail**
 (`/admin/opportunities/people`) who is responsible for reviewing
 (`users.reviews_opportunities`). They can be anyone, admins or not; with nobody
 chosen, all admins are. The responsible people see a count next to
 Opportunities in the sidebar; any admin can review as well. Reviewers who
 aren't admins get the review list but not the sources or that settings page.
 
-**Reviewing.** The **Review** button (`/admin/opportunities`) lists what is waiting: **Publish**, **Edit and publish**
+**Reviewing.** The **Review** tab (`/admin/opportunities`) lists what is waiting: **Publish**, **Edit and publish**
 (fill in the kind, deadline and funding a feed doesn't give), or **Dismiss**
 (dismissed ones are kept so a source doesn't bring them back, and can be put
 **Back to review**). Publishing and dismissing are in the activity log.
@@ -1082,8 +1085,8 @@ The app reads the logbook's own Gmail (`SMTP_USER`, the same app password as
    e.g. "Test", "[TEST] smtp"; "Testing beam time" is not one) are just marked
    read. **Everything else is forwarded to the admins**: replies to the
    logbook's e-mails, bounces, subscription confirmations, a newsletter with
-   no filter yet. It goes to the admins ticked under **Admin → Opportunities
-   and mailbox** (`users.forwards_mail`), or to every admin with an e-mail
+   no filter yet. It goes to the admins ticked under **Opportunities → Reviewers
+   and mail** (`users.forwards_mail`), or to every admin with an e-mail
    address if none is, as "Fwd: <subject>" with the original attached;
    replying answers the sender. A message is
    marked read only once it is dealt with: if the forward fails it is tried
@@ -1104,8 +1107,8 @@ page, with **Check everything now**.
    the label **Opportunities** (and, if you like, *Skip the Inbox*).
 
 A newsletter that arrives before its filter exists is forwarded to the admins:
-that is the reminder to add the filter. These steps are also on **Admin →
-Opportunities and mailbox**, under *How to add more sources*.
+that is the reminder to add the filter. These steps are also on **Opportunities →
+Reviewers and mail**, under *How to add more sources*.
 
 | Setting (`.env`) | Default | |
 |---|---|---|

@@ -108,7 +108,7 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   a day, newsletters read over IMAP from the `Opportunities` label (`inbox.py`), or added by people; all `pending` until a
   reviewer publishes (`User.reviews_opportunities`, any user; none chosen = admins; `User.can_review_opportunities`).
   `inbox.py` also forwards any other unread inbox mail (not tests) to the admins with `forwards_mail` (none = all);
-  both chosen at `/admin/opportunities/people`.
+  both chosen at `/admin/opportunities/people` (the "Reviewers and mail" tab).
   Duplicates: the form's side panel (`/opportunities/similar`, `opportunities.similar`), same link refused on save
   (`same_link_key`, `duplicate_ok` to override), sources skip links already here. Weekly opt-in digest
   on Mondays. Who it's for and fields (`OPPORTUNITY_AUDIENCES` / `OPPORTUNITY_FIELDS` in `models.py`, several of
@@ -136,4 +136,5 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
 - **Tabs** (`_tabs.html` macro `tabs(items, heading, extra)`): pages that are one of several share a tab strip.
   Configurations (`admin/_tabs.html`): Users & teams `/admin/`, Step & analysis types `/admin/types` (type edits
   redirect there, `admin.TYPES`), Equipment, API keys; the full CSV export at its end.
+  Opportunities (`opportunities/_tabs.html`, reviewers only): Published, Review (badge), Sources, Reviewers and mail.
 - **Backup**: each sample's `sample.json` is rewritten next to its files in `uploads/` (`sample_backup.py`).

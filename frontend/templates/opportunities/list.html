@@ -2,17 +2,13 @@
 {% block title %}{{ _("Opportunities") }} — Logbook{% endblock %}
 {% block content %}
 {% set input_cls = "border border-gray-300 rounded px-2 py-1.5 text-sm bg-white" %}
+{% include "opportunities/_tabs.html" %}
 <div class="flex items-start justify-between gap-4 mb-6">
   <div class="min-w-0">
     <h1 class="text-2xl font-bold text-gray-900">{{ _("Opportunities") }}</h1>
     <p class="text-sm text-gray-500 mt-1">{{ _("Schools, fellowships, funding calls and access to other labs, gathered from newsletters and websites and checked by an admin. Seen one that isn't here? Add it.") }}</p>
   </div>
   <div class="shrink-0 flex gap-2">
-    {% if current_user.can_review_opportunities %}
-    <a href="/admin/opportunities" class="whitespace-nowrap text-sm border border-gray-300 text-gray-700 px-3 py-2 rounded-lg hover:bg-gray-50">
-      {{ _("Review") }}{% if current_user.opportunity_badge %} ({{ current_user.opportunity_badge }}){% endif %}
-    </a>
-    {% endif %}
     <a href="/opportunities/new" class="whitespace-nowrap inline-flex items-center gap-2 bg-blue-600 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-blue-700">+ {{ _("Add an opportunity") }}</a>
   </div>
 </div>

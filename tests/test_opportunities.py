@@ -367,12 +367,12 @@ def test_a_failed_forward_stays_unread_for_next_time(mailbox, monkeypatch):
     assert [m["subject"] for m in sent] == ["Fwd: Fine one"]
 
 
-def test_forwarded_to_the_admins_chosen_in_the_admin_panel(mailbox, world):
+def test_forwarded_to_the_admins_chosen_under_reviewers_and_mail(mailbox, world):
     box, sent, boss = mailbox
     other = world.user("second", admin=True)
     user = world.user("plain")
     page = world.client(boss).get("/admin/opportunities/people").text
-    assert "Oportunidades e caixa de correio" in page
+    assert "Revisores e correio" in page
     assert "Como acrescentar mais fontes" in page and settings.SMTP_USER in page
     # A non-admin can't be chosen to get the forwards; the chosen admin gets them alone
     world.client(boss).post("/admin/opportunities/people", data={"forward": [str(other.id), str(user.id)]})
@@ -798,3 +798,18 @@ def test_a_source_leaves_out_links_already_here(web, world):
     s = _source(kind="feed", url="https://example.org/rss2", keywords="school, access")
     _check(s.id)
     assert [o.title for o in _found(s.id)] == ["Bad link school"]   # not the FIB call, already added by hand
+
+
+def test_the_tabs_follow_who_you_are(world):
+    """Published for everyone, Review for reviewers, Sources and Reviewers and mail for admins."""
+    def main(user, path="/opportunities/"):
+        return world.client(user).get(path).text.split("<main", 1)[1]
+    plain = main(world.user("tabs-plain"))
+    assert 'href="/admin/opportunities"' not in plain and 'aria-current="page"' not in plain   # no tabs at all
+    reviewer = main(world.user("tabs-reviewer", reviews_opportunities=True))
+    assert 'href="/admin/opportunities"' in reviewer and 'href="/admin/opportunities/sources"' not in reviewer
+    admin = world.user("tabs-admin", admin=True)
+    for path in ("/opportunities/", "/admin/opportunities", "/admin/opportunities/sources", "/admin/opportunities/people"):
+        page = main(admin, path)
+        assert f'<a href="{path}" aria-current="page"' in page
+        assert 'href="/admin/opportunities/people"' in page

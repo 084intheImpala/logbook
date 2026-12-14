@@ -1,15 +1,11 @@
 {% extends "base.html" %}
 {% block title %}{{ _("Opportunities to review") }} — Logbook{% endblock %}
 {% block content %}
-<div class="text-xs text-gray-400 mb-4"><a href="/opportunities/" class="hover:underline">{{ _("Opportunities") }}</a> / {{ _("Review") }}</div>
+{% include "opportunities/_tabs.html" %}
 <div class="flex items-start justify-between gap-4 mb-2">
   <h1 class="text-2xl font-bold">{{ _("Opportunities to review") }}</h1>
   <div class="flex gap-2 shrink-0">
     <form method="post" action="/admin/opportunities/check"><button class="text-sm border border-gray-300 px-3 py-1.5 rounded-lg hover:bg-gray-50">{{ _("Check now") }}</button></form>
-    {% if current_user.is_admin %}
-    <a href="/admin/opportunities/sources" class="text-sm border border-gray-300 px-3 py-1.5 rounded-lg hover:bg-gray-50">{{ _("Sources") }}</a>
-    <a href="/admin/opportunities/people" class="text-sm border border-gray-300 px-3 py-1.5 rounded-lg hover:bg-gray-50">{{ _("Who reviews") }}</a>
-    {% endif %}
   </div>
 </div>
 <p class="text-sm text-gray-500 mb-1">{{ _("Found by the sources, read from newsletters or added by people in the lab. Only what you publish is shown to everyone; fill in the kind, deadline and funding when you can.") }}</p>
