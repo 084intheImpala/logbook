@@ -1,9 +1,10 @@
-"""The Samples page: "Mine" (the default) or "All", and searching on the same page (/search moved there)."""
+"""The Samples page: "My samples" (the default), "Shared with me" or "All samples", and searching on the
+same page (/search moved there)."""
 import uuid
 
 import pytest
 
-from backend.auth import is_mine
+from backend.auth import is_mine, is_shared_with, samples_worked_on
 from backend.database import AsyncSessionLocal
 from backend.lineage import load_sample_full
 from backend.models import User
@@ -13,7 +14,8 @@ from tests.loop import run
 @pytest.fixture(scope="module")
 def lab(world):
     me, other, admin = world.user("mine-me"), world.user("mine-other"), world.user("mine-admin", admin=True)
-    team = world.team("mineteam", members=[me])
+    mate = world.user("mine-mate")
+    team = world.team("mineteam", members=[me, mate])
     tag = uuid.uuid4().hex[:8]
     label = lambda what: f"{what}-{tag}"
     samples = {
@@ -23,35 +25,54 @@ def lab(world):
         "view": world.sample(other, shared_view=[me], label=label("viewshared"), tags=[tag]),
         "public": world.sample(other, visibility="public", label=label("othersample"), tags=[tag]),
         "open": world.sample(None, visibility="public", label=label("ownerless"), tags=[tag]),
+        "worked": world.sample(other, label=label("workedon"), tags=[tag]),             # personal, not shared
+        "teamvis": world.sample(mate, visibility="team", label=label("teammates"), tags=[tag]),
+        "teampersonal": world.sample(mate, label=label("matesown"), tags=[tag]),       # personal: not even shared
     }
+    world.step(samples["worked"], "measured for them", performer=me)
     return dict(me=me, other=other, admin=admin, tag=tag, samples=samples, label=label,
                 client=world.client(me), admin_client=world.client(admin))
+
+
+MINE = {"owned", "team"}
+SHARED = {"owned", "team", "edit", "view", "worked", "teamvis"}
 
 
 def _listed(lab, html):
     return {k for k, s in lab["samples"].items() if s.label in html}
 
 
-def test_is_mine_counts_owned_team_owned_and_edit_shared_only(lab):
+def test_mine_and_shared_with_me(lab):
     async def check():
         async with AsyncSessionLocal() as db:
             me = await db.get(User, lab["me"].id)
             admin = await db.get(User, lab["admin"].id)
+            worked, admin_worked = await samples_worked_on(db, me), await samples_worked_on(db, admin)
             out = {}
             for k, s in lab["samples"].items():
                 sample = await load_sample_full(db, s.id)
-                out[k] = (is_mine(me, sample), is_mine(admin, sample))
+                out[k] = (is_mine(me, sample), is_shared_with(me, sample, worked),
+                          is_mine(admin, sample) or is_shared_with(admin, sample, admin_worked))
             return out
     found = run(check())
-    assert {k for k, (m, _) in found.items() if m} == {"owned", "team", "edit"}
-    assert not any(a for _, a in found.values())                 # an admin's rights over everything don't count
-    assert not is_mine(None, lab["samples"]["owned"])
+    assert {k for k, (m, _, _) in found.items() if m} == MINE
+    assert {k for k, (_, sh, _) in found.items() if sh} == SHARED          # all but the public ones and a mate's personal
+    assert not any(a for _, _, a in found.values())                       # an admin's rights over everything don't count
+    assert not is_mine(None, lab["samples"]["owned"]) and not is_shared_with(None, lab["samples"]["owned"])
 
 
 def test_the_page_opens_on_mine(lab):
     html = lab["client"].get("/samples/").text
-    assert _listed(lab, html) == {"owned", "team", "edit"}
+    assert _listed(lab, html) == MINE
     assert 'aria-current="true">As minhas' in html
+
+
+def test_shared_with_me_lists_what_i_can_open_but_the_public_ones(lab):
+    html = lab["client"].get("/samples/?show=shared").text
+    assert _listed(lab, html) == SHARED
+    assert 'aria-current="true">Partilhadas comigo' in html
+    assert html.index(">As minhas") < html.index(">Partilhadas comigo") < html.index(">Todas")
+    assert "Ainda não há amostras partilhadas consigo." in lab["admin_client"].get("/samples/?show=shared").text
 
 
 def test_all_lists_every_sample(lab):
@@ -68,11 +89,13 @@ def test_an_admin_s_mine_is_only_their_own(lab):
 def test_searching_keeps_mine_or_all(lab):
     client = lab["client"]
     mine = client.get("/samples/", params={"tag": lab["tag"]}).text
-    assert _listed(lab, mine) == {"owned", "team", "edit"}
+    assert _listed(lab, mine) == MINE
+    shared = client.get("/samples/", params={"tag": lab["tag"], "show": "shared"}).text
+    assert _listed(lab, shared) == SHARED
     assert "amostras encontradas" in mine                        # the search results, not the tree
     every = client.get("/samples/", params={"tag": lab["tag"], "show": "all"}).text
     assert _listed(lab, every) == set(lab["samples"])
-    text = client.get("/samples/", params={"q": lab["label"]("editshared")}).text
+    text = client.get("/samples/", params={"q": lab["label"]("editshared"), "show": "shared"}).text
     assert _listed(lab, text) == {"edit"}
     # Switching keeps what was searched for
     assert f'href="/samples/?tag={lab["tag"]}&amp;show=all"' in mine
@@ -91,7 +114,9 @@ def test_the_csv_export_follows_mine_or_all(lab):
     page = client.get("/samples/", params={"tag": lab["tag"]}).text
     assert f"/search/export.csv?tag={lab['tag']}&amp;show=mine" in page
     mine = client.get("/search/export.csv", params={"tag": lab["tag"], "show": "mine"}).text
-    assert _listed(lab, mine) == {"owned", "team", "edit"}
+    assert _listed(lab, mine) == MINE
+    shared = client.get("/search/export.csv", params={"tag": lab["tag"], "show": "shared"}).text
+    assert _listed(lab, shared) == SHARED
     every = client.get("/search/export.csv", params={"tag": lab["tag"]}).text
     assert _listed(lab, every) == set(lab["samples"])
 

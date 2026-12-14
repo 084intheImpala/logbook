@@ -44,8 +44,12 @@ PT = {
     "My samples": "As minhas",
     "All samples": "Todas",
     "Which samples": "Que amostras",
-    "Samples you own, your team owns or that are shared with you to edit":
-        "Amostras suas, da sua equipa ou partilhadas consigo para editar",
+    "Shared with me": "Partilhadas comigo",
+    "Samples you or your team own": "Amostras suas ou da sua equipa",
+    "Also those shared with you, those you worked on and your team's: every sample you can open but the public ones":
+        "Também as partilhadas consigo, aquelas em que trabalhou e as da sua equipa: todas as que pode abrir, menos as públicas",
+    "Every sample in the logbook": "Todas as amostras do logbook",
+    "No samples are shared with you yet.": "Ainda não há amostras partilhadas consigo.",
     "More filters": "Mais filtros",
     "You have no samples of your own yet.": "Ainda não tem amostras suas.",
     "See all samples": "Ver todas as amostras",

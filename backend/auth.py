@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 
 from backend.database import get_db
-from backend.models import Opportunity, User, Sample, Suggestion, SuggestionReply
+from backend.models import Analysis, Opportunity, ProcessStep, User, Sample, Suggestion, SuggestionReply
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -119,15 +119,47 @@ def in_owner_team(user: User | None, sample) -> bool:
             and sample.owner_team_id in _teams(user))
 
 
+# The Samples page's three lists, each within the next: "My samples", "Shared with me", "All samples"
+SAMPLE_LISTS = ("mine", "shared", "all")
+
+
 def is_mine(user: User | None, sample) -> bool:
-    """A sample on the Samples page's "Mine": owned by the user or a team they're in, or shared with them to
-    edit. Admins' and coordinators' rights over everything don't count, nor ownerless samples open to all."""
+    """A sample on "My samples": owned by the user or by a team they're in. Admins' and coordinators'
+    rights over everything don't count, nor ownerless samples open to all."""
     if user is None:
         return False
-    if sample.owner_id == user.id or in_owner_team(user, sample):
-        return True
-    share = _share_for(user, sample)
-    return bool(share and share.can_edit)
+    return sample.owner_id == user.id or in_owner_team(user, sample)
+
+
+def is_shared_with(user: User | None, sample, worked_on: set[int] = frozenset()) -> bool:
+    """A sample on "Shared with me": the user's own (`is_mine`), those shared with them (to view or edit),
+    those they performed a step or analysis on (`worked_on`: those samples' ids, from `samples_worked_on`)
+    and their team's: every sample they can open but those open to them only because they're public
+    (or ownerless and open to all). Admins' rights over everything don't count."""
+    if user is None:
+        return False
+    return (is_mine(user, sample) or _share_for(user, sample) is not None or sample.id in worked_on
+            or is_coordinator_of(user, sample)
+            or (sample.visibility == "team" and in_owners_team(user, sample)))
+
+
+def in_list(user: User | None, sample, show: str, worked_on: set[int] = frozenset()) -> bool:
+    """Is `sample` on the Samples page's list `show` (one of SAMPLE_LISTS) for `user`?"""
+    if show == "mine":
+        return is_mine(user, sample)
+    if show == "shared":
+        return is_shared_with(user, sample, worked_on)
+    return True
+
+
+async def samples_worked_on(db, user: User | None) -> set[int]:
+    """Ids of the samples with a step or analysis the user is recorded as having performed."""
+    if user is None:
+        return set()
+    ids = set()
+    for model in (ProcessStep, Analysis):
+        ids |= set((await db.execute(select(model.sample_id).where(model.performer_id == user.id))).scalars())
+    return ids
 
 
 def _teams(user: User | None) -> set[int]:
