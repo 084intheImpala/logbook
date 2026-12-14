@@ -150,24 +150,25 @@ def clean_tags(text: str) -> str | None:
     return ", ".join(dict.fromkeys(x.strip() for x in text.split(",") if x.strip()))[:300] or None
 
 
-def _read(form, request: Request, o: Opportunity) -> tuple[dict, str | None]:
-    """Fill `o` from the form; (what was typed, the error if any)."""
+def _read(form, request: Request, o: Opportunity, tr=None) -> tuple[dict, str | None]:
+    """Fill `o` from the form; (what was typed, the error if any, put through `tr`: the page's language by default)."""
+    tr = tr or (lambda text, **values: t(request, text, **values))
     values = {k: (form.get(k) or "").strip() for k in ("title", "kind", "organiser", "url", "location", "funding",
                                                        "description", "tags", "deadline", "starts_on", "ends_on")}
     values["audience"], values["fields"] = form.getlist("audience"), form.getlist("fields")
     if not values["title"]:
-        return values, t(request, "The opportunity needs a title.")
+        return values, tr("The opportunity needs a title.")
     url = values["url"]
     if url and not re.match(r"^[a-z][a-z0-9+.-]*:", url, re.IGNORECASE):   # "example.org/x"
         url = f"https://{url}"
     if url and not safe_url(url):
-        return values, t(request, "The link must be a web address (http or https).")
+        return values, tr("The link must be a web address (http or https).")
     days = {k: _day(values[k]) for k in ("deadline", "starts_on", "ends_on")}
     for k in days:
         if values[k] and days[k] is None:
-            return values, t(request, "A date isn't valid.")
+            return values, tr("A date isn't valid.")
     if days["starts_on"] and days["ends_on"] and days["ends_on"] < days["starts_on"]:
-        return values, t(request, "It can't end before it starts.")
+        return values, tr("It can't end before it starts.")
     o.title = values["title"][:300]
     o.kind = values["kind"] if values["kind"] in OPPORTUNITY_KINDS else "other"
     o.organiser = values["organiser"][:200] or None

@@ -433,3 +433,26 @@ def test_turning_an_opportunity_source_off_and_on(key, admin):
     assert _log("opportunity_source_on")[-1].target == "API watched page"
     assert c.post(f"/api/v1/opportunity-sources/{source_id}", data={}).status_code == 422
     assert c.post("/api/v1/opportunity-sources/999999", data={"active": "false"}).status_code == 404
+
+
+def test_adding_an_opportunity(key):
+    c = _api(key)
+    r = c.post("/api/v1/opportunities", data={
+        "title": "ILL standard beamtime proposals", "url": "https://www.ill.eu/api-test-beamtime/",
+        "kind": "access", "organiser": "ILL", "deadline": "2027-02-15", "location": "Grenoble",
+        "audience": "researchers", "fields": "materials", "tags": "neutrons, beamtime",
+        "description": "Twice a year; **15 February** 2027, 23:59 CET."})
+    assert r.status_code == 200, r.text
+    o = r.json()
+    assert o["status"] == "published" and o["kind"] == "access" and o["deadline"] == "2027-02-15"
+    assert o["audience"] == ["researchers"] and o["fields"] == ["materials"] and o["tags"] == ["neutrons", "beamtime"]
+    assert "API key “Claude”" in _log("opportunity_published")[-1].detail
+    again = c.post("/api/v1/opportunities", data={"title": "Same link", "url": "https://www.ill.eu/api-test-beamtime"})
+    assert again.status_code == 409 and f"(id {o['id']})" in again.json()["detail"]
+    waiting = c.post("/api/v1/opportunities", data={"title": "Same link", "url": "https://www.ill.eu/api-test-beamtime",
+                                                     "duplicate_ok": "true", "publish": "false"}).json()
+    assert waiting["status"] == "pending" and waiting["kind"] == "other"
+    assert c.post("/api/v1/opportunities", data={"url": "https://example.org"}).json()["detail"] == "The opportunity needs a title."
+    assert c.post("/api/v1/opportunities", data={"title": "x", "deadline": "15/02/2027"}).json()["detail"] == "A date isn't valid."
+    assert c.post("/api/v1/opportunities", data={"title": "x", "kind": "party"}).status_code == 400
+    assert c.post("/api/v1/opportunities", data={"title": "x", "fields": "astrology"}).status_code == 400

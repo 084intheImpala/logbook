@@ -14,10 +14,12 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import PlainTextResponse
+from starlette.datastructures import MultiDict
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend import approvals
+from backend import opportunities as opps
 from backend.activity import log as log_activity
 from backend.api_keys import require_api_admin, via_api
 from backend.config import settings
@@ -360,6 +362,39 @@ def _keys(text: str, allowed: dict, name: str) -> str | None:
     if unknown := [x for x in given if x not in allowed]:
         raise HTTPException(status_code=400, detail=f"Unknown {name}: {', '.join(unknown)}. One or more of: {', '.join(allowed)}")
     return opportunity_routes.clean_keys(given, allowed)
+
+
+OPPORTUNITY_TEXT = ("title", "organiser", "url", "location", "funding", "description", "tags",
+                    "deadline", "starts_on", "ends_on")
+
+
+@router.post("/opportunities")
+async def add_opportunity(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+    """A new opportunity, as an admin adds one on the page: `title` (needed), `url`, `kind` (one of
+    OPPORTUNITY_KINDS; default other), `organiser`, `deadline`, `starts_on`, `ends_on` (YYYY-MM-DD),
+    `location`, `funding`, `description` (Markdown), `audience` and `fields` (comma-separated keys), `tags`.
+    Published at once unless `publish=false` (then it waits for review). A link already here is refused
+    (409) unless `duplicate_ok=true`."""
+    form = await request.form()
+    kind = str(form.get("kind") or "other")
+    if kind not in OPPORTUNITY_KINDS:
+        raise HTTPException(status_code=400, detail=f"kind is one of: {', '.join(OPPORTUNITY_KINDS)}")
+    keys = {name: (_keys(str(form.get(name) or ""), allowed, name) or "").split(",")
+            for name, allowed in (("audience", OPPORTUNITY_AUDIENCES), ("fields", OPPORTUNITY_FIELDS))}
+    values = MultiDict([(k, str(form.get(k) or "")) for k in OPPORTUNITY_TEXT] + [("kind", kind)]
+                       + [(name, k) for name, ks in keys.items() for k in ks if k])
+    o = Opportunity(added_by_id=user.id)
+    _, error = opportunity_routes._read(values, request, o, tr=_tr)
+    if error:
+        raise HTTPException(status_code=400, detail=error)
+    if str(form.get("duplicate_ok") or "").lower() != "true" and (taken := await opps.link_taken(db, o.url)):
+        raise HTTPException(status_code=409, detail=f"This link is already here: {taken.title} (id {taken.id}).")
+    db.add(o)
+    if str(form.get("publish") or "true").lower() != "false":
+        opportunity_routes._publish(db, user, o, note=via_api(request))
+    await db.commit()
+    await db.refresh(o)
+    return _opportunity(o)
 
 
 @router.post("/opportunities/{opportunity_id}")

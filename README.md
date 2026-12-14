@@ -1294,6 +1294,7 @@ API is used from outside the lab network: the key travels in a header.
 | `POST /api/v1/approvals/entries/{step\|analysis}/{id}/approve` · `/reject` | |
 | `POST /api/v1/approvals/requests/{id}/approve` · `/deny` | |
 | `GET /api/v1/opportunities?status=pending` | the review queue (or `published`, `dismissed`) |
+| `POST /api/v1/opportunities` | add one, as an admin on the page: `title` (needed), `url`, `kind`, `organiser`, `deadline` / `starts_on` / `ends_on` (YYYY-MM-DD), `location`, `funding`, `description` (Markdown), `audience` and `fields` (comma-separated keys), `tags`; published at once unless `publish=false`; a link already here is refused (409) unless `duplicate_ok=true` |
 | `POST /api/v1/opportunities/{id}/publish` · `/dismiss` | a newsletter isn't published as it is |
 | `POST /api/v1/opportunities/{id}` | set `kind`, `audience`, `fields` (comma-separated keys, e.g. `students` / `medical_physics,fission`; an unknown key is refused) and/or `tags`; each one sent replaces what was there (empty clears), what isn't sent stays |
 | `GET /api/v1/opportunity-sources` | where the logbook looks for opportunities: each source's kind, address, keywords, `active`, last check and error, and how many it found were published |
@@ -1588,7 +1589,8 @@ dates they span, and each analysis type once with how many times it was done
 (*Analyses (9), 2025-01-10 → 2025-06-02: XRD ×4, RBS ×3, SEM ×2*). Type a name for the manifesto in the **Title** field
 at the top before printing (it's kept in the address as `title=`, so a reload
 keeps it); every printed page ends with that title and the page number,
-*2 / 4* (CSS page-margin boxes, which Chrome and Edge print); the
+*2 / 4* (CSS page-margin boxes, which Chrome and Edge print; where the browser has none, as Firefox,
+the page's script lays the sheet out in A4 pages when printing, blocks never split, each with that footer); the
 **Timelines** tick box hides the timelines for a shorter sheet. About eight
 samples fit on a page; more flow onto the next, up to 300 a sheet
 (`MAX_SAMPLES`; if more are ticked, a notice says how many were left out). Like the printable record,

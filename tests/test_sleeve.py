@@ -180,6 +180,10 @@ def test_every_printed_page_ends_with_the_title_and_the_page_number(world):
     # "page / pages" in the bottom right margin box; the title's box is written by the script from the Title field
     assert '@bottom-right { content: counter(page) " / " counter(pages);' in html
     assert '<style id="page-footer"></style>' in html and "@bottom-left" in html and "setFooter(t)" in html
+    # without margin boxes (Firefox) the script lays it out in numbered A4 pages when printing, and back after
+    assert "if (!('CSSMarginRule' in window))" in html
+    assert "addEventListener('beforeprint', paginate)" in html and "addEventListener('afterprint', unpaginate)" in html
+    assert ".page-foot" in html
 
 
 def test_a_big_sleeve_has_every_sample_and_any_over_the_limit_are_reported(world, monkeypatch):
