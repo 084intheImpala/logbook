@@ -456,3 +456,144 @@ def test_adding_an_opportunity(key):
     assert c.post("/api/v1/opportunities", data={"title": "x", "deadline": "15/02/2027"}).json()["detail"] == "A date isn't valid."
     assert c.post("/api/v1/opportunities", data={"title": "x", "kind": "party"}).status_code == 400
     assert c.post("/api/v1/opportunities", data={"title": "x", "fields": "astrology"}).status_code == 400
+
+
+# ── People, owners, IDs, sharing ─────────────────────────────────────────────
+
+def test_people_and_teams(key, world):
+    ana, rui = world.user("apiana"), world.user("apirui")
+    team = world.team("Thin", members=[ana], coordinators=[rui])
+    c = _api(key)
+    users = {u["username"]: u for u in c.get("/api/v1/users").json()["users"]}
+    assert users[ana.username]["initials"] == ana.initials
+    assert users[rui.username]["teams"] == [{"id": team.id, "name": team.name, "coordinator": True}]
+    [listed] = [t for t in c.get("/api/v1/teams").json()["teams"] if t["id"] == team.id]
+    assert {m["username"]: m["coordinator"] for m in listed["members"]} == {ana.username: False, rui.username: True}
+    assert listed["id_prefix"] == team.name.upper()
+
+
+def test_handing_a_sample_over_with_its_pieces_and_a_new_id(key, world):
+    from tests.test_studies import _cut
+    giver, taker = world.user("apigiver"), world.user("apitaker")
+    sample = world.sample(giver, label="handed")
+    piece = _cut(sample, "A")
+    c = _api(key)
+    assert c.post(f"/api/v1/samples/{sample.id}/owner", data={}).status_code == 400
+    assert c.post(f"/api/v1/samples/{sample.id}/owner", data={"user": "nobody-at-all"}).status_code == 404
+
+    r = c.post(f"/api/v1/samples/{sample.id}/owner",
+               data={"user": taker.username, "pieces": "true", "recode": "true"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    new = f"{taker.initials}-2026-001"
+    assert body["recoded"]["old"] == sample.code and body["recoded"]["new"] == new
+    assert body["recoded"]["renamed"] == {sample.code: new, piece.code: new + "-A"}
+    assert [s["owner"]["username"] for s in body["samples"]] == [taker.username, taker.username]
+    assert [s["waiting_for_confirmation_from"] for s in body["samples"]] == [None, None]   # an admin: at once
+    owner_log = [e for e in _log("sample_owner") if "API key “Claude”" in (e.detail or "")]
+    assert {e.target for e in owner_log} >= {sample.code, piece.code}
+    assert "Apigiver → Apitaker" in owner_log[-1].detail
+    assert any(e.detail.startswith(f"{sample.code} → {new}") for e in _log("sample_id"))
+    # the old ID stays reserved: numbering under the giver goes on past it
+    assert c.post(f"/api/v1/samples/{sample.id}/recode", data={"code": sample.code}).status_code == 400
+
+
+def test_handing_a_sample_to_a_team(key, world):
+    member = world.user("apimember")
+    team = world.team("Films", members=[member])
+    sample = world.sample(world.user("apiformer"))
+    c = _api(key)
+    r = c.post(f"/api/v1/samples/{sample.id}/owner", data={"team": team.name.lower()})
+    assert r.status_code == 200, r.text
+    [s] = r.json()["samples"]
+    assert s["owner"] is None and s["team"] == {"id": team.id, "name": team.name}
+    assert r.json()["recoded"] is None and s["code"] == sample.code   # the ID stays unless asked
+
+
+def test_recoding_a_sample(key, world):
+    sample = world.sample(world.user("apirecoded"))
+    c = _api(key)
+    assert c.post(f"/api/v1/samples/{sample.id}/recode", data={}).status_code == 400
+    assert c.post(f"/api/v1/samples/{sample.id}/recode", data={"prefix": "toolongprefix"}).status_code == 400
+    assert "An ID looks like" in c.post(f"/api/v1/samples/{sample.id}/recode", data={"code": "bad"}).json()["detail"]
+    r = c.post(f"/api/v1/samples/{sample.id}/recode", data={"prefix": "zzq"})
+    assert r.status_code == 200 and r.json()["new"] == "ZZQ-2026-001"
+    assert c.post(f"/api/v1/samples/{sample.id}/recode", data={"code": "ZZQ-2026-050"}).json()["new"] == "ZZQ-2026-050"
+
+
+def test_visibility_and_shares(key, world):
+    owner, friend = world.user("apishowner"), world.user("apifriend")
+    sample = world.sample(owner)
+    c = _api(key)
+    assert c.post(f"/api/v1/samples/{sample.id}/visibility", data={"visibility": "secret"}).status_code == 400
+    assert c.post(f"/api/v1/samples/{sample.id}/visibility", data={"visibility": "public"}).json()["visibility"] == "public"
+    assert "personal → public" in _log("sample_visibility")[-1].detail
+    r = c.post(f"/api/v1/samples/{sample.id}/shares", data={"user": str(friend.id), "access": "edit"})
+    assert r.json()["shares"] == [{"user": {"id": friend.id, "username": friend.username, "name": "Apifriend"},
+                                   "access": "edit"}]
+    assert c.post(f"/api/v1/samples/{sample.id}/shares", data={"user": friend.username}).json()["shares"][0]["access"] == "view"
+    assert c.post(f"/api/v1/samples/{sample.id}/shares", data={"user": owner.username}).status_code == 400
+    assert c.get(f"/api/v1/samples/{sample.id}/access").json()["owner"]["username"] == owner.username
+    assert c.post(f"/api/v1/samples/{sample.id}/shares/{friend.username}/delete").json()["shares"] == []
+    assert c.post(f"/api/v1/samples/{sample.id}/shares/{friend.username}/delete").status_code == 404
+    assert _log("share_removed")[-1].target == sample.code
+
+
+def test_reading_the_activity_log(key, world):
+    sample = world.sample(world.user("apilogged"))
+    c = _api(key)
+    c.post(f"/api/v1/samples/{sample.id}/visibility", data={"visibility": "team"})
+    entries = c.get(f"/api/v1/activity?target={sample.code}").json()["entries"]
+    assert entries[0]["action"] == "sample_visibility" and entries[0]["what"] == "Visibility changed"
+    assert entries[0]["actor"] and "API key" in entries[0]["detail"]
+    assert c.get(f"/api/v1/activity?target={sample.code}&action=sample_deleted").json()["entries"] == []
+    assert c.get("/api/v1/activity?action=nonsense").status_code == 400
+    assert c.get("/api/v1/activity?since=yesterday").status_code == 400
+    assert c.get(f"/api/v1/activity?target={sample.code}&since=2000-01-01&until=2000-01-02").json()["entries"] == []
+    assert len(c.get("/api/v1/activity?limit=1").json()["entries"]) == 1
+
+
+# ── Studies ──────────────────────────────────────────────────────────────────
+
+def test_keeping_a_study(key, admin, world):
+    other = world.user("apistudyowner")
+    first, second = world.sample(other, label="study one"), world.sample(other, label="study two")
+    step_id, _ = world.step(first, "annealed")
+    c = _api(key)
+    assert c.post("/api/v1/studies", data={"title": "  "}).status_code == 400
+    study = c.post("/api/v1/studies", data={"title": "API study", "status": "todo", "owners": other.username}).json()
+    sid = study["id"]
+    assert study["status"] == "todo" and [o["username"] for o in study["owners"]] == [other.username]
+    assert any(s["id"] == sid for s in c.get("/api/v1/studies").json()["studies"])
+
+    r = c.post(f"/api/v1/studies/{sid}/samples", data={"samples": f"{first.id}, {second.code.lower()}, NOPE-1"}).json()
+    assert r == {"added": [first.code, second.code], "already_in": [], "not_found": ["NOPE-1"]}
+    assert c.post(f"/api/v1/studies/{sid}/samples", data={"samples": str(first.id)}).json()["already_in"] == [first.code]
+    assert c.post(f"/api/v1/studies/{sid}/samples/{second.id}/delete").json()["ok"]
+    assert c.post(f"/api/v1/studies/{sid}/samples/{second.id}/delete").status_code == 404
+
+    assert c.post(f"/api/v1/studies/{sid}", data={"status": "concluded", "visibility": "public"}).json()["status"] == "concluded"
+    assert c.post(f"/api/v1/studies/{sid}", data={"status": "abandoned"}).status_code == 400
+    owners = c.post(f"/api/v1/studies/{sid}/owners", data={"user": admin.username}).json()["owners"]
+    assert {o["username"] for o in owners} == {other.username, admin.username}
+    c.post(f"/api/v1/studies/{sid}/owners/{admin.username}/delete")
+    assert c.post(f"/api/v1/studies/{sid}/owners/{other.username}/delete").status_code == 400   # the last one
+
+    assert c.post(f"/api/v1/studies/{sid}/notes", data={}).status_code == 400
+    r = c.post(f"/api/v1/studies/{sid}/notes", data={"noted_on": "2026-05-02", "title": "Anneal", "text": "See ![the anneal](pasted:a.png)",
+                                                     "about": f"step:{step_id}"},
+               files=[("photos", ("a.png", b"\x89PNG\r\n\x1a\n" + b"0" * 64, "image/png"))])
+    assert r.status_code == 200, r.text
+    note_id = r.json()["id"]
+    [note] = r.json()["study"]["notes"]
+    assert note["about"] == {"sample": first.code, "sample_id": first.id, "kind": "step", "id": step_id}
+    assert re.fullmatch(r"See !\[the anneal\]\(/files/\d+\)", note["text"]) and len(note["files"]) == 1
+    assert c.post(f"/api/v1/studies/{sid}/notes", data={"title": "x", "about": "step:999999"}).status_code == 400
+    edited = c.post(f"/api/v1/studies/{sid}/notes/{note_id}", data={"title": "Annealing"}).json()["study"]["notes"][0]
+    assert edited["title"] == "Annealing" and edited["about"]["id"] == step_id and edited["noted_on"] == "2026-05-02"
+    assert c.post(f"/api/v1/studies/{sid}/notes/{note_id}/delete").json()["ok"]
+    assert c.get(f"/api/v1/studies/{sid}").json()["notes"] == []
+
+    assert c.post(f"/api/v1/studies/{sid}/delete").status_code == 400
+    assert c.post(f"/api/v1/studies/{sid}/delete", data={"confirm": str(sid)}).json()["ok"]
+    assert c.get(f"/api/v1/studies/{sid}").status_code == 404

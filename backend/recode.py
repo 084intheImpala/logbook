@@ -103,6 +103,18 @@ def move_folders(folders: dict[str, str]) -> None:
         raise
 
 
+async def change(db: AsyncSession, sample: Sample, new_code: str) -> Plan:
+    """Give `sample` (and its pieces) `new_code`, committed; RecodeError if it can't be."""
+    change = await plan(db, sample, new_code)
+    await apply(db, change)
+    try:
+        await db.commit()
+    except Exception:
+        undo_move(change.folders)
+        raise
+    return change
+
+
 def undo_move(folders: dict[str, str]) -> None:
     """Put folders back after the database commit failed."""
     for old, new in folders.items():

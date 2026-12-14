@@ -121,7 +121,9 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   Bearer lbk_…`, only the SHA-256 stored, 401 unknown/revoked/expired, 403 once the owner isn't admin; the session
   never counts there. Samples (search via `search._search`, record = `sample_backup.documents`), manifesto link,
   import check/run (token `api<user id>x…`, `sample_import.finish_import`), approvals (`approvals.approve_entry` etc.,
-  shared with the page), opportunities (add, review), their sources (list, `active` on/off). Activity log detail gets "API key “name”" (`api_keys.via_api`).
+  shared with the page), opportunities (add, review), their sources (list, `active` on/off), users/teams, a sample's
+  owner (`_hand_over`, pieces, `recode.change`), ID, visibility, shares, the activity log, studies (`study_documents`,
+  the page's note routes reused). Activity log detail gets "API key “name”" (`api_keys.via_api`).
 - **Samples page = list + search** (`samples.list_samples`, `samples/list.html` with `_tree.html` / `_results.html`):
   opens on "My samples" (`show=mine`, `auth.is_mine`: owned, owner team's, edit-shared; not admin/coordinator rights),
   "All samples" with `show=all`. Nothing searched → the tree; any filter (`search.has_filters`) → results from

@@ -1299,6 +1299,18 @@ API is used from outside the lab network: the key travels in a header.
 | `POST /api/v1/opportunities/{id}` | set `kind`, `audience`, `fields` (comma-separated keys, e.g. `students` / `medical_physics,fission`; an unknown key is refused) and/or `tags`; each one sent replaces what was there (empty clears), what isn't sent stays |
 | `GET /api/v1/opportunity-sources` | where the logbook looks for opportunities: each source's kind, address, keywords, `active`, last check and error, and how many it found were published |
 | `POST /api/v1/opportunity-sources/{id}` | `active=false` turns a source off (no longer checked; what it found stays), `active=true` back on; logged |
+| `GET /api/v1/users` · `/teams` | everyone with their initials and teams; the teams with members, coordinators and the ID prefix of samples they own. Elsewhere a person is given by id or username, a team by id or name |
+| `GET /api/v1/samples/{id}/access` | owner (person or team), visibility, shares |
+| `POST /api/v1/samples/{id}/owner` | `user` or `team`: hands the sample over at once (as an admin on the page, no confirmation); `pieces=true` the pieces cut from it too; `recode=true` also a new ID under the new owner's initials or the team's prefix, same year (pieces follow; the old ID stays reserved); logged |
+| `POST /api/v1/samples/{id}/recode` | `code` (ABC-2026-012) or `prefix` (the next free number under it, in the sample's year); not a piece on its own; the owner is e-mailed as from the page |
+| `POST /api/v1/samples/{id}/visibility` | `personal`, `team` or `public` |
+| `POST /api/v1/samples/{id}/shares` · `/shares/{user}/delete` | share with `user`, `access` view or edit; stop sharing |
+| `GET /api/v1/activity?action=&target=&actor=&since=&until=&limit=` | the activity log, newest first (`target`: text in it, e.g. a sample ID; dates YYYY-MM-DD; at most 1000) |
+| `GET /api/v1/studies` · `/studies/{id}` | every study in short; one study's whole record (its `study.json`) |
+| `POST /api/v1/studies` · `/studies/{id}` · `/studies/{id}/delete` | create (`title`, `description`, `repo_url`, `visibility`, `status`, `owners`: none = the key's admin); change what is sent; delete with `confirm=<its id>` |
+| `POST /api/v1/studies/{id}/samples` · `/samples/{sample id}/delete` | add samples (`samples`: ids or IDs, comma-separated; reports those already in or not found); take one out |
+| `POST /api/v1/studies/{id}/owners` · `/owners/{user}/delete` | add a co-owner; remove one (never the last) |
+| `POST /api/v1/studies/{id}/notes` · `/notes/{note id}` · `/notes/{note id}/delete` | a note (`noted_on`, `title`, `text` in Markdown, `about`: `sample:<id>` / `step:<id>` / `analysis:<id>` / `reference:<id>`, files as `photos` / `files`, a photo shown where the text has `![alt](pasted:<file name>)`); change what is sent and add files; delete |
 
 For example, with the key in an environment variable:
 
