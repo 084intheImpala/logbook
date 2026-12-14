@@ -167,7 +167,7 @@
         {# One item: admins land on the Inbox (everyone's, badge = open ones), others on their own (badge = replies) #}
         <a href="{% if current_user.is_admin %}/admin/suggestions{% else %}/suggestions{% if not request.url.path.startswith('/suggestions') %}?page={{ request.url.path|urlencode }}{% endif %}{% endif %}"
            class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith(('/suggestions', '/admin/suggestions')) %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
-          <span class="w-4 text-center">💡</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
           {{ _("Suggestions") }}
           {% if current_user.suggestion_badge %}<span class="ml-auto min-w-5 h-5 px-1.5 rounded-full {% if current_user.is_admin %}bg-red-500{% else %}bg-blue-600{% endif %} text-white text-[11px] font-bold flex items-center justify-center">{{ current_user.suggestion_badge }}</span>{% endif %}
         </a>

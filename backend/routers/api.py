@@ -411,24 +411,38 @@ async def add_opportunity(request: Request, db: AsyncSession = Depends(get_db), 
 
 
 @router.post("/opportunities/{opportunity_id}")
-async def edit_opportunity(opportunity_id: int, kind: str | None = Form(None), audience: str | None = Form(None),
-                           fields: str | None = Form(None), tags: str | None = Form(None),
-                           db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
-    """Set its `kind` (one of OPPORTUNITY_KINDS), `audience` and `fields` (comma-separated keys:
-    several may apply), and/or free `tags` (comma-separated). Each one sent replaces what was
-    there (empty clears it); what isn't sent stays."""
+async def edit_opportunity(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db)):
+    """Change what is sent, as on the form: `title`, `url`, `kind` (one of OPPORTUNITY_KINDS),
+    `organiser`, `deadline` / `starts_on` / `ends_on` (YYYY-MM-DD), `location`, `funding`,
+    `description` (Markdown), `audience` and `fields` (comma-separated keys: several may apply),
+    `tags` (comma-separated). Each one sent replaces what was there (empty clears it, but a title
+    is needed); what isn't sent stays. A link another opportunity has is refused (409) unless
+    `duplicate_ok=true`."""
     o = await opportunity_routes._get(db, opportunity_id)
-    if kind is not None:
-        if kind not in OPPORTUNITY_KINDS:
+    form = await request.form()
+    values = opportunity_routes._values(o)
+    values.update({k: str(form[k]) for k in OPPORTUNITY_TEXT if k in form})
+    if "kind" in form:
+        if form["kind"] not in OPPORTUNITY_KINDS:
             raise HTTPException(status_code=400, detail=f"kind is one of: {', '.join(OPPORTUNITY_KINDS)}")
-        o.kind = kind
-    if audience is not None:
-        o.audience = _keys(audience, OPPORTUNITY_AUDIENCES, "audience")
-    if fields is not None:
-        o.fields = _keys(fields, OPPORTUNITY_FIELDS, "fields")
-    if tags is not None:
-        o.tags = opportunity_routes.clean_tags(tags)
+        values["kind"] = str(form["kind"])
+    for name, allowed in (("audience", OPPORTUNITY_AUDIENCES), ("fields", OPPORTUNITY_FIELDS)):
+        if name in form:
+            values[name] = [k for k in (_keys(str(form[name]), allowed, name) or "").split(",") if k]
+    lists = {name: values.pop(name) for name in ("audience", "fields")}
+    old_url = o.url
+    _, error = opportunity_routes._read(
+        MultiDict(list(values.items()) + [(name, k) for name, ks in lists.items() for k in ks]), request, o, tr=_tr)
+    if error:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail=error)
+    if (o.url != old_url and str(form.get("duplicate_ok") or "").lower() != "true"
+            and (taken := await opps.link_taken(db, o.url, exclude_id=o.id))):
+        detail = f"This link is already here: {taken.title} (id {taken.id})."
+        await db.rollback()
+        raise HTTPException(status_code=409, detail=detail)
     await db.commit()
+    await db.refresh(o)
     return _opportunity(o)
 
 

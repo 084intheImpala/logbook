@@ -597,3 +597,29 @@ def test_keeping_a_study(key, admin, world):
     assert c.post(f"/api/v1/studies/{sid}/delete").status_code == 400
     assert c.post(f"/api/v1/studies/{sid}/delete", data={"confirm": str(sid)}).json()["ok"]
     assert c.get(f"/api/v1/studies/{sid}").status_code == 404
+
+
+def test_changing_any_field_of_an_opportunity(key):
+    c = _api(key)
+    school = _opportunity(title="API school to fill in", kind="school", url="https://example.org/fill-in",
+                          fields="fusion", tags="kept")
+    other = _opportunity(title="API other", url="https://example.org/taken")
+    r = c.post(f"/api/v1/opportunities/{school}", data={
+        "funding": "No fee; grants for students", "deadline": "2027-03-01", "starts_on": "2027-05-03",
+        "ends_on": "2027-05-07", "location": "Trieste", "description": "**Apply** early."})
+    assert r.status_code == 200, r.text
+    o = r.json()
+    assert o["funding"] == "No fee; grants for students" and o["deadline"] == "2027-03-01"
+    assert o["starts_on"] == "2027-05-03" and o["location"] == "Trieste" and o["description"] == "**Apply** early."
+    assert o["title"] == "API school to fill in" and o["kind"] == "school"          # what wasn't sent stays
+    assert o["fields"] == ["fusion"] and o["tags"] == ["kept"] and o["url"] == "https://example.org/fill-in"
+    assert c.post(f"/api/v1/opportunities/{school}", data={"funding": ""}).json()["funding"] is None
+    assert c.post(f"/api/v1/opportunities/{school}", data={"title": " "}).json()["detail"] == "The opportunity needs a title."
+    assert c.post(f"/api/v1/opportunities/{school}", data={"ends_on": "2027-01-01"}).json()["detail"] == "It can't end before it starts."
+    assert c.post(f"/api/v1/opportunities/{school}", data={"deadline": "soon"}).status_code == 400
+    assert c.post(f"/api/v1/opportunities/{school}", data={"url": "https://example.org/taken"}).status_code == 409
+    assert c.post(f"/api/v1/opportunities/{school}", data={"url": "https://example.org/taken",
+                                                        "duplicate_ok": "true"}).json()["url"] == "https://example.org/taken"
+    after = c.get("/api/v1/opportunities?status=pending").json()["opportunities"]
+    assert [x["title"] for x in after if x["id"] == school] == ["API school to fill in"]   # nothing half-saved
+    assert other
