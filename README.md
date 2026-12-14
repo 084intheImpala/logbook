@@ -223,7 +223,7 @@ they were cut from.
 
 Everyone sets their display name and initials (2–4 letters, unique) on first
 login; they're asked again until they do. Once someone has samples, only an
-admin can change their initials (Configurations → Users).
+admin can change their initials (Configurations → Users & teams).
 
 ### Sample types
 
@@ -683,7 +683,7 @@ Unknown fields are errors, so typos don't get lost.
 | `performed_at` | `YYYY-MM-DD`; leave it out if the day isn't known (say what is known in the notes). |
 | `performed_by` | A username (the entry is then linked to them), or any name for someone without an account. |
 | `location`, `notes` | As on the form. |
-| `parameters` | The type's parameters by key, as stored (see [Steps and analyses: parameters](#steps-and-analyses-parameters) and *Configurations → Step types*): numbers can be typed with a decimal comma, durations as minutes or `min:ss`, tick boxes as `true`, modes as `{"mode": {"sub-key": value}}`. Keys the type doesn't have are kept as extra parameters, with a warning. New dropdown values are added to their lists. |
+| `parameters` | The type's parameters by key, as stored (see [Steps and analyses: parameters](#steps-and-analyses-parameters) and *Configurations → Step & analysis types*): numbers can be typed with a decimal comma, durations as minutes or `min:ss`, tick boxes as `true`, modes as `{"mode": {"sub-key": value}}`. Keys the type doesn't have are kept as extra parameters, with a warning. New dropdown values are added to their lists. |
 | `procedure` | The title of the procedure followed. |
 | `files` | Files for the entry, as for the sample. |
 | `ref`, `on`, `partial` | Depositions only: `ref` names a deposition so a later one (on this sample or a piece cut after it) can sit on it with `"on": "<ref>"`; `"on": "substrate"` puts it on the bare substrate; `partial` makes it cover only part (see [Layers](#layers)). |
@@ -944,8 +944,8 @@ e-mail, and the old booker is told theirs was cancelled. The sample page has a
 **Bookings** row listing the bookings that name the sample, with **Book
 equipment for it**.
 
-**Equipment.** Admins keep the list under **Admin → Equipment for the
-calendar** (`/admin/equipment`, `routers/equipment.py`): name, where it is,
+**Equipment.** Admins keep the list under **Configurations → Equipment**
+(`/admin/equipment`, `routers/equipment.py`): name, where it is,
 who is responsible, colour, notes, and **Can be booked at weekends**. Without
 that tick, no booking on it may take in any of a Saturday or Sunday (ending at
 Saturday 00:00 is fine): the form says so. The Agilent B1500A starts without
@@ -1162,9 +1162,9 @@ admin input, in three tiers:
 | **Coordinator** (of one team) | Has the **owner's rights on every sample owned by a member of their team**: view, edit, share, change visibility, delete, and hand to another member of the team (straight away, no confirmation). Sees their members' studies, even personal ones (not their personal procedures). Answers proposals and access requests (below). On the **My team** page: adds people who have no team, removes members (not coordinators), creates accounts for new members (they join the team and get the usual welcome email; or, without an email, an account for someone who has left, see below) and resets members' passwords. |
 | **Member** | Their own samples, anything shared with them, what a sample's visibility shows them, and *proposing* entries on teammates' samples. |
 
-Admins manage teams under *Configurations → Teams*. When an admin creates an account
+Admins manage teams under *Configurations → Users & teams*. When an admin creates an account
 (*Create new user*), they pick its **Team** and the new person is in it straight away (preselected when
-there is only one team; *— no team —* leaves them without one). **Send a message** (Configurations) emails everyone, one team's
+there is only one team; *— no team —* leaves them without one). **Send a message** (Configurations → Users & teams) emails everyone, one team's
 members or one person, each with their own copy; it needs email configured. People normally belong to
 one team; the data model allows several, and a coordinator's rights apply to
 each team they coordinate. Management actions (deleting or handing over
@@ -1255,7 +1255,7 @@ A JSON API at `/api/v1` (`routers/api.py`) lets a program (an AI assistant
 preparing an import, a script) work with the logbook in an admin's name.
 **Only admins can use it**: nobody else can make API requests at all.
 
-**Keys.** An admin makes a key under **Admin → API keys** (`/admin/api-keys`,
+**Keys.** An admin makes a key under **Configurations → API keys** (`/admin/api-keys`,
 `routers/api_keys.py`): a name (what it is for) and, if wanted, an expiry
 date. The key (`lbk_…`) is shown **once**; only its SHA-256 is stored
 (`api_keys` table, migration `0033`). The page lists each key's start, when
@@ -1391,7 +1391,7 @@ entries table.
 **Columns** above the table picks which parameter columns are shown (and
 where, performed by, notes). The choice is remembered per technique in each
 person's browser (`localStorage`), so everyone keeps their own.
-Admins can download the whole database from the admin page. The CSV has one row per step/analysis, with a
+Admins can download the whole database with *Export full database (CSV)*, at the end of the Configurations tabs. The CSV has one row per step/analysis, with a
 `param:<key>` column per parameter.
 
 ### Steps and analyses: parameters
@@ -1629,7 +1629,11 @@ its run from the edit form instead.
 
 ## Adding or changing a step / analysis type
 
-Admins manage types under **Configurations**: add, edit (name, description,
+**Configurations** (admins) has a tab per page: *Users & teams* (`/admin/`), *Step & analysis
+types* (`/admin/types`), *Equipment* (`/admin/equipment`) and *API keys* (`/admin/api-keys`), with *Export full
+database (CSV)* at the end (`admin/_tabs.html`, using the shared `_tabs.html` macro).
+
+Admins manage types under **Configurations → Step & analysis types**: add, edit (name, description,
 where it's usually done, schema) or delete (only when unused). Editing a schema never changes stored
 data: values whose field was removed stay on existing entries and are still
 shown. Each type has a `parameter_schema`, a JSON list of fields. Every

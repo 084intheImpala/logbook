@@ -133,4 +133,7 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
 - **Sidebar** (`base.html`): grouped by topic, Samples / Lab / For you / Admin, Suggestions at the bottom; "Catalogue" is one
   item for the reference lists (Substrates, Partners), a tab each (`_catalogue_tabs.html` + `CATALOGUE_PATHS`); New Sample,
   Import and Add files are buttons on the Samples page, not tabs (`tests/test_sidebar.py`).
+- **Tabs** (`_tabs.html` macro `tabs(items, heading, extra)`): pages that are one of several share a tab strip.
+  Configurations (`admin/_tabs.html`): Users & teams `/admin/`, Step & analysis types `/admin/types` (type edits
+  redirect there, `admin.TYPES`), Equipment, API keys; the full CSV export at its end.
 - **Backup**: each sample's `sample.json` is rewritten next to its files in `uploads/` (`sample_backup.py`).

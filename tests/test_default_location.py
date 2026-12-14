@@ -72,7 +72,7 @@ def test_admin_sets_the_place(world):
     admin = world.user("place-admin", admin=True)
     raman = _type(AnalysisType, "Raman")
     client = world.client(admin)
-    assert 'name="default_location"' in client.get("/admin/").text
+    assert 'name="default_location"' in client.get("/admin/types").text
     r = client.post(f"/admin/analysis-types/{raman.id}/edit", data={
         "name": "Raman", "description": raman.description or "", "default_location": "FCUL",
         "parameter_schema_json": json.dumps(raman.parameter_schema)})

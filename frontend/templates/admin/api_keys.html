@@ -2,7 +2,7 @@
 {% block title %}{{ _("API keys") }} — Logbook{% endblock %}
 {% block content %}
 {% set input_cls = "border border-gray-300 rounded px-2 py-1.5 text-sm bg-white" %}
-<div class="text-xs text-gray-400 mb-4"><a href="/admin/" class="hover:underline">{{ _("Admin") }}</a> / {{ _("API keys") }}</div>
+{% include "admin/_tabs.html" %}
 <h1 class="text-2xl font-bold mb-1">{{ _("API keys") }}</h1>
 <p class="text-sm text-gray-500 mb-6 max-w-3xl">{{ _("A key lets a program (an AI assistant, a script) use the logbook's API in your name: find samples, check and run imports, answer approvals, review opportunities, make manifestos. Only admins can have keys, and a key stops working as soon as its owner is no longer an admin. Everything done with a key is in the activity log, with the key's name.") }}</p>
 

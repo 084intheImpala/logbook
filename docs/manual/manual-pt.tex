@@ -234,7 +234,7 @@ projetos, que são colaboradores externos). Foram pensadas para funcionar quase
 sem intervenção dos administradores, em três níveis:
 \begin{itemize}
   \item \textbf{Administrador:} tudo. Só os administradores criam, renomeiam e
-        apagam equipas (em \menu{Configurações}, \ui{Equipas}), nomeiam e
+        apagam equipas (em \menu{Configurações} $\rightarrow$ \ui{Utilizadores e equipas}), nomeiam e
         retiram coordenadores, mudam pessoas de equipa, alteram IDs de amostras
         e editam tipos de entrada e listas.
   \item \textbf{Coordenador} (de uma equipa): tem os \emph{direitos do
@@ -1426,28 +1426,25 @@ quando o fizerem, e pode responder de volta.
 \label{sec:admin}
 %=====================================================================
 
-As \menu{Configurações} têm estas partes.
+As \menu{Configurações} têm um separador por parte, e no fim
+\ui{Exportar a base de dados completa (CSV)}: tudo, independentemente da partilha.
 
 \begin{description}
-  \item[Utilizadores] Criar contas (a palavra-passe temporária é enviada
+  \item[Utilizadores e equipas] Criar contas (a palavra-passe temporária é enviada
     por email, ou mostrada no ecrã se o email não estiver configurado; em
     \ui{Equipa} escolhe-se a equipa onde a pessoa entra logo, já escolhida
     quando só há uma; sem email, uma conta para quem já saiu, com nome e
     iniciais, em que ninguém entra),
     repor palavras-passe, tornar ou deixar de ser administrador, alterar o
-    nome ou as iniciais de alguém, eliminar utilizadores.
-  \item[Tipos de passo de processo / Tipos de análise] Acrescentar, editar
+    nome ou as iniciais de alguém, eliminar utilizadores; enviar uma mensagem;
+    criar, renomear e apagar equipas e escolher os seus coordenadores.
+  \item[Tipos de passo e de análise] Acrescentar, editar
     ou eliminar (quando não estão em uso) tipos. \ui{Feito normalmente em}
     é o local com que começa o \ui{Onde} de um registo novo desse tipo.
     Cada tipo tem um
     \emph{esquema de parâmetros}: uma lista JSON de campos. Editá-lo nunca
     altera os dados já guardados.
-  \item[Exportar a base de dados completa (CSV)] Tudo, independentemente
-    da partilha.
-  \item[Oportunidades e caixa de correio] Quem revê as oportunidades e que
-    administradores recebem os emails reencaminhados pelo logbook
-    (Secção~\ref{sec:opportunities}).
-  \item[Equipamentos do calendário] Os equipamentos que se podem reservar no
+  \item[Equipamento] Os equipamentos que se podem reservar no
     \menu{Calendário} (Secção~\ref{sec:calendar}): nome, onde está, o
     responsável (que pode alterar ou cancelar qualquer reserva dele), cor,
     notas e \ui{Pode ser reservado ao fim de semana}. Sem esta opção nenhuma
@@ -1463,7 +1460,7 @@ marque-as como resolvidas ou reabra-as.
 
 \subsection{Enviar mensagens aos utilizadores}
 
-Em \ui{Enviar uma mensagem}, nas \menu{Configurações}, escolha \ui{Todos}, uma
+Em \ui{Enviar uma mensagem}, em \menu{Configurações} $\rightarrow$ \ui{Utilizadores e equipas}, escolha \ui{Todos}, uma
 equipa (todos os seus membros) ou uma pessoa, escreva o assunto e a mensagem e clique em \ui{Enviar}. Cada
 pessoa recebe a sua própria cópia, por isso os endereços não são mostrados
 aos outros. Requer o email configurado e só chega a utilizadores com
