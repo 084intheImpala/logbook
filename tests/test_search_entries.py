@@ -55,14 +55,14 @@ def test_entries_are_listed_newest_first_with_their_parameters(world):
     hidden = world.sample(world.user("search-list-other"))   # someone else's, private
     _deposit(world.client(run(_owner(hidden))), hidden, deposition_rate="99", target="Secret")
 
-    html = client.get("/search", params={"technique": "Deposition"}).text
+    html = client.get("/samples/", params={"show": "all", "technique": "Deposition"}).text
     section = _entries(html)
     assert "Taxa de deposição" in section and "Potência" in section
     assert section.index(">7.5 nm/min (introduzida)<") < section.index(">5 nm/min (introduzida)<")
     assert ">100 W<" in section and "99 nm/min" not in section
     assert "Secret" not in html   # not offered as a filter value either
     assert 'class="col-box" value="deposition_rate"' in section and 'data-col="power"' in section
-    assert 'id="technique-entries"' not in client.get("/search").text
+    assert 'id="technique-entries"' not in client.get("/samples/?show=all").text
 
 
 def test_parameter_filters_narrow_entries_and_samples(world):
@@ -73,21 +73,21 @@ def test_parameter_filters_narrow_entries_and_samples(world):
     _deposit(client, ga_low, target="Ga2O3", power="60", deposition_rate="2")
     _deposit(client, other, target="ZnO", power="120", deposition_rate="9")
 
-    html = client.get("/search", params={"technique": "Deposition"}).text
+    html = client.get("/samples/", params={"show": "all", "technique": "Deposition"}).text
     assert '<option value="Ga2O3"' in html and '<option value="ZnO"' in html
 
-    html = client.get("/search", params={"technique": "Deposition", "pf.target": "ga2o3"}).text
+    html = client.get("/samples/", params={"show": "all", "technique": "Deposition", "pf.target": "ga2o3"}).text
     section, samples = _entries(html), _samples_list(html)
     assert ">6 nm/min (introduzida)<" in section and ">2 nm/min (introduzida)<" in section and "9 nm/min" not in section
     assert ga.code in samples and ga_low.code in samples and other.code not in samples
     assert "1 filtro ativo" in html
 
-    html = client.get("/search", params={"technique": "Deposition", "pf.target": "Ga2O3", "min.power": "100"}).text
+    html = client.get("/samples/", params={"show": "all", "technique": "Deposition", "pf.target": "Ga2O3", "min.power": "100"}).text
     section = _entries(html)
     assert ">6 nm/min (introduzida)<" in section and "2 nm/min" not in section
     assert ">20 sccm<" in section   # gas flow shown on the row
 
-    html = client.get("/search", params={"technique": "Deposition", "pf.target": "Ga2O3", "max.power": "10"}).text
+    html = client.get("/samples/", params={"show": "all", "technique": "Deposition", "pf.target": "Ga2O3", "max.power": "10"}).text
     assert "Nenhuma corresponde a estes parâmetros." in html
 
     csv = client.get("/search/export.csv", params={"technique": "Deposition", "pf.target": "Ga2O3",
@@ -101,7 +101,7 @@ def test_a_sample_with_only_some_matching_entries_shows_only_those(world):
     stack = world.sample(owner)
     _deposit(client, stack, target="Ga2O3", deposition_rate="6")
     _deposit(client, stack, target="ZnO", deposition_rate="9")
-    section = _entries(client.get("/search", params={"technique": "Deposition", "pf.target": "Ga2O3"}).text)
+    section = _entries(client.get("/samples/", params={"show": "all", "technique": "Deposition", "pf.target": "Ga2O3"}).text)
     assert ">6 nm/min (introduzida)<" in section and "9 nm/min" not in section
 
 
@@ -117,7 +117,7 @@ def test_entry_rows_have_tick_boxes_for_their_samples(world):
     _deposit(client, sample, "2026-02-01", power="90")
     _deposit(client, other, "2026-02-02", power="95")
 
-    html = client.get("/search", params={"technique": "Deposition", "sel": [str(sample.id)]}).text
+    html = client.get("/samples/", params={"show": "all", "technique": "Deposition", "sel": [str(sample.id)]}).text
     entries = html[html.index('id="technique-entries"'):html.index("</section>", html.index('id="technique-entries"'))]
     assert 'class="sleeve-all"' in entries
     assert f'name="ids" value="{sample.id}" class="sleeve-box"' in entries

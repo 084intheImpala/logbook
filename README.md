@@ -286,7 +286,7 @@ entered, so each is spelled the same way. The code (2–6 letters or digits)
 works like a researcher's initials in sample IDs, so it can't be anyone's
 initials (and initials can't be a project's code). It's fixed once a sample
 uses it. Anyone can add a project; whoever added it and admins can edit it,
-and a project with samples can't be deleted. Search can group results by
+and a project with samples can't be deleted. Searching on the Samples page can group results by
 project, and the CSV has `project` and `institution` columns.
 
 ### Timeline
@@ -1188,7 +1188,7 @@ dates and files of all its steps and analyses, not only the list of steps.
 lets the person delete the sample or manage its sharing.
 
 Owners share from the **Sharing** panel on a sample's page, or select
-several samples on the **Search** page and share them at once (the same tick
+several samples in the search results on the **Samples** page and share them at once (the same tick
 boxes as the Manifesto; ticked samples you don't own are skipped). Each share
 is **View** (read details and download files) or **Edit** (also add and
 change steps, analyses and files). Only the owner, an admin or a coordinator
@@ -1278,7 +1278,7 @@ API is used from outside the lab network: the key travels in a header.
 | Request | |
 |---|---|
 | `GET /api/v1/me` | whose key it is |
-| `GET /api/v1/samples?q=&material=&investigator=&sample_type=&technique=&tag=&study=` | samples found as on the Search tab (`q`: words anywhere; the rest exact, any case; `study`: its id) |
+| `GET /api/v1/samples?q=&material=&investigator=&sample_type=&technique=&tag=&study=` | samples found as when searching on the Samples page, among all samples (`q`: words anywhere; the rest exact, any case; `study`: its id) |
 | `GET /api/v1/samples/options` | the values those filters can take (researchers, materials, techniques, tags, studies) |
 | `GET /api/v1/samples/{id}` | the sample's whole record: the same document as its `sample.json` |
 | `GET /api/v1/manifesto?ids=1&ids=2&title=` | the link to the manifesto of those samples, to open and print (the browser lays it out) |
@@ -1331,13 +1331,25 @@ Parameter labels (Method, Duration, …) are translated. Dark
 mode remaps the Tailwind colour classes in `base.html`, so a page using a new
 colour may need a line there.
 
-## Search and export
+## The Samples page: mine, all, search and export
 
-The **Search** tab filters samples by free text, researcher, sample type,
+The **Samples** page opens on **My samples**: the ones you own, those owned by
+a team you're in, and those shared with you with **Edit** (an admin's or
+coordinator's rights over other people's samples don't count, nor ownerless
+samples open to everyone). **All samples** lists every one; the counts are on
+the two buttons, and switching keeps what you searched for and what you
+ticked (`/samples/?show=mine|all`, `auth.is_mine`). With nothing searched for
+the samples are a tree, pieces under the sample they were cut from.
+
+Search is on the same page (there is no separate Search tab any more; old
+`/search?…` links land on the Samples page with *All samples*). The box at
+the top searches free text; **More filters** opens the rest. Once anything is
+searched for, the page lists the results instead of the tree, among your
+samples or all of them as chosen above. It filters samples by free text, researcher, sample type,
 material, technique, tag and study (the studies you can see; the samples in
 the study itself, not pieces cut from them; a **Study** column lists them), and groups results by researcher, year, type,
 material, technique or tag. **Export results
-(CSV)** downloads the matching samples, with details left blank for
+(CSV)** downloads the matching samples (yours or all, as shown), with details left blank for
 samples you can't view. Free-text search only matches details you can see.
 Filtering by a technique also lists that technique's entries on the matching
 samples above them, newest first (undated ones last): date, sample, one
@@ -1463,8 +1475,8 @@ depositions go by the measured rate (Use the last known rate, the rate plot)
 when there is one, else the typed one.
 
 **Rate history.** The plot of the rate over time, one line per machine,
-target, gas (atmosphere), gas flow and power (case aside), is on the search
-page (Search by technique: Deposition); the sample page only lists the
+target, gas (atmosphere), gas flow and power (case aside), is on the Samples
+page when searching by technique (More filters → Technique: Deposition); the sample page only lists the
 measurements and their average. Undated depositions aren't drawn.
 `backend/deposition_rate.py` (the conditions are `CONDITION_KEYS`, the steps
 that keep the thickness `THICKNESS_KEEPING_STEPS`), `backend/rate_plot.py`,
@@ -1535,8 +1547,8 @@ listing them, tick them on
 the **Samples** list or in the search results (the box in the header ticks
 all shown; ticking a sample also ticks the pieces cut from it, and theirs, that
 are on the page, even collapsed ones, and unticking it unticks them) and click **Manifesto** at the top, next to **Import** /
-**Export results (CSV)**. On the search page the ticks survive a new search
-(and **Clear**): samples ticked earlier that the new search doesn't find are
+**Export results (CSV)**. The ticks survive a new search
+(and **Clear**, and switching between My samples and All samples): samples ticked earlier that the new search doesn't find are
 listed above the results under *Also selected (from earlier searches)*, still
 ticked, so you can gather samples from several searches (query parameter `sel`).
 It opens one A4 page with a compact block per sample, in ID order, pieces

@@ -48,7 +48,7 @@ def test_everyone_still_sees_the_summary(world, lab):
 
 def test_search_follows_visibility(world, lab):
     sample, _ = make(world, lab, "team")
-    q = f"/search?q={SECRET}"
+    q = f"/samples/?show=all&q={SECRET}"
     assert sample.code in lab["clients"]["mate"].get(q).text
     assert sample.code not in lab["clients"]["outsider"].get(q).text
 

@@ -140,13 +140,13 @@ def test_performer_cannot_open_files_of_other_entries(cast):
 # ── Search and lists ─────────────────────────────────────────────────────────
 
 def test_search_does_not_reveal_hidden_details(cast):
-    q = f"/search?q={SECRET}"
+    q = f"/samples/?show=all&q={SECRET}"
     assert cast["sample"].code in get(cast, "owner", q).text
     assert cast["sample"].code not in get(cast, "stranger", q).text
 
 
 def test_search_finds_summary_fields_for_everyone(cast):
-    assert cast["sample"].code in get(cast, "stranger", f"/search?q={cast['sample'].code}").text
+    assert cast["sample"].code in get(cast, "stranger", f"/samples/?show=all&q={cast['sample'].code}").text
 
 
 # ── Samples without an owner stay open ───────────────────────────────────────

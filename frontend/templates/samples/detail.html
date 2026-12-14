@@ -131,7 +131,7 @@
 
     {% if sample.tags %}
     <div class="flex flex-wrap gap-1 mt-2">
-      {% for t in sample.tags %}<a href="/search?tag={{ t|urlencode }}" class="bg-gray-100 hover:bg-gray-200 text-gray-600 text-xs px-2 py-0.5 rounded-full">{{ t }}</a>{% endfor %}
+      {% for t in sample.tags %}<a href="/samples/?tag={{ t|urlencode }}&amp;show=all" class="bg-gray-100 hover:bg-gray-200 text-gray-600 text-xs px-2 py-0.5 rounded-full">{{ t }}</a>{% endfor %}
     </div>
     {% endif %}
     {% if can_view and sample.description %}

@@ -103,12 +103,11 @@ A barra lateral à esquerda (um botão de menu no telemóvel) tem:
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}lX@{}}
 \toprule
-\menu{Amostras}       & Todas as amostras do laboratório, das mais recentes para as mais antigas, com os pedaços agrupados sob a amostra de que foram cortados. \\
+\menu{Amostras}       & As suas amostras (ou todas as do laboratório), das mais recentes para as mais antigas, com os pedaços agrupados sob a amostra de que foram cortados; também onde se pesquisa, agrupa, partilha e exporta (Secção~\ref{sec:search}). \\
 \menu{Estudos}        & Estudos que reúnem várias amostras, referências e notas (Secção~\ref{sec:studies}). \\
 \menu{Procedimentos}  & Como cada pessoa faz uma técnica, passo a passo (Secção~\ref{sec:procedures}). \\
 \menu{Calendário}     & Reservar tempo nos equipamentos (Secção~\ref{sec:calendar}). \\
 \menu{Oportunidades}  & Escolas, bolsas, concursos e acesso a outros laboratórios (Secção~\ref{sec:opportunities}). \\
-\menu{Pesquisa}       & Filtrar, agrupar, partilhar e exportar amostras. \\
 \menu{Adicionar ficheiros} & Juntar as mesmas fotografias ou ficheiros a várias entradas de uma vez (Secção~\ref{sec:files}). \\
 \menu{Substratos}     & A biblioteca partilhada de substratos a partir dos quais se fazem as amostras. \\
 \menu{Parceiros}      & Projetos e colaborações com outras instituições, e fornecedores de amostras comerciais. \\
@@ -386,8 +385,8 @@ numa caixa) com uma folha que as lista, marque-as na lista \menu{Amostras} ou no
 marca também os pedaços cortados dela, e os pedaços destes, que estejam na
 página, mesmo os escondidos, e desmarcá-la desmarca-os) e carregue em
 \ui{Manifesto}, no topo, ao lado de \ui{Importar} ou de
-\ui{Exportar resultados (CSV)}. Na pesquisa, as marcas mantêm-se ao pesquisar
-outra vez (e em \ui{Limpar}): as amostras marcadas antes que a nova pesquisa não
+\ui{Exportar resultados (CSV)}. As marcas mantêm-se ao pesquisar
+outra vez (e em \ui{Limpar}, e ao mudar entre \ui{As minhas} e \ui{Todas}): as amostras marcadas antes que a nova pesquisa não
 encontra aparecem por cima dos resultados, em \ui{Também selecionadas (de
 pesquisas anteriores)}, ainda marcadas, para juntar amostras de várias pesquisas. Abre-se uma folha A4 com um bloco
 compacto por amostra, por ordem de ID, com os pedaços agrupados sob a
@@ -519,7 +518,7 @@ taxa da deposição na pesquisa, e o cartão indica-a por baixo da medida. As
 deposições seguintes usam a taxa medida (\ui{Usar a última taxa conhecida}, o
 gráfico da taxa) quando a há, senão a introduzida.
 
-O gráfico da taxa ao longo do tempo está na pesquisa (Secção~\ref{sec:search}),
+O gráfico da taxa ao longo do tempo aparece ao pesquisar por técnica em \menu{Amostras} (Secção~\ref{sec:search}),
 não no cartão da deposição.
 
 \textbf{Camadas.} Numa amostra de filme fino, por cima da cronologia aparece o
@@ -991,7 +990,7 @@ com\ldots}, a pessoa, e \ui{Ver} ou \ui{Editar}:
   \item[Editar] Também acrescentar e alterar passos, análises e ficheiros.
 \end{description}
 
-Para partilhar muitas amostras de uma vez, vá a \menu{Pesquisa}, marque as
+Para partilhar muitas amostras de uma vez, pesquise-as em \menu{Amostras}, marque as
 amostras (as mesmas caixas do manifesto; as que não são suas são ignoradas) e use \ui{Partilhar as
 amostras selecionadas com}. Só o responsável ou um administrador pode
 alterar a partilha ou eliminar uma amostra.
@@ -1339,10 +1338,23 @@ lembrete para o criar. Estes passos estão também em \ui{Oportunidades e caixa
 de correio}, nas \menu{Configurações}, em \ui{Como acrescentar mais fontes}.
 
 %=====================================================================
-\section{Pesquisa e exportação}\label{sec:search}
+\section{Amostras: as minhas, todas, pesquisa e exportação}\label{sec:search}
 %=====================================================================
 
-A \menu{Pesquisa} filtra as amostras por texto livre, investigador, tipo de
+A página \menu{Amostras} abre em \ui{As minhas}: as amostras de que é
+responsável, as da sua equipa e as partilhadas consigo para \emph{editar}
+(os direitos de um administrador ou coordenador sobre as amostras dos outros
+não contam, nem as amostras sem responsável abertas a todos). \ui{Todas}
+mostra todas as amostras do laboratório; os botões indicam quantas há em cada
+caso, e mudar de um para o outro mantém o que pesquisou e o que marcou. Sem
+nada pesquisado, as amostras aparecem em árvore, com os pedaços sob a amostra
+de que foram cortados.
+
+A pesquisa está na mesma página (já não há um separador \menu{Pesquisa};
+as ligações antigas abrem \menu{Amostras} em \ui{Todas}). A caixa no topo
+procura texto livre; \ui{Mais filtros} abre os outros. Assim que pesquisa
+alguma coisa, a página mostra os resultados em vez da árvore, entre as suas
+amostras ou entre todas, conforme o botão escolhido. Filtra as amostras por texto livre, investigador, tipo de
 amostra, material, técnica, etiqueta e estudo (os estudos que pode ver; as
 amostras do próprio estudo, não os pedaços cortados delas; a coluna
 \ui{Estudo} indica-os), e agrupa os resultados (por
@@ -1384,7 +1396,7 @@ Em \ui{Colunas}, por cima da tabela, escolha que colunas quer ver. A escolha
 fica guardada para cada técnica no seu navegador, por isso cada pessoa vê as
 suas.
 
-\ui{Exportar resultados (CSV)} descarrega as amostras encontradas, com uma
+\ui{Exportar resultados (CSV)} descarrega as amostras encontradas (as suas ou todas, como na página), com uma
 linha por passo ou análise e uma coluna \texttt{param:\ldots} por
 parâmetro. Abre-se no Excel, no Origin ou em Python
 (\texttt{pandas.read\_csv}). Os detalhes ficam em branco nas amostras que

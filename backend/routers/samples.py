@@ -12,10 +12,12 @@ from backend.models import (DEFAULT_VISIBILITY, SAMPLE_CONDITIONS, Sample, Sampl
                             Substrate, Project, StudySample, BookingSample, User, Suggestion, SAMPLE_TYPES, SAMPLE_TYPE_HELP, VISIBILITY, AccessRequest)
 from backend.sample_ids import next_code, piece_codes
 from backend import recode
+from backend.routers import search
 from backend.activity import log as log_activity
 from backend.utils import save_upload, chosen_files, delete_attachments_of, public_url
 from backend.auth import (require_login, load_sample, can_view, can_edit, can_edit_entry, can_propose, can_decide,
-                          coordinates_user, in_owner_team, is_coordinator_of, is_owner, is_performer, is_proposer)
+                          coordinates_user, in_owner_team, is_coordinator_of, is_mine, is_owner, is_performer,
+                          is_proposer)
 from backend import timeline as tl
 from backend.lineage import CUT_TYPE_NAME, load_sample_full, load_samples_full, load_family, pieces_of
 from backend import layers as layer_stack
@@ -69,11 +71,32 @@ async def _attachments_for(db: AsyncSession, entity_type: str, entity_ids: list[
 @router.get("/", response_class=HTMLResponse)
 async def list_samples(
     request: Request,
+    show: str = "mine",
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_login),
 ):
+    """The Samples page: the user's samples ("Mine", `auth.is_mine`, the default) or all of them; as a tree
+    (pieces under their sample) or, once something is searched for, the search results (`search.py`)."""
+    mine = show != "all"
     result = await db.execute(select(Sample).order_by(Sample.created_at.desc()))
-    samples_list = result.scalars().all()
+    all_samples = result.scalars().all()
+    mine_list = [s for s in all_samples if is_mine(current_user, s)]
+    samples_list = mine_list if mine else all_samples
+    context = {
+        "request": request,
+        "show": "mine" if mine else "all",
+        "n_mine": len(mine_list),
+        "n_all": len(all_samples),
+        "to_confirm": [s for s in all_samples if s.owner_id == current_user.id and s.requested_by_id],
+        "flash": request.session.pop("flash", None),
+        "can_view": can_view,
+        "current_user": current_user,
+        "searching": search.has_filters(request.query_params),
+    }
+    if context["searching"]:
+        context |= await search.search_context(request, db, current_user, mine)
+        return templates.TemplateResponse("samples/list.html", context)
+
     by_id = {s.id: s for s in samples_list}
     parent_of = dict((await db.execute(
         select(Sample.id, ProcessStep.sample_id).join(ProcessStep, Sample.cut_step_id == ProcessStep.id)
@@ -95,15 +118,13 @@ async def list_samples(
     for s in samples_list:
         if parent_of.get(s.id) not in by_id:
             add(s, [])
-    return templates.TemplateResponse("samples/list.html", {
-        "request": request,
-        "samples": samples_list,
-        "rows": rows,
-        "to_confirm": [s for s in samples_list if s.owner_id == current_user.id and s.requested_by_id],
-        "flash": request.session.pop("flash", None),
-        "can_view": can_view,
-        "current_user": current_user,
-    })
+    # Ticked before switching Mine / All or clearing a search: still ticked
+    selected_ids = list(dict.fromkeys(int(i) for i in request.query_params.getlist("sel") if i.isdigit()))
+    context |= {"samples": samples_list, "rows": rows, "selected_ids": selected_ids, "group_by": "",
+                "group_by_options": search.GROUP_BY, "sample_types": SAMPLE_TYPES,
+                "filters": {k: "" for k in search.FILTERS},
+                "options": await search.light_options(db, current_user, all_samples)}
+    return templates.TemplateResponse("samples/list.html", context)
 
 
 # ── Deleting several samples (ticked on the list) ─────────────────────────────
@@ -1028,11 +1049,11 @@ async def share_many(
     sample_ids: list[int] = Form([]),
     user_id: int = Form(...),
     access: str = Form("view"),
-    back: str = Form("/search"),
+    back: str = Form("/samples/"),
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_login),
 ):
-    """Share several samples at once (from the search page). Samples the
+    """Share several samples at once (ticked in the search results on the Samples page). Samples the
     current user doesn't own are skipped."""
     target = await db.get(User, user_id)
     if not target:
@@ -1056,7 +1077,7 @@ async def share_many(
                       t(request, "Skipped {n} you don't own.", n=skipped))
     request.session["flash"] = msg
     # Only redirect within the app
-    return RedirectResponse(back if back.startswith("/") and not back.startswith("//") else "/search", status_code=303)
+    return RedirectResponse(back if back.startswith("/") and not back.startswith("//") else "/samples/", status_code=303)
 
 
 @router.post("/{sample_id}/timeline/move")

@@ -1,0 +1,87 @@
+{# The Samples page with nothing searched for: the samples as a tree, pieces under their sample #}
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+  <table class="w-full text-sm">
+    <thead>
+      <tr class="bg-gray-50 border-b border-gray-200">
+        <th class="w-8 pl-4"><input type="checkbox" class="sleeve-all" title="{{ _("select all shown") }}" aria-label="{{ _("select all shown") }}"></th>
+        <th class="text-left px-5 py-3 font-semibold text-gray-600">ID</th>
+        <th class="text-left px-5 py-3 font-semibold text-gray-600">{{ _("Type") }}</th>
+        <th class="text-left px-5 py-3 font-semibold text-gray-600">{{ _("Film") }}</th>
+        <th class="text-left px-5 py-3 font-semibold text-gray-600">{{ _("Substrate") }}</th>
+        <th class="text-left px-5 py-3 font-semibold text-gray-600">{{ _("Tags") }}</th>
+        <th class="text-left px-5 py-3 font-semibold text-gray-600">{{ _("Researcher") }}</th>
+        <th class="text-left px-5 py-3 font-semibold text-gray-600">{{ _("Date") }}</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-100">
+      {% for row in rows %}
+      {% set s = row.sample %}
+      <tr class="sample-row hover:bg-gray-50 {% if row.depth %}hidden bg-gray-50{% endif %}"
+          data-id="{{ s.id }}" data-ancestors="{{ row.ancestors|join(' ') }}">
+        <td class="pl-4 py-3 align-top"><input type="checkbox" form="sleeve-form" name="ids" value="{{ s.id }}" class="sleeve-box" aria-label="{{ s.title }}" data-ancestors="{{ row.ancestors|join(' ') }}" {% if s.id in selected_ids %}checked{% endif %}></td>
+        <td class="px-5 py-3" style="padding-left: {{ 1.25 + row.depth * 1.5 }}rem">
+          <div class="flex items-start gap-1.5">
+            {% if row.depth %}<span class="text-gray-300 select-none">└</span>{% endif %}
+            <div>
+              <a href="/samples/{{ s.id }}" class="font-mono font-semibold text-blue-600 hover:underline">{{ s.title }}</a>
+              {% if not can_view(current_user, s) %}<span class="text-xs text-gray-400" title="{{ _("Summary only — ask the owner to share it") }}">🔒</span>{% endif %}
+              {% if s.is_reference %}<span class="text-xs text-amber-600">{{ _("reference") }}</span>{% endif %}
+              {% if s.condition %}<span class="text-xs font-semibold text-red-600" {% if s.condition_note %}title="{{ s.condition_note }}"{% endif %}>{{ _(s.condition_label)|lower }}</span>{% endif %}
+              {% if s.label %}<div class="text-xs text-gray-600">{{ s.label }}</div>{% endif %}
+              {% if s.requested_by_id %}<div class="text-xs text-amber-600">{{ _("awaiting {name}'s confirmation", name=s.researcher) }}</div>{% endif %}
+              {% if row.pieces %}
+              <button type="button" class="piece-toggle mt-0.5 text-xs text-gray-500 hover:text-blue-600" data-id="{{ s.id }}">
+                <span class="caret inline-block w-3">▸</span>{{ _("{n} piece", n=row.pieces) if row.pieces == 1 else _("{n} pieces", n=row.pieces) }}
+              </button>
+              {% endif %}
+            </div>
+          </div>
+        </td>
+        <td class="px-5 py-3 text-gray-600 text-xs">{{ s.type_label }}{% if s.project %}<div class="text-gray-400" title="{{ s.project.name }}">{{ s.project.code }}</div>{% endif %}</td>
+        <td class="px-5 py-3 text-gray-600">{{ s.film_material or '—' }}</td>
+        <td class="px-5 py-3 text-gray-600">{{ s.substrate_material or '—' }}</td>
+        <td class="px-5 py-3">
+          {% for t in s.tags or [] %}<a href="/samples/?tag={{ t|urlencode }}&amp;show=all" class="inline-block bg-gray-100 hover:bg-gray-200 text-gray-600 text-xs px-2 py-0.5 rounded-full mr-1">{{ t }}</a>{% endfor %}
+        </td>
+        <td class="px-5 py-3 text-gray-600">{{ s.researcher or '—' }}</td>
+        <td class="px-5 py-3 text-gray-400 text-xs">{{ s.created_at.strftime('%Y-%m-%d') }}</td>
+        <td class="px-5 py-3 text-right">
+          <a href="/samples/{{ s.id }}" class="text-blue-500 hover:underline text-xs">{{ _("View →") }}</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<script>
+(function () {
+  // Pieces sit under their sample; a row shows when every sample above it is open
+  const rows = [...document.querySelectorAll('.sample-row')];
+  const toggles = [...document.querySelectorAll('.piece-toggle')];
+  const toggleAll = document.getElementById('toggle-all');
+  let open = new Set();
+  try { open = new Set(JSON.parse(localStorage.getItem('samples-open') || '[]')); } catch (e) {}
+
+  function render() {
+    rows.forEach(row => row.classList.toggle('hidden',
+      row.dataset.ancestors.split(' ').some(id => id && !open.has(id))));
+    toggles.forEach(btn => btn.querySelector('.caret').textContent = open.has(btn.dataset.id) ? '▾' : '▸');
+    if (toggleAll) {
+      const all = toggles.every(btn => open.has(btn.dataset.id));
+      toggleAll.textContent = all ? toggleAll.dataset.collapse : toggleAll.dataset.expand;
+    }
+    try { localStorage.setItem('samples-open', JSON.stringify([...open])); } catch (e) {}
+  }
+  toggles.forEach(btn => btn.addEventListener('click', () => {
+    open.has(btn.dataset.id) ? open.delete(btn.dataset.id) : open.add(btn.dataset.id);
+    render();
+  }));
+  if (toggleAll) toggleAll.addEventListener('click', () => {
+    const all = toggles.every(btn => open.has(btn.dataset.id));
+    open = all ? new Set() : new Set(toggles.map(btn => btn.dataset.id));
+    render();
+  });
+  render();
+})();
+</script>

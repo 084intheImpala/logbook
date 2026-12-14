@@ -1,14 +1,15 @@
-"""Search tab: filter samples, group the results, export them as CSV."""
+"""Searching samples (on the Samples page): filter, group the results, export them as CSV."""
 from datetime import date
 from urllib.parse import urlencode
-from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database import get_db
-from backend.models import StudySample, User, SAMPLE_TYPES
-from backend.auth import require_login, can_view, is_owner, is_performer
+from backend.models import (Analysis, AnalysisType, ProcessStep, ProcessStepType, StudySample, User,
+                            SAMPLE_TYPES)
+from backend.auth import require_login, can_view, is_mine, is_owner, is_performer
 from backend.export import samples_csv
 from backend.lineage import Family, load_samples_full
 from backend.params import describe, flatten, scalar_fields
@@ -250,10 +251,14 @@ def _int(raw) -> int | None:
         return None
 
 
-async def _search(db: AsyncSession, user, q, investigator, sample_type, material, technique, tag, study=""):
+async def _search(db: AsyncSession, user, q, investigator, sample_type, material, technique, tag, study="",
+                  mine=False):
+    """The samples found, the filters' options (from all samples) and their Family. `mine`: only
+    the user's (`auth.is_mine`), as on the Samples page's "Mine"."""
     samples = await load_samples_full(db)
     family = Family(samples)
-    results = [s for s in samples if _matches(family, s, user, q, investigator, sample_type, material, technique, tag)]
+    results = [s for s in samples if (not mine or is_mine(user, s))
+               and _matches(family, s, user, q, investigator, sample_type, material, technique, tag)]
     studies = await visible_studies(db, user)
     by_study = {st.id: st for st in studies}
     # Sample id → the studies it is in that the user can see (the Study column), by title
@@ -278,6 +283,24 @@ async def _search(db: AsyncSession, user, q, investigator, sample_type, material
     return results, options, family
 
 
+async def light_options(db: AsyncSession, user, samples) -> dict:
+    """The filters' choices for the Samples page before anything is searched: as `_search`'s, without
+    loading every timeline (techniques are the types of the entries recorded)."""
+    techniques = set()
+    for type_, entry, fk in ((ProcessStepType, ProcessStep, ProcessStep.step_type_id),
+                             (AnalysisType, Analysis, Analysis.analysis_type_id)):
+        techniques |= set((await db.execute(
+            select(type_.name).join(entry, fk == type_.id)
+            .where(entry.status == "approved", entry.planned.is_(False)).distinct())).scalars())
+    return {
+        "studies": await visible_studies(db, user),
+        "investigators": sorted({s.researcher for s in samples if s.researcher}, key=str.lower),
+        "materials": sorted({m for s in samples for m in (s.film_material, s.substrate_material) if m}, key=str.lower),
+        "techniques": sorted(techniques, key=str.lower),
+        "tags": sorted({t for s in samples for t in s.tags or []}, key=str.lower),
+    }
+
+
 def _ancestor_ids(family, sample) -> list[int]:
     """The ids of the samples `sample` was cut from: its parent, the parent's parent…"""
     ids, seen = [], {sample.id}
@@ -288,26 +311,25 @@ def _ancestor_ids(family, sample) -> list[int]:
         parent = family.parent_and_cut(parent)[0]
     return ids
 
-@router.get("/search", response_class=HTMLResponse)
-async def search_page(
-    request: Request,
-    q: str = "",
-    investigator: str = "",
-    sample_type: str = "",
-    material: str = "",
-    technique: str = "",
-    tag: str = "",
-    study: str = "",
-    group_by: str = "",
-    sel: list[str] = Query([]),
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_login),
-):
-    results, options, family = await _search(db, current_user, q, investigator, sample_type, material, technique, tag,
-                                             study)
+FILTERS = ("q", "investigator", "sample_type", "material", "technique", "tag", "study")
+
+
+def has_filters(query) -> bool:
+    """Anything searched for on the Samples page (then it lists results instead of the tree)."""
+    return any((query.get(k) or "").strip() for k in FILTERS) \
+        or any(k.startswith(("pf.", "min.", "max.")) and (v or "").strip() for k, v in query.multi_items())
+
+
+async def search_context(request: Request, db: AsyncSession, user: User, mine: bool) -> dict:
+    """The search part of the Samples page (`/samples/?q=…`): the samples found with the filters in the
+    query, grouped, the technique's entries, the ticked ones kept (`sel`); only the user's with `mine`."""
+    query = request.query_params
+    filters = {k: query.get(k, "") for k in FILTERS}
+    group_by = query.get("group_by", "")
+    results, options, family = await _search(db, user, *(filters[k] for k in FILTERS), mine=mine)
     entry_view = None
-    if technique:
-        results, entry_view = technique_view(request, family, results, current_user, technique)
+    if filters["technique"]:
+        results, entry_view = technique_view(request, family, results, user, filters["technique"])
     if group_by not in GROUP_BY:
         group_by = ""
 
@@ -321,14 +343,10 @@ async def search_page(
     else:
         groups = {"": results}
 
-    filters = {"q": q, "investigator": investigator, "sample_type": sample_type, "material": material,
-               "technique": technique, "tag": tag, "study": study}
     # Samples ticked on earlier searches stay ticked (the search form sends them back as `sel`)
     by_id = family.samples
-    selected_ids = list(dict.fromkeys(i for i in map(_int, sel) if i is not None))
-    return templates.TemplateResponse("search/index.html", {
-        "request": request,
-        "current_user": current_user,
+    selected_ids = list(dict.fromkeys(i for i in map(_int, query.getlist("sel")) if i is not None))
+    return {
         "filters": filters,
         "group_by": group_by,
         "group_by_options": GROUP_BY,
@@ -344,20 +362,28 @@ async def search_page(
         "studies_of": lambda s: options["studies_of"].get(s.id, []),
         "parent_of": lambda s: family.parent_and_cut(s)[0],
         "ancestor_ids": lambda s: _ancestor_ids(family, s),
-        "can_view": lambda s: can_view(current_user, s),
-        "is_owner": lambda s: is_owner(current_user, s),
-        "any_owned": any(is_owner(current_user, s) for s in results),
+        "is_owner": lambda s: is_owner(user, s),
+        "any_owned": any(is_owner(user, s) for s in results),
         "share_users": (await db.execute(
-            select(User).where(User.is_admin.is_(False), User.id != current_user.id).order_by(User.username)
+            select(User).where(User.is_admin.is_(False), User.id != user.id).order_by(User.username)
         )).scalars().all(),
         # Filtering by a technique also lists its entries with their parameters
         "entry_view": entry_view,
-        "flash": request.session.pop("flash", None),
         "current_url": str(request.url.path) + (f"?{request.url.query}" if request.url.query else ""),
-        # Everything filtered by, parameter filters included
-        "export_url": "/search/export.csv?" + urlencode([(k, v) for k, v in request.query_params.multi_items()
-                                                         if v and k not in ("group_by", "sel")]),
-    })
+        # Everything filtered by, parameter filters and Mine / All included
+        "export_url": "/search/export.csv?" + urlencode([(k, v) for k, v in query.multi_items()
+                                                         if v and k not in ("group_by", "sel", "show")]
+                                                        + [("show", "mine" if mine else "all")]),
+    }
+
+
+@router.get("/search")
+async def search_page(request: Request, current_user: User = Depends(require_login)):
+    """Search is on the Samples page now; old links (and bookmarks) land there, on all samples."""
+    params = list(request.query_params.multi_items())
+    if not any(k == "show" for k, _ in params):
+        params.append(("show", "all"))
+    return RedirectResponse("/samples/?" + urlencode(params), status_code=303)
 
 
 @router.get("/search/export.csv")
@@ -370,10 +396,12 @@ async def search_export(
     technique: str = "",
     tag: str = "",
     study: str = "",
+    show: str = "all",
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_login),
 ):
-    results, _, family = await _search(db, current_user, q, investigator, sample_type, material, technique, tag, study)
+    results, _, family = await _search(db, current_user, q, investigator, sample_type, material, technique, tag, study,
+                                       mine=show == "mine")
     if technique:   # parameter filters leave only samples with a matching entry
         results, _ = technique_view(request, family, results, current_user, technique)
     return await samples_csv(db, results, family, f"logbook_search_{date.today():%Y%m%d}.csv",

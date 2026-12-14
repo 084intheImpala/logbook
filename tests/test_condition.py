@@ -29,7 +29,7 @@ def test_marking_a_sample_missing_destroyed_and_there_again(world):
     assert (s.condition, s.condition_on, s.condition_note) == ("missing", date(2026, 3, 4), "not in box 3")
     page = client.get(f"/samples/{sample.id}").text
     assert "Desaparecida" in page and "desde 2026-03-04" in page and "not in box 3" in page and "Voltou a aparecer" in page
-    assert "desaparecida" in client.get("/samples/").text
+    assert "desaparecida" in client.get("/samples/?show=all").text
     printed = client.get(f"/samples/{sample.id}/print").text
     assert "Desaparecida" in printed and "not in box 3" in printed
     assert "Desaparecida 2026-03-04" in client.get(f"/samples/sleeve?ids={sample.id}").text

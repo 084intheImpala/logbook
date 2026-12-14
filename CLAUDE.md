@@ -121,8 +121,12 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   never counts there. Samples (search via `search._search`, record = `sample_backup.documents`), manifesto link,
   import check/run (token `api<user id>x…`, `sample_import.finish_import`), approvals (`approvals.approve_entry` etc.,
   shared with the page), opportunities, their sources (list, `active` on/off). Activity log detail gets "API key “name”" (`api_keys.via_api`).
-- **Search and CSV export** (`routers/search.py`, `export.py`), suggestions inbox, e-mail notifications. Search filters
-  by study too; ticked samples survive a new search (`sel` in the form, "Also selected" box above the results).
+- **Samples page = list + search** (`samples.list_samples`, `samples/list.html` with `_tree.html` / `_results.html`):
+  opens on "My samples" (`show=mine`, `auth.is_mine`: owned, owner team's, edit-shared; not admin/coordinator rights),
+  "All samples" with `show=all`. Nothing searched → the tree; any filter (`search.has_filters`) → results from
+  `search.search_context` (`routers/search.py`, `export.py` for CSV, which takes `show` too). No Search tab: `/search` redirects
+  to `/samples/?…&show=all`. Search filters by study too; ticked samples survive a new search and Mine/All (`sel`,
+  "Also selected" box above the results). Suggestions inbox, e-mail notifications.
 - **Serving** (README "On a server, over HTTPS"): without a login only `/login`, `/forgot-password`, `/magic`, `/static`;
   FastAPI's `/docs`/`/redoc`/`/openapi.json` off; session cookie `https_only` when `BASE_URL` is `https://`; absolute
   links from `BASE_URL` (`utils.public_url`), never `request.url_for`; Postgres published on `127.0.0.1` only.

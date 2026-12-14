@@ -118,6 +118,17 @@ def in_owner_team(user: User | None, sample) -> bool:
             and sample.owner_team_id in _teams(user))
 
 
+def is_mine(user: User | None, sample) -> bool:
+    """A sample on the Samples page's "Mine": owned by the user or a team they're in, or shared with them to
+    edit. Admins' and coordinators' rights over everything don't count, nor ownerless samples open to all."""
+    if user is None:
+        return False
+    if sample.owner_id == user.id or in_owner_team(user, sample):
+        return True
+    share = _share_for(user, sample)
+    return bool(share and share.can_edit)
+
+
 def _teams(user: User | None) -> set[int]:
     return {m.team_id for m in user.memberships} if user else set()
 
