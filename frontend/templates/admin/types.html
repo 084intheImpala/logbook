@@ -69,7 +69,7 @@
             <textarea name="parameter_schema_json" rows="{{ [4, (t.parameter_schema or [])|length + 2]|max }}"
                       class="w-full border border-gray-300 rounded px-2 py-1.5 text-xs font-mono">{{ t.parameter_schema|schema_json }}</textarea>
             <p class="text-xs text-gray-400 mt-1">{{ _("Existing entries keep their stored values. New keys appear empty the next time an entry is edited; removed keys stay on old entries.") }}</p>
-            <p class="text-xs text-gray-400 mt-1">{{ _('Field types: number (with unit), duration, text, longtext, choice (a dropdown list, "list"), variant ("options", each with its own fields), check (a tick box with "fields" shown when ticked), modes (tick several from a list, each with "fields"). See the README.') }}</p>
+            <p class="text-xs text-gray-400 mt-1">{{ _('Field types: number (with unit; "multiple": true takes several values, as 100 + 150), duration, text, longtext, choice (a dropdown list, "list"), variant ("options", each with its own fields), check (a tick box with "fields" shown when ticked), modes (tick several from a list, each with "fields"). See the README.') }}</p>
           </div>
           <button type="submit" class="bg-{{ color }}-600 text-white text-xs px-4 py-1.5 rounded hover:bg-{{ color }}-700">{{ _("Save") }}</button>
         </form>

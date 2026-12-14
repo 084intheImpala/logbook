@@ -3,7 +3,10 @@
 A schema is a JSON list of fields. Every field has a `key` and a `label`;
 its `type` decides how it's entered and stored:
 
-- "number": an input box, with an optional `unit`. Stored as a number.
+- "number": an input box, with an optional `unit`. Stored as a number. With
+  "multiple": true it takes several values joined by "+" or ";" (e.g. an
+  implantation at 100 + 150 keV), stored as a list of numbers when there are
+  more than one; a single value is still stored as a number.
 - "duration": typed as min:s ("12:30"), h:min:s or plain minutes ("12");
   stored as "min:ss" text, e.g. "12:30".
 - "text": a one-line text box (`placeholder` optional).
@@ -37,6 +40,9 @@ from datetime import date, datetime
 
 FIELD_TYPES = ("number", "duration", "text", "longtext", "choice", "variant", "check", "modes")
 SEP = "::"   # form field names: p::<key>, and p::<key>::<mode>::<sub-key> for modes
+# Between the values of a "multiple" number field: "+" or ";" (a comma is a decimal comma; the + of 1e+15 isn't one)
+MULTIPLE_SEP = re.compile(r"\s*(?<![eE])[+;]\s*")
+MULTIPLE_JOIN = " + "
 
 
 # ── Free "key: value" lines ──────────────────────────────────────────────────
@@ -187,9 +193,21 @@ def _value(field: dict, raw: str):
     if field.get("type") == "duration":
         return normalize_duration(raw)
     if field.get("type") == "number":
+        if field.get("multiple"):
+            return number_values(raw)
         coerced = _coerce(raw.replace(",", "."))   # decimal comma allowed
         return coerced if isinstance(coerced, (int, float)) else raw  # keep what was typed rather than lose it
     return raw
+
+
+def number_values(raw):
+    """A "multiple" number field's value: '100 + 150' (or '100; 150', or a list) as [100, 150], a single
+    value as a number. Parts that aren't numbers are kept as typed, as for a single number."""
+    parts = raw if isinstance(raw, list) else [p for p in MULTIPLE_SEP.split(str(raw).strip()) if p]
+    values = [_coerce(p.replace(",", ".")) if isinstance(p, str) else p for p in parts]
+    if not values:
+        return None
+    return values[0] if len(values) == 1 else values
 
 
 def parse_form(form, schema: list[dict] | None, prefix="p") -> tuple[dict, list[tuple[str, str]]]:
@@ -281,6 +299,8 @@ def varied_params(form, schema: list[dict] | None, sample_id: int) -> tuple[dict
 def format_value(value, unit: str = "") -> str:
     if value is True:
         return "✓"
+    if isinstance(value, list):   # a "multiple" number field: 100 + 150 keV
+        value = MULTIPLE_JOIN.join(f"{v:g}" if isinstance(v, float) else str(v) for v in value)
     if isinstance(value, float):
         value = f"{value:g}"
     return f"{value} {unit}".strip() if unit and value != "" else str(value)
@@ -338,6 +358,8 @@ def flatten(params: dict | None, prefix: str = "") -> dict:
         name = f"{prefix}/{k}" if prefix else str(k)
         if isinstance(v, dict):
             flat |= flatten(v, name)
+        elif isinstance(v, list):   # several values of one number field
+            flat[name] = format_value(v)
         else:
             flat[name] = v
     return flat

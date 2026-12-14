@@ -1,6 +1,7 @@
 """Admin routes for the equipment people book on the Calendar tab
 (backend/routers/calendar.py): add, change, retire, delete."""
 import re
+from functools import partial
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -33,14 +34,19 @@ async def equipment_page(request: Request, db: AsyncSession = Depends(get_db), a
 
 async def _read(request: Request, db: AsyncSession, equipment: Equipment) -> str | None:
     """Fill `equipment` from the form; the error, if any."""
-    form = await request.form()
+    return await fill(partial(t, request), db, equipment, await request.form())
+
+
+async def fill(tr, db: AsyncSession, equipment: Equipment, form) -> str | None:
+    """Fill `equipment` from `form` (the page's fields, or the API's); the error, if any,
+    put through `tr(text, **values)`."""
     name = (form.get("name") or "").strip()
     if not name:
-        return t(request, "The equipment needs a name.")
+        return tr("The equipment needs a name.")
     taken = await db.execute(select(Equipment.id).where(func.lower(Equipment.name) == name.lower(),
                                                         Equipment.id != (equipment.id or 0)))
     if taken.first():
-        return t(request, "There is already equipment called {name}.", name=name)
+        return tr("There is already equipment called {name}.", name=name)
     equipment.name = name
     equipment.location = (form.get("location") or "").strip() or None
     equipment.notes = (form.get("notes") or "").strip() or None
@@ -53,10 +59,19 @@ async def _read(request: Request, db: AsyncSession, equipment: Equipment) -> str
     return None
 
 
+async def new(db: AsyncSession) -> Equipment:
+    """New equipment, not yet added, with the next colour in turn."""
+    count = (await db.execute(select(func.count(Equipment.id)))).scalar_one()
+    return Equipment(colour=COLOURS[count % len(COLOURS)])
+
+
+async def has_bookings(db: AsyncSession, equipment_id: int) -> bool:
+    return (await db.execute(select(Booking.id).where(Booking.equipment_id == equipment_id).limit(1))).first() is not None
+
+
 @router.post("/new")
 async def add_equipment(request: Request, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
-    count = (await db.execute(select(func.count(Equipment.id)))).scalar_one()
-    equipment = Equipment(colour=COLOURS[count % len(COLOURS)])
+    equipment = await new(db)
     error = await _read(request, db, equipment)
     if error:
         request.session["flash_error"] = error
@@ -97,7 +112,7 @@ async def delete_equipment(request: Request, equipment_id: int, db: AsyncSession
                            admin: User = Depends(require_admin)):
     """Only equipment nobody has booked: the rest is retired instead, to keep its bookings."""
     equipment = await _equipment(db, equipment_id)
-    if (await db.execute(select(Booking.id).where(Booking.equipment_id == equipment_id).limit(1))).first():
+    if await has_bookings(db, equipment_id):
         request.session["flash_error"] = t(
             request, "{name} has bookings: retire it instead, so they stay on the calendar.", name=equipment.name)
     else:

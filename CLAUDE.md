@@ -8,7 +8,7 @@
   changes also go in the README's data model / `sample.json` table (bump `FORMAT` in `backend/sample_backup.py`).
 - Every user-visible string is translated: English in the code/templates, Portuguese in `backend/translations/`.
   In templates, don't put `"` inside a `_("...")` string.
-- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0036`).
+- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0037`).
 - Add tests in `tests/` for new behaviour. They run on a throwaway SQLite DB; never touch the real DB or `uploads/`.
   This machine isn't the DB host: say what needs running there (e.g. migrations).
 - Each new feature gets its own branch, always branched from `main`; commit on that branch. Only commit when asked.
@@ -123,7 +123,13 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   import check/run (token `api<user id>x…`, `sample_import.finish_import`), approvals (`approvals.approve_entry` etc.,
   shared with the page), opportunities (add, review), their sources (list, `active` on/off), users/teams, a sample's
   owner (`_hand_over`, pieces, `recode.change`), ID, visibility, shares, the activity log, studies (`study_documents`,
-  the page's note routes reused). Activity log detail gets "API key “name”" (`api_keys.via_api`).
+  the page's note routes reused), dropdown lists. The rest of what admins do on the pages, one module per topic, each
+  calling the pages' own code (shared functions pulled out of the web routers): `api_entries.py` (steps/analyses via
+  `entry_forms.save_entry`, done, duplicate, delete, reorder), `api_samples.py` (create/edit/cut, devices, hand-overs),
+  `api_files.py` (files, study references/files, note order), `api_catalogue.py` (substrates, partners, equipment,
+  bookings, procedures, suggestions), `api_people.py` (users, teams, types, opportunity sources/people, CSV exports).
+  Activity log detail gets "API key “name”" (`api_keys.via_api`); deletes/renames/permission changes are logged even
+  where the page doesn't log them.
 - **Samples page = list + search** (`samples.list_samples`, `samples/list.html` with `_tree.html` / `_results.html`):
   opens on "My samples" (`show=mine`, `auth.is_mine`: owned by the user only; not admin/coordinator rights), then
   "Shared with me" (`show=shared`, `auth.is_shared_with`: also team-owned, shared to view/edit, performed an entry
@@ -139,7 +145,10 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   Import and Add files are buttons on the Samples page, not tabs (`tests/test_sidebar.py`).
 - **Tabs** (`_tabs.html` macro `tabs(items, heading, extra)`): pages that are one of several share a tab strip.
   Configurations (`admin/_tabs.html`): Users & teams `/admin/`, Step & analysis types `/admin/types` (type edits
-  redirect there, `admin.TYPES`), Equipment, API keys; the full CSV export at its end.
+  redirect there, `admin.TYPES`), Dropdown lists, Equipment, API keys; the full CSV export at its end.
+- **Dropdown lists** (`/admin/lists`, `routers/lists.py`, `list_values.py`; API `/api/v1/lists`): rename a value
+  everywhere (entry params incl. modes keys and variant fields, type defaults, Where on entries/types/equipment, film
+  material), or into another value of the list = merge; remove unused. Logged `list_value_renamed`/`_removed`.
   Opportunities (`opportunities/_tabs.html`, reviewers only): Published, Review (badge), Sources, Reviewers and mail.
   Suggestions (`suggestions/_tabs.html`, admins): the sidebar item opens the Inbox `/admin/suggestions`; Your suggestions.
 - **Backup**: each sample's `sample.json` is rewritten next to its files in `uploads/` (`sample_backup.py`).

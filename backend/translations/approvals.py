@@ -72,6 +72,7 @@ PT = {
     "Showing the latest {n}.": "A mostrar os últimos {n}.",
     "Nothing logged yet.": "Ainda nada registado.",
     "Sample deleted": "Amostra apagada",
+    "Device deleted": "Dispositivo apagado",
     "Owner changed": "Responsável alterado",
     "Visibility changed": "Visibilidade alterada",
     "ID changed": "ID alterado",
@@ -81,6 +82,7 @@ PT = {
     "Access request declined": "Pedido de acesso recusado",
     "Proposed entry approved": "Entrada proposta aprovada",
     "Proposed entry declined": "Entrada proposta recusada",
+    "Step or analysis deleted": "Passo ou análise apagado",
     "Account created": "Conta criada",
     "Password reset": "Palavra-passe reposta",
     "Added to team": "Adicionado à equipa",
@@ -92,4 +94,7 @@ PT = {
     "Team deleted": "Equipa apagada",
     "Account deleted": "Conta apagada",
     "Admin rights changed": "Direitos de administrador alterados",
+    "Account details changed": "Dados da conta alterados",
+    "Step / analysis type renamed": "Tipo de passo / análise renomeado",
+    "Step / analysis type deleted": "Tipo de passo / análise apagado",
 }

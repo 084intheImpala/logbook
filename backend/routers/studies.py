@@ -481,25 +481,39 @@ async def add_reference(request: Request, study_id: int, link: str = Form(...), 
     files (e.g. the PDF with their highlights): a reference, or with `published`
     one of the study's publications (a paper that uses its data)."""
     study = await load_study(db, study_id, current_user)
-    doi, url = doi_lookup.parse(link)
-    if not doi and not url:
+    ref, unfound = await new_reference(db, current_user, study, link, title, note, published, files)
+    if ref is None:
         request.session["flash_error"] = t(request, "Give a DOI or a link.")
         return _back(study, "#publications" if published else "#references")
+    if unfound:
+        request.session["flash_error"] = t(
+            request, "Couldn't look up {doi}; the reference was added without its title.", doi=unfound)
+    await db.commit()
+    return _back(study, f"#reference-{ref.id}")
+
+
+async def new_reference(db: AsyncSession, user: User, study: Study, link: str, title: str, note: str,
+                        published: bool, files) -> tuple[StudyReference | None, str | None]:
+    """Add a reference (a DOI is looked up for its details) with its files; also for the API.
+    Returns it (None, nothing added, if `link` is neither a DOI nor a link) and the DOI
+    that couldn't be looked up when no title was typed either."""
+    doi, url = doi_lookup.parse(link)
+    if not doi and not url:
+        return None, None
     ref = StudyReference(study_id=study.id, doi=doi, url=url, title=title.strip() or None,
-                         note=note.strip() or None, published=published, added_by_id=current_user.id)
+                         note=note.strip() or None, published=published, added_by_id=user.id)
+    unfound = None
     if doi:
         paper = await doi_lookup.lookup(doi)
         if paper is not None:
             ref.title = ref.title or paper.title
             ref.authors, ref.journal, ref.year = paper.authors, paper.journal, paper.year
         elif not ref.title:
-            request.session["flash_error"] = t(
-                request, "Couldn't look up {doi}; the reference was added without its title.", doi=doi)
+            unfound = doi
     db.add(ref)
     await db.flush()
-    await _save_files(db, current_user, REFERENCE_FILES, ref.id, [], files)
-    await db.commit()
-    return _back(study, f"#reference-{ref.id}")
+    await _save_files(db, user, REFERENCE_FILES, ref.id, [], files)
+    return ref, unfound
 
 
 async def _own_reference(db: AsyncSession, user: User, study_id: int, reference_id: int) -> tuple[Study, StudyReference]:
@@ -523,41 +537,62 @@ async def update_reference(request: Request, study_id: int, reference_id: int, l
     filling what was left empty), whether it is one of the study's
     publications; add files to it."""
     study, ref = await _own_reference(db, current_user, study_id, reference_id)
-    doi, url = doi_lookup.parse(link)
-    if not doi and not url:
+    changed, unfound = await change_reference(db, current_user, ref, link, title, authors, journal, year, note,
+                                              published, files)
+    if not changed:
         request.session["flash_error"] = t(request, "Give a DOI or a link.")
         return _back(study, f"#reference-{ref.id}")
+    if unfound:
+        request.session["flash_error"] = t(request, "Couldn't look up {doi}.", doi=unfound)
+    await db.commit()
+    return _back(study, f"#reference-{ref.id}")
+
+
+async def change_reference(db: AsyncSession, user: User, ref: StudyReference, link: str, title: str, authors: str,
+                           journal: str, year: str, note: str, published: bool, files) -> tuple[bool, str | None]:
+    """Set the reference's details as given; a new DOI is looked up, filling what was
+    left empty; add the files. Also for the API. Returns (False, None), nothing
+    changed, if `link` is neither a DOI nor a link; else True and the new DOI that
+    couldn't be looked up, if any."""
+    doi, url = doi_lookup.parse(link)
+    if not doi and not url:
+        return False, None
     new_doi = doi and doi != ref.doi
     ref.doi, ref.url = doi, url
     ref.title, ref.authors, ref.journal = title.strip() or None, authors.strip() or None, journal.strip() or None
     ref.year = int(year) if year.strip().isdigit() else None
     ref.note = note.strip() or None
     ref.published = published
+    unfound = None
     if new_doi:
         paper = await doi_lookup.lookup(doi)
         if paper is not None:
             ref.title, ref.authors = ref.title or paper.title, ref.authors or paper.authors
             ref.journal, ref.year = ref.journal or paper.journal, ref.year or paper.year
         else:
-            request.session["flash_error"] = t(request, "Couldn't look up {doi}.", doi=doi)
-    await _save_files(db, current_user, REFERENCE_FILES, ref.id, [], files)
-    await db.commit()
-    return _back(study, f"#reference-{ref.id}")
+            unfound = doi
+    await _save_files(db, user, REFERENCE_FILES, ref.id, [], files)
+    return True, unfound
 
 
 @router.post("/{study_id}/references/{reference_id}/delete")
 async def delete_reference(study_id: int, reference_id: int, db: AsyncSession = Depends(get_db),
                            current_user: User = Depends(require_login)):
     study, ref = await _own_reference(db, current_user, study_id, reference_id)
+    section = "#publications" if ref.published else "#references"
+    await remove_reference(db, ref)
+    await db.commit()
+    return _back(study, section)
+
+
+async def remove_reference(db: AsyncSession, ref: StudyReference) -> None:
+    """Delete the reference and its files; the notes about it stay, about the study as a whole. Also for the API."""
     for n in (await db.execute(select(StudyNote).where(StudyNote.reference_id == ref.id))).scalars():
-        n.reference_id = None     # the notes about it stay, about the study as a whole
+        n.reference_id = None
     for attachment in (await db.execute(select(Attachment).where(
             Attachment.entity_type == REFERENCE_FILES, Attachment.entity_id == ref.id))).scalars().all():
         await delete_attachment(attachment, db)
-    section = "#publications" if ref.published else "#references"
     await db.delete(ref)
-    await db.commit()
-    return _back(study, section)
 
 
 # ── Notes ────────────────────────────────────────────────────────────────────

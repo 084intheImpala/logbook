@@ -217,31 +217,75 @@ def _uploads(form, name: str) -> list[UploadFile]:
     return [f for f in form.getlist(name) if isinstance(f, UploadFile) and f.filename]
 
 
+class EntryError(Exception):
+    """A form that can't be saved; the message is English (the page translates it)."""
+
+
+@dataclass
+class Saved:
+    entry: object         # the main entry saved
+    sample: Sample        # its sample (for a duplicate, the first sample ticked)
+    entry_type: object
+    members: list         # [(entry, sample)]: every entry of the run saved now
+    found: dict | None    # after a thickness measurement: see deposition_rate.after_measurement
+
+
 async def save(request: Request, db: AsyncSession, kind: Kind, sample, entry, user, copy_of=None):
     """Create (entry=None) or update an entry from the submitted form. With
     `copy_of` (an entry of `sample`), the new entry goes only on the samples
     ticked, not on `sample` unless it's ticked too."""
     form = await request.form()
-    type_id = form.get("type_id", "")
+    if kind is STEP and entry is None:   # a Cut is made with "Cut into pieces"
+        type_id = form.get("type_id", "")
+        chosen = await db.get(kind.type_model, int(type_id)) if type_id.isdigit() else None
+        if chosen is not None and chosen.name == CUT_TYPE_NAME:
+            return RedirectResponse(f"/samples/{sample.id}/cut", status_code=303)
+    try:
+        saved = await save_entry(request, db, kind, sample, entry, user, form, copy_of=copy_of)
+    except EntryError as exc:
+        return await form_page(request, db, kind, sample, entry, user, t(request, str(exc)), status_code=400,
+                               copy_of=copy_of)
+    sample, entry, found = saved.sample, saved.entry, saved.found
+    if found and found["counted"] and found["rate"] is not None:
+        request.session["flash"] = t(
+            request, "Counted towards the deposition rate of {sample}: {rate} nm/min, the average of {n} measurement."
+            if found["n"] == 1 else
+            "Counted towards the deposition rate of {sample}: {rate} nm/min, the average of {n} measurements.",
+            sample=found["source_title"], rate=f"{found['rate']:g}", n=found["n"])
+    elif found and not found["counted"]:
+        request.session["rate_prompt"] = found
+    if form.get("stay") and can_edit_entry(user, sample, entry):
+        # "Save" next to Notes: saved, and back on the form to go on writing (e.g. during an analysis)
+        return RedirectResponse(f"/samples/{sample.id}/{kind.path}/{entry.id}/edit?saved=1#notes",
+                                status_code=303)
+    anchor = "pending" if entry.status == "pending" else f"{kind.name}-{entry.id}"
+    return RedirectResponse(f"/samples/{sample.id}#{anchor}", status_code=303)
+
+
+async def save_entry(request: Request, db: AsyncSession, kind: Kind, sample, entry, user, form,
+                     parsed: tuple[dict, list] | None = None, copy_of=None) -> Saved:
+    """Save the entry form `form` (the page's, or one the API builds with the
+    same field names), commit, and tell the performer or the owner. `parsed`
+    is (parameters, dropdown values picked) when they come already read (the
+    API sends them as JSON) instead of as the form's p::… fields. Raises
+    EntryError for a form that can't be saved, before anything changes."""
+    type_id = str(form.get("type_id", ""))
     entry_type = await db.get(kind.type_model, int(type_id)) if type_id.isdigit() else None
     if entry_type is None:
-        return await form_page(request, db, kind, sample, entry, user,
-                               t(request, "Choose a type."), status_code=400, copy_of=copy_of)
+        raise EntryError("Choose a type.")
     if kind is STEP:
         old_type = await db.get(ProcessStepType, entry.step_type_id) if entry else None
-        if entry is None and entry_type.name == CUT_TYPE_NAME:
-            return RedirectResponse(f"/samples/{sample.id}/cut", status_code=303)
         if entry is None and entry_type.name in SPECIAL_STEP_TYPES:
-            return await form_page(request, db, kind, sample, entry, user,
-                                   t(request, "Choose a type."), status_code=400)
+            raise EntryError("Choose a type.")
         if old_type and (old_type.name in SPECIAL_STEP_TYPES or entry_type.name in SPECIAL_STEP_TYPES) \
                 and old_type.name != entry_type.name:
-            return await form_page(request, db, kind, sample, entry, user,
-                                   t(request, "A Cut or a Devices made step can't be changed to another type, or another step to one of them."),
-                                   status_code=400)
+            raise EntryError("A Cut or a Devices made step can't be changed to another type, or another step to one of them.")
 
-    params, picked = parse_form(form, entry_type.parameter_schema)
-    params = parse_params(form.get("params_extra", "")) | params
+    if parsed is None:
+        params, picked = parse_form(form, entry_type.parameter_schema)
+        params = parse_params(form.get("params_extra", "")) | params
+    else:
+        params, picked = dict(parsed[0]), list(parsed[1])
     if entry:  # keep nested values the form doesn't show (e.g. from an older schema)
         known = schema_keys(entry_type.parameter_schema)
         params |= {k: v for k, v in (entry.parameters or {}).items() if isinstance(v, dict) and k not in known}
@@ -300,9 +344,7 @@ async def save(request: Request, db: AsyncSession, kind: Kind, sample, entry, us
                      if can_edit(user, s)] if others else []
     if copy_of is not None:   # a duplicate: the first sample ticked gets the main entry, the others its run
         if not extra_samples:
-            return await form_page(request, db, kind, sample, entry, user,
-                                   t(request, "Tick the samples to add the copy to."), status_code=400,
-                                   copy_of=copy_of)
+            raise EntryError("Tick the samples to add the copy to.")
         sample, extra_samples, device = extra_samples[0], extra_samples[1:], None
 
     is_new = entry is None
@@ -354,22 +396,9 @@ async def save(request: Request, db: AsyncSession, kind: Kind, sample, entry, us
     else:
         for performer_user, samples in newly_told.values():
             await tell_performer(request, performer_user, user, samples, entry_type.name)
-    if kind is ANALYSIS:   # a measured thickness: it counts towards the deposition rate, or ask for it
-        found = await after_measurement(db, sample, entry, entry_type.name, user)
-        if found and found["counted"] and found["rate"] is not None:
-            request.session["flash"] = t(
-                request, "Counted towards the deposition rate of {sample}: {rate} nm/min, the average of {n} measurement."
-                if found["n"] == 1 else
-                "Counted towards the deposition rate of {sample}: {rate} nm/min, the average of {n} measurements.",
-                sample=found["source_title"], rate=f"{found['rate']:g}", n=found["n"])
-        elif found and not found["counted"]:
-            request.session["rate_prompt"] = found
-    if form.get("stay") and can_edit_entry(user, sample, entry):
-        # "Save" next to Notes: saved, and back on the form to go on writing (e.g. during an analysis)
-        return RedirectResponse(f"/samples/{sample.id}/{kind.path}/{entry.id}/edit?saved=1#notes",
-                                status_code=303)
-    anchor = "pending" if entry.status == "pending" else f"{kind.name}-{entry.id}"
-    return RedirectResponse(f"/samples/{sample.id}#{anchor}", status_code=303)
+    # A measured thickness: it counts towards the deposition rate, or the rate is asked for
+    found = await after_measurement(db, sample, entry, entry_type.name, user) if kind is ANALYSIS else None
+    return Saved(entry, sample, entry_type, members, found)
 
 
 # ── Warning before overwriting the other samples of a run ────────────────────

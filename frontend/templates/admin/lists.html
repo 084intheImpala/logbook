@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Dropdown lists") }} — Logbook{% endblock %}
+{% block content %}
+{% set input_cls = "border border-gray-300 rounded px-2 py-1 text-sm bg-white" %}
+{% include "admin/_tabs.html" %}
+<h1 class="text-2xl font-bold mb-1">{{ _("Dropdown lists") }}</h1>
+<p class="text-sm text-gray-500 mb-6">{{ _("The values offered on the step and analysis forms. A list grows when someone types a new value. Renaming a value changes it on every entry that uses it; renaming it to another value of the same list merges the two.") }}</p>
+
+{% if flash %}<div class="mb-4 bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3 rounded-lg">{{ flash }}</div>{% endif %}
+{% if flash_error %}<div class="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{{ flash_error }}</div>{% endif %}
+
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-100">
+  {% for l in lists %}
+  <details id="list-{{ l.name }}" {% if open_list == l.name %}open{% endif %}>
+    <summary class="px-4 py-3 cursor-pointer list-none flex flex-wrap items-baseline gap-2 text-sm">
+      {% for label, type_name in l.labels %}
+      <span class="{{ 'font-medium' if loop.first else 'text-xs text-gray-500' }}">{{ _(label) }}{% if type_name %} ({{ _(type_name) }}){% endif %}{% if not loop.first and not loop.last %},{% endif %}</span>
+      {% else %}<span class="font-medium">{{ l.name }}</span>{% endfor %}
+      <code class="text-xs text-gray-400">{{ l.name }}</code>
+      <span class="ml-auto text-xs text-gray-400">{{ _("{count} values", count=l.values|length) }}</span>
+    </summary>
+    <datalist id="values-{{ l.name }}">{% for opt, used in l.values %}<option value="{{ opt.value }}">{% endfor %}</datalist>
+    <table class="w-full text-sm mb-3">
+      <thead><tr class="text-xs text-gray-500 text-left">
+        <th class="px-4 py-1 font-normal">{{ _("Value") }}</th>
+        <th class="px-2 py-1 font-normal text-right">{{ _("Used") }}</th>
+        <th class="px-4 py-1 font-normal">{{ _("Rename or merge into") }}</th>
+      </tr></thead>
+      <tbody>
+      {% for opt, used in l.values %}
+      <tr class="border-t border-gray-100">
+        <td class="px-4 py-1.5">{{ opt.value }}
+          {% if opt.location %}<span class="text-xs text-gray-500">📍 {{ opt.location }}</span>{% endif %}
+          {% if opt.applies_to %}<span class="text-xs text-gray-500">· {{ opt.applies_to }}</span>{% endif %}</td>
+        <td class="px-2 py-1.5 text-right text-gray-600">{{ used }}</td>
+        <td class="px-4 py-1.5">
+          <form method="post" action="/admin/lists/rename" class="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="list" value="{{ l.name }}">
+            <input type="hidden" name="value" value="{{ opt.value }}">
+            <input name="new" required maxlength="200" list="values-{{ l.name }}" value="{{ opt.value }}"
+                   aria-label="{{ _('New name for {value}', value=opt.value) }}" class="{{ input_cls }} w-56">
+            <button class="text-xs px-2 py-1 rounded border border-gray-300 hover:bg-gray-50">{{ _("Rename") }}</button>
+          </form>
+          {% if not used %}
+          <form method="post" action="/admin/lists/remove" class="inline">
+            <input type="hidden" name="list" value="{{ l.name }}">
+            <input type="hidden" name="value" value="{{ opt.value }}">
+            <button class="text-xs text-red-600 hover:underline">{{ _("Take off the list") }}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </details>
+  {% else %}
+  <p class="px-4 py-3 text-sm text-gray-500">{{ _("No lists yet.") }}</p>
+  {% endfor %}
+</div>
+{% endblock %}

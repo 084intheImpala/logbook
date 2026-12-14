@@ -1,8 +1,14 @@
 """The JSON API, for admins only: a program (an AI assistant preparing an import,
 a script) works with the logbook in an admin's name. Every route needs an admin's
 API key (backend/api_keys.py, made at /admin/api-keys), set once on the router
-so none can be left open. What it does goes in the activity log as from the
-pages, with the key's name in the detail.
+so none can be left open. What the pages put in the activity log, the API logs
+too, with the key's name in the detail (`via_api`).
+
+The routes are split by topic: this module, then api_entries (timeline entries),
+api_samples (creating, editing and cutting samples, devices), api_files (files,
+study references and files), api_catalogue (substrates, partners, equipment,
+bookings, procedures, suggestions) and api_people (users, teams, entry types,
+opportunity sources, CSV exports), all under /api/v1 and all behind an admin's key.
 
 Find samples, read one's whole record (its sample.json), check an import (a dry
 run, nothing saved) and then run it, answer the approvals inbox, review
@@ -24,7 +30,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend import approvals, recode
+from backend import approvals, list_values, recode
 from backend import opportunities as opps
 from backend.activity import log as log_activity
 from backend.api_keys import require_api_admin, via_api
@@ -47,6 +53,7 @@ from backend.routers import sample_import as import_routes
 from backend.routers.samples import delete_one
 from backend.routers.search import _search
 from backend.routers.sleeve import MAX_SAMPLES
+from backend.routers.lists import renamed_detail
 from backend.sample_backup import documents, study_documents
 from backend.sample_import import Problem, team_prefix, _english as _tr   # messages in English, the API's language
 from backend.sample_update import run_import
@@ -941,3 +948,44 @@ async def delete_study_note(study_id: int, note_id: int, db: AsyncSession = Depe
     await _note_or_404(db, study, note_id)
     await study_routes.delete_note(study_id, note_id, db, admin)
     return {"ok": True}
+
+
+# ── Dropdown lists ───────────────────────────────────────────────────────────
+
+@router.get("/lists")
+async def dropdown_lists(db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+    """Every shared dropdown list (machines, targets, ions, places…): its fields and its values, with how many
+    entries (or samples, for film material) use each."""
+    return {"lists": [{"name": info.name,
+                       "fields": [f"{label} ({type_name})" if type_name else label for label, type_name in info.labels],
+                       "values": [{"value": opt.value, "used": used, "location": opt.location,
+                                   "applies_to": opt.applies_to} for opt, used in info.values]}
+                      for info in await list_values.lists(db)]}
+
+
+@router.post("/lists/{list_name}/rename")
+async def rename_list_value(request: Request, list_name: str, value: str = Form(...), new: str = Form(...),
+                            db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+    """Rename `value` to `new` everywhere it is used; to another value of the list (any case), merge into it."""
+    try:
+        done = await list_values.rename(db, list_name, value, new)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=e.args[0].format(**e.args[1]))
+    log_activity(db, user, "list_value_renamed", f"{list_name}: {done.old}",
+                 detail=via_api(request, renamed_detail(done)))
+    await db.commit()
+    return {"ok": True, "old": done.old, "new": done.new, "merged": done.merged,
+            "entries": done.entries, "other_uses": done.others}
+
+
+@router.post("/lists/{list_name}/remove")
+async def remove_list_value(request: Request, list_name: str, value: str = Form(...),
+                            db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+    """Take an unused value off its list (a used one must be renamed into another instead)."""
+    try:
+        await list_values.remove(db, list_name, value)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=e.args[0].format(**e.args[1]))
+    log_activity(db, user, "list_value_removed", f"{list_name}: {value}", detail=via_api(request))
+    await db.commit()
+    return {"ok": True, "removed": value}

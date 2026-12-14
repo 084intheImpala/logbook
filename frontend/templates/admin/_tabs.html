@@ -4,6 +4,7 @@
 {% set export %}<a href="/admin/export.csv" class="text-sm text-blue-600 hover:underline">↓ {{ _("Export full database (CSV)") }}</a>{% endset %}
 {{ tabs([("/admin/", _("Users & teams"), path == "/admin/"),
          ("/admin/types", _("Step & analysis types"), path.startswith("/admin/types")),
+         ("/admin/lists", _("Dropdown lists"), path.startswith("/admin/lists")),
          ("/admin/equipment", _("Equipment"), path.startswith("/admin/equipment")),
          ("/admin/api-keys", _("API keys"), path.startswith("/admin/api-keys"))],
         heading=_("Configurations"), extra=export) }}

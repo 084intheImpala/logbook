@@ -472,12 +472,20 @@ Escolha primeiro o tipo; o formulário mostra então os campos desse tipo.
     mTorr ou 10\textsuperscript{-6}~Torr, conforme o que a deixa mais perto
     de 10\textsuperscript{-6}~Torr (\texttt{1e-6} e \texttt{1e-3} passam
     ambos a 1).
+  \item \textbf{Vários valores num campo}: uma implantação feita a mais
+    de uma energia é um só passo, com a energia escrita como
+    \texttt{100 + 150} (ou \texttt{100; 150}; a vírgula é decimal). Aparece
+    como \emph{100 + 150 keV}, e a pesquisa por gama encontra-a se algum dos
+    valores lá estiver. A fluência é uma só, para todas as energias.
   \item \textbf{Durações} aceitam \texttt{min:s} (\texttt{12:30}),
     \texttt{h:min:s} ou só minutos (\texttt{12}).
   \item \textbf{Listas} oferecem os valores já guardados. Escolha
     \ui{+ Adicionar novo\ldots} para escrever um novo, que passa a ser
     oferecido a todos. Veja primeiro a lista, para que o mesmo alvo ou gás
-    não fique escrito de três maneiras diferentes.
+    não fique escrito de três maneiras diferentes. Um valor escrito com
+    outras maiúsculas fica guardado como o que já existe; para corrigir um
+    nome mal escrito, peça a um administrador
+    (\menu{Configurações} $\rightarrow$ \ui{Listas de escolha}).
   \item \textbf{Variantes}: alguns tipos perguntam primeiro qual a variante,
     por exemplo Annealing $\to$ Furnace ou RTA, e mostram depois os campos
     dessa variante.
@@ -1454,6 +1462,17 @@ As \menu{Configurações} têm um separador por parte, e no fim
     Cada tipo tem um
     \emph{esquema de parâmetros}: uma lista JSON de campos. Editá-lo nunca
     altera os dados já guardados.
+  \item[Listas de escolha] Os valores das listas dos formulários (máquinas,
+    alvos, iões, locais, \ldots), com os campos que usam cada lista e
+    quantas vezes cada valor é usado. \ui{Mudar o nome} corrige o valor em
+    todo o lado: nos parâmetros das entradas (também nos modos de XRD), nos
+    valores por omissão dos tipos e, para o \ui{Onde}, no local das
+    entradas, dos tipos e dos equipamentos; para o material do filme, nas
+    amostras. Dar-lhe o nome de outro valor da mesma lista (com quaisquer
+    maiúsculas) junta os dois e fica a grafia que já lá estava, por
+    exemplo \emph{AnnealSYS} junto a \emph{Anneal Sys AS-One 100}. Um
+    valor que ninguém usa pode ser tirado da lista. Ambos ficam no registo
+    de atividade.
   \item[Equipamento] Os equipamentos que se podem reservar no
     \menu{Calendário} (Secção~\ref{sec:calendar}): nome, onde está, o
     responsável (que pode alterar ou cancelar qualquer reserva dele), cor,
@@ -1488,8 +1507,17 @@ fontes de oportunidades e desligá-las ou voltar a ligá-las, ver as pessoas e a
 equipas, passar amostras a outro dono (uma pessoa ou uma equipa, com as suas
 peças e, se quiser, com um novo código), mudar o código, a visibilidade e as
 partilhas de uma amostra, consultar o registo de atividade, gerir estudos
-(amostras, coproprietários, notas) e obter a ligação
-para o manifesto de várias amostras. \textbf{Só os administradores a podem
+(amostras, coproprietários, notas, referências, ficheiros) e obter a ligação
+para o manifesto de várias amostras. Faz também tudo o resto que um
+administrador faz nas páginas: criar, editar e cortar amostras, fazer
+dispositivos, acrescentar, editar, apagar e reordenar passos e análises
+(também planeados, \ui{Marcar como feito} e corridas em várias amostras),
+gerir os ficheiros (listar, descarregar, mudar o nome, mover, apagar,
+juntar aos mesmos registos), o catálogo (substratos, parceiros), o
+equipamento e as reservas do calendário, os procedimentos, as sugestões, os
+utilizadores e as equipas, os tipos de passo e de análise, as listas de
+escolha, as fontes de oportunidades e as exportações em CSV.
+\textbf{Só os administradores a podem
 usar}; mais ninguém consegue fazer pedidos à API.
 
 Em \menu{Configurações} $\rightarrow$ \ui{Chaves da API}, dê um nome à chave
@@ -1502,8 +1530,9 @@ expira; \ui{Revogar} desliga-a de imediato. Cada administrador vê as suas
 chaves e pode revogar as de qualquer outro.
 
 Uma chave só funciona enquanto o seu dono for administrador, e nunca serve
-para entrar nas páginas do logbook. Tudo o que se faz com ela fica no registo
-de atividade, como se fosse feito nas páginas, com o nome da chave. Os
+para entrar nas páginas do logbook. O que as páginas registam na atividade
+também fica registado quando feito com a chave, com o nome dela; e ainda o que
+se apaga, muda de nome ou mexe em pessoas e permissões. Os
 pedidos e um exemplo estão no README, em \emph{The API (admins only)}.
 
 \subsection{Esquemas de parâmetros}

@@ -128,7 +128,11 @@ async def _readable_attachment(db: AsyncSession, attachment_id: int, user: User)
 @router.get("/{attachment_id}")
 async def download_file(attachment_id: int, db: AsyncSession = Depends(get_db),
                         current_user: User = Depends(require_login)):
-    attachment = await _readable_attachment(db, attachment_id, current_user)
+    return serve(await _readable_attachment(db, attachment_id, current_user))
+
+
+def serve(attachment: Attachment) -> FileResponse:
+    """The file's bytes, with its stored type and the name it was uploaded with (also for the API)."""
     path = settings.UPLOAD_DIR / attachment.stored_filename
     if not path.exists():
         raise HTTPException(status_code=404, detail="File missing from disk")
@@ -148,7 +152,11 @@ async def thumbnail(attachment_id: int, db: AsyncSession = Depends(get_db),
                     current_user: User = Depends(require_login)):
     """Small JPEG preview; created on first request if it doesn't exist yet.
     Falls back to the original when no thumbnail can be made."""
-    attachment = await _readable_attachment(db, attachment_id, current_user)
+    return await serve_thumbnail(db, await _readable_attachment(db, attachment_id, current_user))
+
+
+async def serve_thumbnail(db: AsyncSession, attachment: Attachment) -> FileResponse:
+    """The thumbnail (made now if missing), else the file itself (also for the API)."""
     had_thumb = attachment.thumbnail_filename is not None
     name = await ensure_thumbnail(attachment)
     if name and not had_thumb:
@@ -156,7 +164,7 @@ async def thumbnail(attachment_id: int, db: AsyncSession = Depends(get_db),
     if name and (settings.UPLOAD_DIR / name).exists():
         return FileResponse(settings.UPLOAD_DIR / name, media_type="image/jpeg",
                             headers={"Cache-Control": "private, max-age=86400"})
-    return await download_file(attachment_id, db, current_user)
+    return serve(attachment)
 
 
 @router.post("/{attachment_id}/delete")

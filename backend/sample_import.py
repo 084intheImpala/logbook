@@ -52,8 +52,8 @@ from backend.deposition_rate import DEPOSITION_TYPE_NAME
 from backend.lineage import CUT_TYPE_NAME, SPECIAL_STEP_TYPES
 from backend.models import (DEFAULT_VISIBILITY, SAMPLE_CONDITIONS, SAMPLE_TYPES, VISIBILITY, Analysis, AnalysisType, Procedure,
                             ProcessStep, ProcessStepType, Project, Sample, SampleShare, StudySample, Substrate, Team, User)
-from backend.params import (_coerce, located_lists, located_methods, normalize_duration, option_list,
-                            with_equipment)
+from backend.params import (MULTIPLE_SEP, _coerce, located_lists, located_methods, normalize_duration,
+                            number_values, option_list, with_equipment)
 from backend.sample_ids import INITIALS_RE, PROJECT_CODE_RE, next_code, piece_codes
 from backend.seed import PROCESS_STEP_TYPES
 from backend.studies import owned_studies
@@ -318,6 +318,14 @@ class Checker:
                     out[key] = True
                 elif value is not False:
                     self.error(where, '"{key}" must be true or false', key=key)
+            elif kind == "number" and f.get("multiple") and (isinstance(value, list) or (
+                    isinstance(value, str) and MULTIPLE_SEP.search(value.strip()))):
+                # several values (an implantation at 100 + 150 keV): a list, or "100 + 150"
+                values = number_values(value)
+                values = values if isinstance(values, list) else [values]
+                if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in values):
+                    self.warn(where, '"{key}" should be numbers; kept as typed: {value}', key=key, value=repr(value))
+                out[key] = values if len(values) > 1 else values[0]
             elif kind == "number":
                 coerced = _coerce(str(value).replace(",", ".")) if isinstance(value, str) else value
                 if isinstance(coerced, bool) or not isinstance(coerced, (int, float)):

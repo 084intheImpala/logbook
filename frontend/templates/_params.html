@@ -39,7 +39,7 @@
               class="{{ input_cls }} {{ ring }}">{{ value if value is not none else '' }}</textarea>
     {% else %}
     <input name="{{ name }}" type="text" {% if kind == "number" %}inputmode="decimal"{% endif %}
-           value="{{ value if value is not none else '' }}" placeholder="{{ _(f.placeholder) if f.placeholder else '' }}"
+           value="{{ (value|join(' + ') if value is iterable and value is not string else value) if value is not none else '' }}" placeholder="{{ _(f.placeholder) if f.placeholder else '' }}"
            class="{{ input_cls }} {{ ring }}">
     {% endif %}
   </div>

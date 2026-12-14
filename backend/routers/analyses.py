@@ -98,9 +98,17 @@ async def delete_analysis(
     analysis = result.scalar_one_or_none()
     if not analysis:
         raise HTTPException(status_code=404, detail="Analysis not found")
-    await delete_attachments_of(db, analysis_ids=[analysis_id])   # to the trash, unless shared
+    await remove_analysis(db, analysis)
+    await db.commit()
+    return RedirectResponse(f"/samples/{sample_id}", status_code=303)
+
+
+async def remove_analysis(db: AsyncSession, analysis: Analysis):
+    """Delete `analysis` from its sample only (its copies on the run's other
+    samples stay), its files to the trash unless shared; then close the gap in
+    the timeline. Not committed."""
+    sample_id = analysis.sample_id
+    await delete_attachments_of(db, analysis_ids=[analysis.id])   # to the trash, unless shared
     await db.delete(analysis)
     await db.flush()
     await renumber(db, sample_id)
-    await db.commit()
-    return RedirectResponse(f"/samples/{sample_id}", status_code=303)

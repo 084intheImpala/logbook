@@ -46,21 +46,29 @@ async def make_devices(sample_id: int, labels: str = Form(""), count: str = Form
     names = _labels(sample, labels, count)
     if not names:
         return RedirectResponse(f"/samples/{sample_id}#devices", status_code=303)
+    step = await add_devices(db, sample, names, current_user.id, parse_date(performed_at), notes)
+    await db.commit()
+    return RedirectResponse(f"/samples/{sample_id}#step-{step.id}", status_code=303)
+
+
+async def add_devices(db: AsyncSession, sample, names: list[str], performer_id: int, performed_at,
+                      notes: str) -> ProcessStep:
+    """The "Devices made" step on `sample` and a device for each of `names` under it. Flushed, not committed."""
     step_type = (await db.execute(
         select(ProcessStepType).where(ProcessStepType.name == DEVICES_TYPE_NAME))).scalar_one_or_none()
     if step_type is None:  # renamed or deleted by an admin: recreate it
         step_type = ProcessStepType(**next(t for t in PROCESS_STEP_TYPES if t["name"] == DEVICES_TYPE_NAME))
         db.add(step_type)
         await db.flush()
-    step = ProcessStep(sample_id=sample_id, step_type_id=step_type.id, performer_id=current_user.id,
-                       performed_at=parse_date(performed_at), notes=notes.strip() or None)
+    step = ProcessStep(sample_id=sample.id, step_type_id=step_type.id, performer_id=performer_id,
+                       performed_at=performed_at, notes=notes.strip() or None)
     db.add(step)
     await db.flush()
     await tl.place_new(db, step)
     for label in names:
         sample.devices.append(Device(label=label, made_step_id=step.id))
-    await db.commit()
-    return RedirectResponse(f"/samples/{sample_id}#step-{step.id}", status_code=303)
+    await db.flush()
+    return step
 
 
 async def remove_devices(db: AsyncSession, *where):

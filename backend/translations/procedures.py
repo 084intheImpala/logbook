@@ -78,4 +78,8 @@ PT = {
     "none recorded": "nenhum indicado",
     "How it was done, from the Procedures tab: yours and the ones shared with you, for this type.":
         "Como foi feito, do separador Procedimentos: os seus e os partilhados consigo, para este tipo.",
+    "Procedure deleted": "Procedimento apagado",
+    "Procedure co-owner added": "Coproprietário de procedimento acrescentado",
+    "Procedure co-owner removed": "Coproprietário de procedimento retirado",
+    "Procedure visibility changed": "Visibilidade de procedimento alterada",
 }

@@ -683,7 +683,7 @@ Unknown fields are errors, so typos don't get lost.
 | `performed_at` | `YYYY-MM-DD`; leave it out if the day isn't known (say what is known in the notes). |
 | `performed_by` | A username (the entry is then linked to them), or any name for someone without an account. |
 | `location`, `notes` | As on the form. |
-| `parameters` | The type's parameters by key, as stored (see [Steps and analyses: parameters](#steps-and-analyses-parameters) and *Configurations → Step & analysis types*): numbers can be typed with a decimal comma, durations as minutes or `min:ss`, tick boxes as `true`, modes as `{"mode": {"sub-key": value}}`. Keys the type doesn't have are kept as extra parameters, with a warning. New dropdown values are added to their lists. |
+| `parameters` | The type's parameters by key, as stored (see [Steps and analyses: parameters](#steps-and-analyses-parameters) and *Configurations → Step & analysis types*): numbers can be typed with a decimal comma (a field taking several values, as an implantation's `energy`, takes a list: `[100, 150]`), durations as minutes or `min:ss`, tick boxes as `true`, modes as `{"mode": {"sub-key": value}}`. Keys the type doesn't have are kept as extra parameters, with a warning. New dropdown values are added to their lists. |
 | `procedure` | The title of the procedure followed. |
 | `files` | Files for the entry, as for the sample. |
 | `ref`, `on`, `partial` | Depositions only: `ref` names a deposition so a later one (on this sample or a piece cut after it) can sit on it with `"on": "<ref>"`; `"on": "substrate"` puts it on the bare substrate; `partial` makes it cover only part (see [Layers](#layers)). |
@@ -1277,8 +1277,15 @@ and goes with the account. The browser session counts for nothing on the API,
 and a key never logs anyone into the pages. Serve the site over HTTPS if the
 API is used from outside the lab network: the key travels in a header.
 
-**What it does.** Actions go in the activity log as from the pages, with
-"API key “name”" in the details; e-mails are sent as from the pages.
+**What it does.** Everything an admin does on the pages, split by topic
+(`routers/api.py` and `api_entries`, `api_samples`, `api_files`,
+`api_catalogue`, `api_people`, each sharing the pages' own code). Actions the
+pages log go in the activity log, with "API key “name”" in the details; so do
+deletions, renames and changes to people or permissions that the pages don't
+log (files, entries, devices, substrates, partners, procedures and their
+co-owners, types, opportunity sources); e-mails are sent as from the pages.
+Inputs are form fields, people are given by id or username, and errors are
+`400` (bad input), `404`, or `409` (a clash, a duplicate, something in use).
 
 | Request | |
 |---|---|
@@ -1299,6 +1306,9 @@ API is used from outside the lab network: the key travels in a header.
 | `POST /api/v1/opportunities/{id}` | change what is sent, as on the form: `title`, `url`, `kind`, `organiser`, `deadline` / `starts_on` / `ends_on`, `location`, `funding`, `description`, `audience` / `fields` (comma-separated keys, e.g. `students` / `medical_physics,fission`; an unknown key is refused), `tags`; each one sent replaces what was there (empty clears), what isn't sent stays; a link another one has is refused (409) unless `duplicate_ok=true` |
 | `GET /api/v1/opportunity-sources` | where the logbook looks for opportunities: each source's kind, address, keywords, `active`, last check and error, and how many it found were published |
 | `POST /api/v1/opportunity-sources/{id}` | `active=false` turns a source off (no longer checked; what it found stays), `active=true` back on; logged |
+| `GET /api/v1/lists` | every dropdown list: the fields that use it, its values with `used` (how many entries, or samples for film material), place and method |
+| `POST /api/v1/lists/{list}/rename` | `value`, `new`: renamed everywhere, or merged into `new` if the list has it (any case); returns `merged` and how many `entries` changed; logged |
+| `POST /api/v1/lists/{list}/remove` | `value`: taken off the list, only if nothing uses it (400 otherwise); logged |
 | `GET /api/v1/users` · `/teams` | everyone with their initials and teams; the teams with members, coordinators and the ID prefix of samples they own. Elsewhere a person is given by id or username, a team by id or name |
 | `GET /api/v1/samples/{id}/access` | owner (person or team), visibility, shares |
 | `POST /api/v1/samples/{id}/owner` | `user` or `team`: hands the sample over at once (as an admin on the page, no confirmation); `pieces=true` the pieces cut from it too; `recode=true` also a new ID under the new owner's initials or the team's prefix, same year (pieces follow; the old ID stays reserved); logged |
@@ -1311,6 +1321,122 @@ API is used from outside the lab network: the key travels in a header.
 | `POST /api/v1/studies/{id}/samples` · `/samples/{sample id}/delete` | add samples (`samples`: ids or IDs, comma-separated; reports those already in or not found); take one out |
 | `POST /api/v1/studies/{id}/owners` · `/owners/{user}/delete` | add a co-owner; remove one (never the last) |
 | `POST /api/v1/studies/{id}/notes` · `/notes/{note id}` · `/notes/{note id}/delete` | a note (`noted_on`, `title`, `text` in Markdown, `about`: `sample:<id>` / `step:<id>` / `analysis:<id>` / `reference:<id>`, files as `photos` / `files`, a photo shown where the text has `![alt](pasted:<file name>)`); change what is sent and add files; delete |
+
+**Timeline entries.** `routers/api_entries.py`: saved through the entry form's own code (`entry_forms.save_entry`), so runs, inheritance, positions, layers and dropdown spellings behave as on the pages.
+
+| Request | |
+|---|---|
+| `GET /api/v1/steps/{id}`, `GET /api/v1/analyses/{id}` | one entry, as in `sample.json`: type, date, position, parameters, notes, performer, place, procedure, device / layer, planned, status, `run` (its copies on other samples), `files` |
+| `POST /api/v1/samples/{id}/steps`, `…/analyses` | add one, through the entry form's own code: `type` (id or name), `date`, `parameters` (a JSON object, checked as on Import; unknown keys kept, with `warnings`), `notes`, `location`, `performer` (id or username) or `performed_by` (a name), `procedure_id`, `planned`, `device` (analysis), `layer_on` / `layer_partial` (Deposition), `also_on` (sample ids: a run), `photos` / `files` (on every copy). Cut and Devices made: see `/cut`, `/devices` |
+| `POST /api/v1/steps/{id}`, `POST /api/v1/analyses/{id}` | edit what's sent (`parameters` replaces them all); `apply_to_run` writes it on the run's other copies too; `also_on` adds it to more samples; files go on this copy |
+| `POST /api/v1/steps/{id}/done`, `…/analyses/{id}/done` | Mark as done a planned entry (`date`, `apply_to_run`); 409 if not planned |
+| `POST /api/v1/analyses/{id}/duplicate` | a new analysis like it on `samples` (ids), a run of its own, without its date, notes, device or files |
+| `POST /api/v1/steps/{id}/delete`, `…/analyses/{id}/delete` | from its sample only (the run's other copies stay); files to the trash unless shared; a Devices made step takes its devices; a Cut with pieces: 409; logged |
+| `POST /api/v1/samples/{id}/timeline` | `order` = `step:12,analysis:5,…`, each of its own entries once; returns the order |
+| `POST /api/v1/samples/{id}/timeline/sort-by-date` | dated entries by date, undated ones keep their places |
+
+**Samples, cuts and devices.** `routers/api_samples.py`, sharing the New Sample, Edit, Cut and devices code (`samples.add_sample`, `set_fields`, `cut_into_pieces`, `devices.add_devices`).
+
+| Request | |
+|---|---|
+| `POST /api/v1/samples` | a new sample, as the New Sample form, with the next ID (the owner's initials; a project's code; a team's prefix): `sample_type` (thin_film / bulk / project), `label`, `description`, `film_material` (spelled as in its list), `substrate` (library id or name), `substrate_dimensions`, `project` (id or code; project samples need a `description`), `external_id`, `tags` (comma-separated), `is_reference`, `owner` (id or username; default the key's admin) or `team`, `visibility` |
+| `POST /api/v1/samples/{id}` | edit, only the fields sent (empty clears; not owner/team, see `/owner`): `tags` replaces the list, `add_tags` / `remove_tags` (any case); checked as the Edit page, except when only `visibility` / `is_reference` are sent; a visibility change is logged; a `note` if a type change leaves the ID's prefix out of step (see `/recode`) |
+| `POST /api/v1/samples/{id}/cut` | a Cut step and its pieces: `piece_labels`, `piece_dimensions`, `piece_owners` (repeated, in step), or `count` unlabelled pieces (≤ 50); `keep_reference` with `reference_label` / `_dimensions` / `_owner`; `method`, `location`, `notes`, `performed_at`, `cut_by`. Codes go on from the parent's (-A, -B…, -1, -2… under a piece, -REF) |
+| `POST /api/v1/samples/{id}/devices` | "Process done: make devices": a Devices made step and `labels` (comma-separated; ones it has are skipped) or `count` (D-numbers on from the highest); `performed_at`, `notes` |
+| `POST /api/v1/samples/{id}/devices/{device_id}/delete` | delete a device (its analyses stay, untied); logged |
+| `GET /api/v1/handovers` | samples given to the key's admin and waiting for them to confirm, with who gave them |
+| `POST /api/v1/samples/{id}/confirm` | `accept=true` keeps it; `false` sends it back to the giver (e-mailed; logged); 409 unless it's waiting for the key's admin |
+
+**Files and studies.** `routers/api_files.py`. Uploading to a sample or entry is `POST /api/v1/samples/{id}/files`, above.
+
+| Request | |
+|---|---|
+| `GET /api/v1/samples/{id}/files` | the sample's own files by entry (sample, then steps/analyses in timeline order): id, name, size, photo or file, mime type, sha256, who/when uploaded, url, `extra_copy` (as Manage files flags it); `only=step:<id>` for one entry's |
+| `POST /api/v1/samples/{id}/files/delete` | `ids` (repeated): delete several of its files (to the trash unless shared); 400 if one isn't the sample's; logged |
+| `POST /api/v1/samples/{id}/files/move` | `ids`, `to` (`sample`, `step:<id>`, `analysis:<id>`): move them to another of its entries, on disk too; a shared copy already there is dropped |
+| `GET /api/v1/files/{id}` | the file, with its type and original name |
+| `GET /api/v1/files/{id}/thumb` | its JPEG thumbnail (made if missing), or the file if none can be made |
+| `POST /api/v1/files/{id}/delete` | delete any file, as the pages do; logged |
+| `POST /api/v1/files/{id}/rename` | `name` (the extension is kept if left out); renamed on disk unless shared; logged |
+| `POST /api/v1/attach` | as Add files: `entries` (`step:<id>` / `analysis:<id>`, repeated or comma-separated), `files` / `photos`; stored once and shared; entries that already have it are skipped (`already_there`) |
+| `GET /api/v1/studies/{id}/files` | the study's own files (not its notes' or references') |
+| `POST /api/v1/studies/{id}/files` | `files` / `photos`: added to the study |
+| `POST /api/v1/studies/{id}/files/{file_id}/delete` | delete one of the study's files; logged |
+| `POST /api/v1/studies/{id}/references` | `link` (a DOI, looked up at doi.org, or a URL), `title`, `note`, `published`, `files`; a `warning` if the lookup failed |
+| `POST /api/v1/studies/{id}/references/{ref_id}` | change only what's sent (`link`, `title`, `authors`, `journal`, `year`, `note`, `published`; empty clears), add `files`; a new DOI fills what's empty |
+| `POST /api/v1/studies/{id}/references/{ref_id}/delete` | delete it and its files (notes about it stay); logged |
+| `POST /api/v1/studies/{id}/notes/{note_id}/move` | `direction` `up` / `down`; returns the notes' new order |
+
+**Catalogue, calendar, procedures, suggestions.** `routers/api_catalogue.py`.
+
+| Request | |
+|---|---|
+| `GET /api/v1/substrates` | the substrate library, with how many samples use each |
+| `GET /api/v1/substrates/{id}` | one substrate, with its samples' IDs and its files |
+| `POST /api/v1/substrates` | `name`, `material` (both needed), `orientation`, `thickness_um`, `polishing` (single / double / none), `size`, `supplier`, `batch_no`, `notes`, `files` |
+| `POST /api/v1/substrates/{id}` | change what's sent (empty clears), add `files` |
+| `POST /api/v1/substrates/{id}/delete` | with its files; 409 while a sample uses it; logged |
+| `GET /api/v1/projects` | partners (collaboration projects), with how many samples come from each |
+| `GET /api/v1/projects/{id}` | one, with its samples and whether its code is fixed |
+| `POST /api/v1/projects` | `name`, `code` (2–6 letters or digits; 409 if someone's initials or taken), `institution`, `country`, `contact_name`, `contact_email`, `notes` |
+| `POST /api/v1/projects/{id}` | change what's sent; the code is fixed once a sample uses it (409) |
+| `POST /api/v1/projects/{id}/delete` | 409 while a sample comes from it; logged |
+| `GET /api/v1/equipment` | the bookable equipment, retired too, with booking counts |
+| `POST /api/v1/equipment` | `name`, `location`, `notes`, `colour` (#rrggbb; default the next), `responsible`, `active`, `weekends` (default true); 409 if the name is taken; logged |
+| `POST /api/v1/equipment/{id}` | change what's sent (`active=false` retires it); logged |
+| `POST /api/v1/equipment/{id}/delete` | only if never booked (else 409: retire it); logged |
+| `GET /api/v1/bookings` | bookings overlapping `start`–`end` (YYYY-MM-DD[THH:MM]; default a week from today), by `equipment` (repeat; id or name) and `user` |
+| `GET /api/v1/bookings/{id}` | one booking |
+| `POST /api/v1/bookings` | `equipment`, `start` + `end` or `day` (all day, 08–20), `purpose`, `samples`, `user` (default the key's admin); clash 409, weekends 400; for someone else: logged and e-mailed |
+| `POST /api/v1/bookings/{id}` | change what's sent (`user` gives it to someone else); logged and e-mailed as on the page |
+| `POST /api/v1/bookings/{id}/delete` | cancel; logged and e-mailed if someone else's |
+| `GET /api/v1/procedures` | all procedures: technique, visibility, co-owners |
+| `GET /api/v1/procedures/{id}` | its text (Markdown), files and the entries that followed it |
+| `POST /api/v1/procedures` | `title`, `summary`, `text` (`pasted:<photo name>` links), `technique` (`step:` / `analysis:<type id>`), `visibility`, `owners` (default the key's admin), `photos`, `files` |
+| `POST /api/v1/procedures/{id}` | change what's sent, add files; a visibility change is logged |
+| `POST /api/v1/procedures/{id}/delete` | needs `confirm=<id>`; entries keep everything but the link; logged |
+| `POST /api/v1/procedures/{id}/owners` | add a co-owner `user`; logged |
+| `POST /api/v1/procedures/{id}/owners/{user}/delete` | remove one (one must stay); logged |
+| `GET /api/v1/procedures/{id}/files` | its files |
+| `POST /api/v1/procedures/{id}/files` | add `files` / `photos` |
+| `POST /api/v1/procedures/{id}/files/{file_id}/delete` | delete one |
+| `GET /api/v1/suggestions` | the inbox: `status` open (default) / solved / all, with counts |
+| `GET /api/v1/suggestions/{id}` | one with its replies |
+| `POST /api/v1/suggestions` | `text`, `kind` (idea / problem / question), `page` |
+| `POST /api/v1/suggestions/{id}/reply` | `text`, as the key's admin |
+| `POST /api/v1/suggestions/{id}/status` | `solved` true / false |
+
+**People, teams, entry types, opportunities and exports.** `routers/api_people.py`.
+
+| Request | |
+|---|---|
+| `GET /api/v1/users/{user}` | one account (id or username): initials, e-mail, admin, teams, reviewer and mail flags |
+| `POST /api/v1/users` | `username`, `name`, `email`, `initials`, `is_admin`, `team`: a temporary password e-mailed, or returned as `temporary_password` when mail isn't set up; without `email`, an account for someone who has left (name and initials needed); 409 if taken; logged |
+| `POST /api/v1/users/{user}/profile` | `name`, `initials`, `email`, only what's sent; logged |
+| `POST /api/v1/users/{user}/admin` | `admin` true / false (not your own); logged |
+| `POST /api/v1/users/{user}/reset-password` | a new temporary password, e-mailed or returned; logged |
+| `POST /api/v1/users/{user}/delete` | `confirm=<username>`; their samples stay, without an owner; logged |
+| `POST /api/v1/messages` | `to` (`all`, `team:<id or name>`, or a user), `subject`, `body`; 400 without mail |
+| `POST /api/v1/teams` | `name`; 409 if taken; logged |
+| `POST /api/v1/teams/{team}/rename` | `name`; logged |
+| `POST /api/v1/teams/{team}/delete` | its members stay; logged |
+| `POST /api/v1/teams/{team}/members` | `user`, `coordinator`; logged |
+| `POST /api/v1/teams/{team}/members/{user}/coordinator` | `coordinator` true / false; logged |
+| `POST /api/v1/teams/{team}/members/{user}/delete` | out of the team; logged |
+| `GET /api/v1/types` | step and analysis types with their `parameter_schema` and how many entries use each |
+| `POST /api/v1/types/{step or analysis}` | `name`, `description`, `parameter_schema` (JSON, checked), `default_location`; an Equipment field added as on the page |
+| `POST /api/v1/types/{kind}/{id}` | edit what's sent; a rename is logged |
+| `POST /api/v1/types/{kind}/{id}/delete` | 409 while entries use it; logged |
+| `POST /api/v1/opportunities/{id}/delete` | added by hand: deleted; found by a source or the mailbox: kept dismissed; logged |
+| `POST /api/v1/opportunities/{id}/restore` | back to the review queue |
+| `POST /api/v1/opportunity-sources` | `name`, `url`, `kind`, `keywords`, `active` |
+| `POST /api/v1/opportunity-sources/{id}/edit` | the same fields, only what's sent |
+| `POST /api/v1/opportunity-sources/{id}/delete` | what it found stays; logged |
+| `POST /api/v1/opportunity-sources/{id}/check` | check it now: `added`, `error` |
+| `POST /api/v1/opportunity-sources/all/check` | the mailbox and every active source |
+| `GET /api/v1/opportunity-people`, `POST` | reviewers and who gets forwarded mail (`reviewers`, `forward_mail`, comma-separated; what isn't sent stays); logged |
+| `GET /api/v1/export/full.csv` | the whole database, as Configurations' export |
+| `GET /api/v1/export/search.csv` | the filters of `GET /api/v1/samples`, as the Samples page's CSV |
 
 For example, with the key in an environment variable:
 
@@ -1431,9 +1557,25 @@ Each step or analysis type has its own fields, filled in on the form:
   `1e-3` both become 1), and converted; the migration logs each conversion,
   and warns about values that aren't numbers or end up outside 10⁻⁸–10⁻⁴ Torr. Durations like the deposition time take
   min:s (`12:30`), or plain minutes (`12`).
+- **Several values in one number field**: an Ion Implantation done at more
+  than one energy is one step, with Energy typed as `100 + 150` (or
+  `100; 150`; a comma is a decimal comma, and the `+` of `1e+15` isn't a
+  separator). It's stored as a list, `[100, 150]`, shown as *100 + 150 keV*,
+  and found by a search range that holds any of the values; one fluence goes
+  for all of them. Any number field can do this with `"multiple": true` in
+  its type's schema; migration `0036` set it on Energy.
 - **Dropdowns** (machine, technique, target, atmosphere, …) offer values
   saved earlier. **+ Add new…** types a new one, which is then offered to
-  everyone.
+  everyone. A value typed in another case is saved as the one already
+  there, so a misspelt value is fixed by an admin under **Configurations →
+  Dropdown lists** (`/admin/lists`, `routers/lists.py`, rules in
+  `list_values.py`): each list with the fields that use it and how often each
+  value is used. **Rename** changes the value everywhere: entries' parameters
+  (also XRD modes and inside variants), types' defaults, and, for Where, the
+  entries' place, the types' usual place and the equipment filed there; for
+  Film material, the samples'. Renaming it to another value of the same list
+  (any case) **merges** the two, keeping the spelling already there. A value
+  nobody uses can be taken off the list. Both are in the activity log.
 - Some types ask first which **variant** it is, and then show that variant's
   fields: Annealing → Furnace (temperature, duration) or RTA (atmosphere,
   temperature, duration, ramp); XRD / HRXRD; RBS or RBS/Channeling; etc.

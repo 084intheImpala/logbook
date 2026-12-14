@@ -79,4 +79,5 @@ PT = {
     "Ask an admin to fix it": "Pedir a um administrador que corrija",
     "Sent to the admins. The ID stays {code} until one of them changes it.":
         "Enviado aos administradores. O ID continua {code} até um deles o alterar.",
+    "Partner project deleted": "Projeto de parceiro apagado",
 }

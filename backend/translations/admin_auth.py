@@ -174,4 +174,24 @@ PT = {
     "Initials (needed without an email)": "Iniciais (necessárias sem email)",
     "No email: for someone who has left but still has samples. Give their full name and initials; the account has no password anyone knows, so nobody logs in to it. Give them samples from each sample's Edit page.":
         "Sem email: para quem já saiu mas ainda tem amostras. Indique o nome completo e as iniciais; a conta não tem uma palavra-passe que alguém conheça, por isso ninguém entra com ela. Atribua-lhe amostras na página Editar de cada amostra.",
+
+    # dropdown lists (Configurations → Dropdown lists, backend/list_values.py)
+    "Dropdown lists": "Listas de escolha",
+    "The values offered on the step and analysis forms. A list grows when someone types a new value. Renaming a value changes it on every entry that uses it; renaming it to another value of the same list merges the two.":
+        "Os valores oferecidos nos formulários de passos e análises. Uma lista cresce quando alguém escreve um valor novo. Mudar o nome de um valor muda-o em todas as entradas que o usam; dar-lhe o nome de outro valor da mesma lista junta os dois.",
+    "{count} values": "{count} valores",
+    "Rename or merge into": "Mudar o nome ou juntar a",
+    "New name for {value}": "Novo nome para {value}",
+    "Take off the list": "Tirar da lista",
+    "No lists yet.": "Ainda não há listas.",
+    "{old} merged into {new}: {entries} entries changed.": "{old} junto a {new}: {entries} entradas alteradas.",
+    "{old} renamed to {new}: {entries} entries changed.": "{old} passou a {new}: {entries} entradas alteradas.",
+    "{value} taken off the list.": "{value} tirado da lista.",
+    "There is no {value} in the list {list}.": "Não há {value} na lista {list}.",
+    "Type the new name.": "Escreva o novo nome.",
+    "That is already its name.": "Esse já é o nome.",
+    "{value} is used {count} times: rename it into another value instead.":
+        "{value} é usado {count} vezes: em vez disso, junte-o a outro valor.",
+    "Dropdown value renamed": "Valor de lista renomeado",
+    "Dropdown value removed": "Valor de lista removido",
 }

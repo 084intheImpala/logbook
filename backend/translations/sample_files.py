@@ -31,4 +31,7 @@ PT = {
     "Deleted {n} file(s). They wait in the trash for a while.": "{n} ficheiro(s) apagado(s). Ficam algum tempo no lixo.",
     "Choose where to move the files to.": "Escolha para onde passar os ficheiros.",
     "Moved {n} file(s).": "{n} ficheiro(s) mudado(s) de sítio.",
+    "File deleted": "Ficheiro apagado",
+    "File renamed": "Ficheiro com novo nome",
+    "Study reference deleted": "Referência de estudo apagada",
 }

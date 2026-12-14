@@ -9,8 +9,9 @@ from sqlalchemy.exc import IntegrityError
 from backend.images import is_photo
 from backend.database import get_db
 from backend.models import (DEFAULT_VISIBILITY, SAMPLE_CONDITIONS, Sample, SampleShare, ProcessStep, ProcessStepType, Analysis, Attachment,
-                            Substrate, Project, StudySample, BookingSample, User, Suggestion, SAMPLE_TYPES, SAMPLE_TYPE_HELP, VISIBILITY, AccessRequest)
+                            Substrate, Project, StudySample, BookingSample, Team, User, Suggestion, SAMPLE_TYPES, SAMPLE_TYPE_HELP, VISIBILITY, AccessRequest)
 from backend.sample_ids import next_code, piece_codes
+from backend.sample_import import team_prefix
 from backend import recode
 from backend.routers import search
 from backend.activity import log as log_activity
@@ -234,16 +235,87 @@ def _apply_form(sample: Sample, form: dict):
     sample.tags = parse_tags(form["tags"])
 
 
-async def _validate(request: Request, db: AsyncSession, sample: Sample, new_files: list[UploadFile]) -> str | None:
+def _tr(request: Request):
+    """The page's language for messages from the shared functions below (the API passes plain English)."""
+    return lambda text, **values: t(request, text, **values)
+
+
+async def _validate(request: Request | None, db: AsyncSession, sample: Sample, new_files: list[UploadFile],
+                    tr=None) -> str | None:
+    tr = tr or _tr(request)
     if sample.sample_type in ("thin_film", "bulk"):
         if not sample.substrate_id or not await db.get(Substrate, sample.substrate_id):
-            return t(request, "Choose the substrate from the library (add it on the Substrates tab if it's missing).")
+            return tr("Choose the substrate from the library (add it on the Substrates tab if it's missing).")
     if sample.sample_type == "project":
         if not sample.project_id or not await db.get(Project, sample.project_id):
-            return t(request, "Choose the project the sample belongs to (add it under Catalogue → Partners if it's missing).")
+            return tr("Choose the project the sample belongs to (add it under Catalogue → Partners if it's missing).")
         if not sample.description:
-            return t(request, "A project sample needs a description.")
+            return tr("A project sample needs a description.")
     return None
+
+
+async def set_fields(db: AsyncSession, sample: Sample, fields: dict, by_id: int, tr) -> str | None:
+    """Put the sample form's fields on an existing sample (film material in the list's spelling) and
+    check them, as the Edit page does; the error, if any (then roll back). A new film material joins its list."""
+    fields = fields | {"film_material": await canonical(db, FILM_LIST, fields["film_material"])}
+    _apply_form(sample, fields)
+    error = await _validate(None, db, sample, [], tr)
+    if not error and sample.sample_type == "thin_film":
+        await remember(db, [(FILM_LIST, fields["film_material"])], by_id)
+    return error
+
+
+async def add_sample(db: AsyncSession, by: User, fields: dict, visibility: str, owner: User | None, tr,
+                     team: Team | None = None) -> tuple[Sample, bool, str | None]:
+    """Create a sample from the form's fields, as the New Sample page does: it gets the owner's
+    initials (a project sample its project's code, a team-owned one the team's prefix). Given to
+    someone else by a non-admin, it waits for them to confirm. Returns (the sample, waiting, error);
+    on an error nothing is added. Flushed, not committed."""
+    # Plain values: the retry below rolls back, which expires loaded objects.
+    by_id, by_admin = by.id, by.is_admin
+    fields = fields | {"film_material": await canonical(db, FILM_LIST, fields["film_material"])}
+    user_id, initials = (owner.id, owner.initials) if owner else (None, None)
+    team_id, team_name = (team.id, team.name) if team else (None, None)
+    if team:
+        initials = team_prefix(team)
+    pending = False
+
+    def new_sample() -> Sample:
+        nonlocal pending
+        sample = Sample()
+        _apply_form(sample, fields)
+        sample.visibility = visibility if visibility in VISIBILITY else DEFAULT_VISIBILITY
+        if team_id:
+            sample.owner_team_id = team_id
+        elif user_id:
+            pending = _hand_over(sample, user_id, by_id, by_admin)
+        return sample
+
+    sample = new_sample()
+    error = await _validate(None, db, sample, [], tr)
+    if not error and sample.sample_type == "project":
+        initials = (await db.get(Project, sample.project_id)).code
+    elif not error and team_id and not initials:
+        error = tr("The team name {name} can't be used for sample IDs (it needs 2 to 6 letters or digits).",
+                   name=team_name)
+    elif not error and not initials:
+        error = tr("That researcher hasn't set their initials yet, so their samples can't get an ID.")
+    if error:
+        return sample, False, error
+
+    # Two people creating samples at once could race for the same number; retry.
+    for _ in range(5):
+        sample.code = await next_code(db, initials)
+        db.add(sample)
+        try:
+            await db.flush()
+            break
+        except IntegrityError:
+            await db.rollback()
+            sample = new_sample()
+    if sample.sample_type == "thin_film":
+        await remember(db, [(FILM_LIST, fields["film_material"])], by_id)
+    return sample, pending, None
 
 
 def _form_fields(sample_type, label, substrate_id, project_id, substrate_dimensions, film_material,
@@ -310,51 +382,20 @@ async def create_sample(
     the owner's initials (a project sample gets its project's code). An
     admin's goes straight to the owner; anyone else's waits for the owner to
     confirm it, and the creator gets edit access."""
-    # Plain values: the retry below rolls back, which expires loaded objects.
-    by_id, by_admin, username, by_name = (current_user.id, current_user.is_admin,
-                                          current_user.username, current_user.display_name)
-    film_material = await canonical(db, FILM_LIST, film_material)
+    # Plain values: add_sample may roll back, which expires loaded objects.
+    username, by_name = current_user.username, current_user.display_name
     owner = current_user
-    if owner_id.isdigit() and int(owner_id) != by_id:
+    if owner_id.isdigit() and int(owner_id) != current_user.id:
         owner = await db.get(User, int(owner_id))
-    user_id, initials = owner.id if owner else None, owner.initials if owner else None
     owner_name, owner_email = (owner.display_name, owner.email) if owner else (None, None)
-    pending = False
-
-    def new_sample() -> Sample:
-        nonlocal pending
-        sample = Sample()
-        _apply_form(sample, _form_fields(sample_type, label, substrate_id, project_id, substrate_dimensions, film_material,
-                                         external_id, supplier, description, tags))
-        sample.visibility = visibility if visibility in VISIBILITY else DEFAULT_VISIBILITY
-        if user_id:
-            pending = _hand_over(sample, user_id, by_id, by_admin)
-        return sample
-
-    sample = new_sample()
     files = chosen_files(files)
-    error = await _validate(request, db, sample, files)
-    if not error and sample.sample_type == "project":
-        initials = (await db.get(Project, sample.project_id)).code
-    elif not error and not initials:
-        error = t(request, "That researcher hasn't set their initials yet, so their samples can't get an ID.")
+    sample, pending, error = await add_sample(
+        db, current_user, _form_fields(sample_type, label, substrate_id, project_id, substrate_dimensions, film_material,
+                                       external_id, supplier, description, tags), visibility, owner, _tr(request))
     if error:
         return templates.TemplateResponse(
             "samples/form.html", await _form_context(db, request, current_user, sample, False, error),
             status_code=400)
-
-    # Two people creating samples at once could race for the same number; retry.
-    for _ in range(5):
-        sample.code = await next_code(db, initials)
-        db.add(sample)
-        try:
-            await db.flush()
-            break
-        except IntegrityError:
-            await db.rollback()
-            sample = new_sample()
-    if sample.sample_type == "thin_film":
-        await remember(db, [(FILM_LIST, film_material)], by_id)
     for f in files:
         await save_upload(f, "sample", sample.id, db, uploaded_by=username)
     await db.commit()
@@ -364,6 +405,27 @@ async def create_sample(
             name=owner_name)
         await _ask_to_confirm(request, by_name, owner_name, owner_email, [sample])
     return RedirectResponse(f"/samples/{sample.id}", status_code=303)
+
+
+def answer_hand_over(sample: Sample, accept: bool) -> User | None:
+    """The owner accepts a sample given to them, or declines it: it goes back to whoever gave it
+    (its ID doesn't change), who loses the edit share kept meanwhile. Returns the giver when declined."""
+    giver = None
+    if not accept:
+        giver = sample.requested_by
+        sample.shares = [sh for sh in sample.shares if sh.user_id != giver.id]
+        sample.owner_id = giver.id
+    sample.requested_by_id = None
+    return giver
+
+
+async def tell_declined(giver: User, by_name: str, sample: Sample):
+    """E-mail the giver that their sample came back. Call after committing."""
+    if settings.SMTP_PASSWORD and giver.email:
+        try:
+            await send_declined_email(giver.email, by_name, sample)
+        except Exception:
+            pass  # they'll still find it in their samples
 
 
 @router.post("/{sample_id}/confirm")
@@ -381,21 +443,15 @@ async def confirm_sample(
     sample = await load_sample(db, sample_id, current_user, "summary")
     if sample.owner_id != current_user.id or not sample.requested_by_id:
         raise HTTPException(status_code=403, detail="There's nothing for you to confirm on this sample.")
+    giver = answer_hand_over(sample, bool(accept))
     if accept:
         request.session["flash"] = t(request, "Sample confirmed: it's now in your samples.")
     else:
-        giver = sample.requested_by
-        sample.shares = [sh for sh in sample.shares if sh.user_id != giver.id]
-        sample.owner_id = giver.id
         request.session["flash"] = t(request, "Declined: {sample} now belongs to {name}.",
                                       sample=sample.title, name=giver.display_name)
-    sample.requested_by_id = None
     await db.commit()
-    if not accept and settings.SMTP_PASSWORD and giver.email:
-        try:
-            await send_declined_email(giver.email, current_user.display_name, sample)
-        except Exception:
-            pass  # they'll still find it in their samples
+    if giver:
+        await tell_declined(giver, current_user.display_name, sample)
     if back == "/approvals":
         return RedirectResponse(back, status_code=303)
     return RedirectResponse(f"/samples/{sample_id}" if accept else "/samples/", status_code=303)
@@ -619,19 +675,16 @@ async def update_sample(
     # A member of the team that owns it can hand it to someone, as an owner can
     was_owner = sample.owner_id == current_user.id or in_owner_team(current_user, sample)
     coded_by = _coded_by(sample)
-    film_material = await canonical(db, FILM_LIST, film_material)
-    _apply_form(sample, _form_fields(sample_type, label, substrate_id, project_id, substrate_dimensions, film_material,
-                                     external_id, supplier, description, tags))
     files = chosen_files(files)
-    error = await _validate(request, db, sample, files)
+    error = await set_fields(db, sample, _form_fields(sample_type, label, substrate_id, project_id, substrate_dimensions,
+                                                      film_material, external_id, supplier, description, tags),
+                             current_user.id, _tr(request))
     if error:
         response = templates.TemplateResponse(  # renders now, before the rollback expires `sample`
             "samples/form.html", await _form_context(db, request, current_user, sample, True, error),
             status_code=400)
         await db.rollback()  # don't keep the invalid changes in this session
         return response
-    if sample.sample_type == "thin_film":
-        await remember(db, [(FILM_LIST, film_material)], current_user.id)
     # Admins reassign ownership directly; owners can give the sample to
     # someone else, who has to confirm. The sample ID keeps the original initials.
     new_owner = None
@@ -840,7 +893,34 @@ async def cut_sample(
     if not pieces:
         request.session["flash_error"] = t(request, "Cut into at least one piece.")
         return RedirectResponse(f"/samples/{sample_id}/cut", status_code=303)
-    codes, ref_code = await piece_codes(db, parent, sum(not ref for _, _, ref, _ in pieces), bool(keep_reference))
+    cut, _, to_confirm, users = await cut_into_pieces(db, parent, current_user, cutter, pieces, method, location,
+                                                      notes, parse_date(performed_at))
+    # Photos of the pieces (ideally labelled) go on the Cut step
+    for f in chosen_files(photos):
+        await save_upload(f, "step", cut.id, db, uploaded_by=current_user.username, photo=True)
+    await db.commit()
+    msg = (t(request, "Cut into 1 piece.") if len(pieces) == 1 else
+           t(request, "Cut into {n} pieces.", n=len(pieces)))
+    if to_confirm:
+        names = ", ".join(users[uid].display_name for uid in to_confirm)
+        msg += " " + (t(request, "{name} will be asked to confirm theirs.", name=names) if len(to_confirm) == 1 else
+                      t(request, "{names} will be asked to confirm theirs.", names=names))
+    request.session["flash"] = msg
+    for uid, given in to_confirm.items():
+        await _ask_to_confirm(request, current_user.display_name, users[uid].display_name, users[uid].email, given)
+    return RedirectResponse(f"/samples/{sample_id}", status_code=303)
+
+
+async def cut_into_pieces(db: AsyncSession, parent: Sample, by: User, cutter: User,
+                          pieces: list[tuple[str, str, bool, str]], method: str, location: str, notes: str,
+                          performed_at: date | None) -> tuple[ProcessStep, list[Sample], dict[int, list[Sample]], dict]:
+    """The Cut step on `parent` and one sample per piece, as the Cut page does. `pieces` are
+    (label, dimensions, is the reference piece, owner's user id or ""): codes continue the parent's
+    (-A, -B…, -REF); each piece copies its type, substrate, materials, tags, shares and visibility and
+    goes to its owner (default: the cutter). Returns (the step, the pieces, those waiting for their
+    new owner to confirm by user id, the chosen owners by id). Flushed, not committed."""
+    codes, ref_code = await piece_codes(db, parent, sum(not ref for _, _, ref, _ in pieces),
+                                        any(ref for _, _, ref, _ in pieces))
     codes = iter(codes)
 
     cut_type = (await db.execute(
@@ -852,27 +932,25 @@ async def cut_sample(
 
     params = {"method": method.strip(), "pieces": len(pieces)} if method.strip() else {"pieces": len(pieces)}
     cut = ProcessStep(
-        sample_id=sample_id,
+        sample_id=parent.id,
         step_type_id=cut_type.id,
         parameters=params,
         notes=notes or None,
         performer_id=cutter.id,
-        performed_at=parse_date(performed_at),
+        performed_at=performed_at,
         location=location.strip() or None,
     )
     db.add(cut)
     await db.flush()
     await tl.place_new(db, cut)
-    # Photos of the pieces (ideally labelled) go on the Cut step
-    for f in chosen_files(photos):
-        await save_upload(f, "step", cut.id, db, uploaded_by=current_user.username, photo=True)
-    await remember(db, [("cut_method", method.strip()), (LOCATION_LIST, location.strip())], current_user.id)
+    await remember(db, [("cut_method", method.strip()), (LOCATION_LIST, location.strip())], by.id)
 
-    owner_id = parent.owner_id or current_user.id
+    owner_id = parent.owner_id or by.id
     pieces = [(*rest, o if o.isdigit() else str(cutter.id)) for *rest, o in pieces]
     chosen = {int(o) for *_, o in pieces}
     users = {u.id: u for u in (await db.execute(select(User).where(User.id.in_(chosen)))).scalars()} if chosen else {}
     to_confirm: dict[int, list[Sample]] = {}
+    made = []
     for label, dims, is_ref, piece_owner in pieces:
         piece = Sample(
             code=ref_code if is_ref else next(codes),
@@ -893,24 +971,16 @@ async def cut_sample(
         piece.shares = [SampleShare(user_id=sh.user_id, can_edit=sh.can_edit) for sh in parent.shares]
         target = users.get(int(piece_owner))
         if target and target.id != owner_id:
-            if _hand_over(piece, target.id, current_user.id, current_user.is_admin):
+            if _hand_over(piece, target.id, by.id, by.is_admin):
                 to_confirm.setdefault(target.id, []).append(piece)
             if parent.owner_id:
                 _set_share(piece, parent.owner_id, True)
-        elif current_user.id != owner_id and not current_user.is_admin:
-            _set_share(piece, current_user.id, True)
+        elif by.id != owner_id and not by.is_admin:
+            _set_share(piece, by.id, True)
         db.add(piece)
-    await db.commit()
-    msg = (t(request, "Cut into 1 piece.") if len(pieces) == 1 else
-           t(request, "Cut into {n} pieces.", n=len(pieces)))
-    if to_confirm:
-        names = ", ".join(users[uid].display_name for uid in to_confirm)
-        msg += " " + (t(request, "{name} will be asked to confirm theirs.", name=names) if len(to_confirm) == 1 else
-                      t(request, "{names} will be asked to confirm theirs.", names=names))
-    request.session["flash"] = msg
-    for uid, given in to_confirm.items():
-        await _ask_to_confirm(request, current_user.display_name, users[uid].display_name, users[uid].email, given)
-    return RedirectResponse(f"/samples/{sample_id}", status_code=303)
+        made.append(piece)
+    await db.flush()
+    return cut, made, to_confirm, users
 
 
 # ── Assigning samples to other researchers ───────────────────────────────────
