@@ -124,21 +124,20 @@ SAMPLE_LISTS = ("mine", "shared", "all")
 
 
 def is_mine(user: User | None, sample) -> bool:
-    """A sample on "My samples": owned by the user or by a team they're in. Admins' and coordinators'
-    rights over everything don't count, nor ownerless samples open to all."""
-    if user is None:
-        return False
-    return sample.owner_id == user.id or in_owner_team(user, sample)
+    """A sample on "My samples": owned by the user themselves. A team's samples (even one they're in) are
+    on "Shared with me"; admins' and coordinators' rights over everything don't count."""
+    return user is not None and sample.owner_id == user.id
 
 
 def is_shared_with(user: User | None, sample, worked_on: set[int] = frozenset()) -> bool:
-    """A sample on "Shared with me": the user's own (`is_mine`), those shared with them (to view or edit),
-    those they performed a step or analysis on (`worked_on`: those samples' ids, from `samples_worked_on`)
-    and their team's: every sample they can open but those open to them only because they're public
-    (or ownerless and open to all). Admins' rights over everything don't count."""
+    """A sample on "Shared with me": the user's own (`is_mine`), those owned by a team they're in, those
+    shared with them (to view or edit), those they performed a step or analysis on (`worked_on`: those
+    samples' ids, from `samples_worked_on`) and their team's: every sample they can open but those open to
+    them only because they're public (or ownerless and open to all). Admins' rights over everything don't count."""
     if user is None:
         return False
-    return (is_mine(user, sample) or _share_for(user, sample) is not None or sample.id in worked_on
+    return (is_mine(user, sample) or in_owner_team(user, sample) or _share_for(user, sample) is not None
+            or sample.id in worked_on
             or is_coordinator_of(user, sample)
             or (sample.visibility == "team" and in_owners_team(user, sample)))
 

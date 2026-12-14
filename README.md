@@ -1361,10 +1361,10 @@ for you, with a badge) and **Suggestions** (for admins, the Inbox). New
 Sample, Import and Add files are buttons at the top of the Samples page.
 
 The **Samples** page has three lists, each within the next. It opens on
-**My samples**: the ones you own and those owned by a team you're in
-(`auth.is_mine`). **Shared with me** adds those shared with you (to view or
-to edit), those with a step or analysis you performed, and your team's (team
-visibility): every sample you can open but those open to you only because
+**My samples**: the ones you own yourself (`auth.is_mine`). **Shared with
+me** adds those owned by a team you're in, those shared with you (to view or
+to edit), those with a step or analysis you performed, and your teammates'
+(team visibility): every sample you can open but those open to you only because
 they're public (`auth.is_shared_with`). An admin's or coordinator's rights
 over other people's samples don't count in either, nor ownerless samples open
 to everyone. **All samples** lists every one. The counts are on the three

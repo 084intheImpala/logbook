@@ -34,7 +34,7 @@ def lab(world):
                 client=world.client(me), admin_client=world.client(admin))
 
 
-MINE = {"owned", "team"}
+MINE = {"owned"}                                                   # a team's samples are on Shared with me
 SHARED = {"owned", "team", "edit", "view", "worked", "teamvis"}
 
 
@@ -92,7 +92,7 @@ def test_searching_keeps_mine_or_all(lab):
     assert _listed(lab, mine) == MINE
     shared = client.get("/samples/", params={"tag": lab["tag"], "show": "shared"}).text
     assert _listed(lab, shared) == SHARED
-    assert "amostras encontradas" in mine                        # the search results, not the tree
+    assert "1 amostra encontrada" in mine                        # the search results, not the tree
     every = client.get("/samples/", params={"tag": lab["tag"], "show": "all"}).text
     assert _listed(lab, every) == set(lab["samples"])
     text = client.get("/samples/", params={"q": lab["label"]("editshared"), "show": "shared"}).text
