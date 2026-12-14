@@ -126,6 +126,8 @@ def test_the_sidebar_has_no_search_tab(lab):
     assert 'href="/search"' not in html
     # headed by the logbook's name only (it isn't only for thin films)
     assert '<div class="text-lg font-semibold">CTN Logbook</div>' in html and "Thin Films" not in html
+    nav = html[html.index("<nav"):html.index("</nav>")]
+    assert "💡" not in nav and nav.count("<svg") >= 8   # every item a line icon in the text's colour, no emoji
 
 
 def test_ticked_samples_stay_ticked_switching_mine_and_all(lab):
@@ -134,3 +136,9 @@ def test_ticked_samples_stay_ticked_switching_mine_and_all(lab):
     assert f'value="{owned.id}" class="sleeve-box" aria-label="{owned.title}" data-ancestors="" checked' in html
     assert f'name="sel" value="{owned.id}"' in html               # sent with the next search
     assert f'href="/samples/?show=mine&amp;sel={owned.id}"' in html
+
+
+def test_the_filters_line_up_along_the_bottom(lab):
+    # a label on two lines (Material (film or substrate)) doesn't push its dropdown below the others
+    html = lab["client"].get("/samples/").text
+    assert '<div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 items-end">' in html
