@@ -691,13 +691,7 @@ async def recode_sample(
             return back
         new_code = await next_code(db, initials, year)
     try:
-        change = await recode.plan(db, sample, new_code)
-        await recode.apply(db, change)
-        try:
-            await db.commit()
-        except Exception:
-            recode.undo_move(change.folders)
-            raise
+        change = await recode.change(db, sample, new_code)
     except recode.RecodeError as e:
         await db.rollback()
         request.session["flash_error"] = t(request, str(e))

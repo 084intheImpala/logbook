@@ -7,36 +7,51 @@ pages, with the key's name in the detail.
 Find samples, read one's whole record (its sample.json), check an import (a dry
 run, nothing saved) and then run it, answer the approvals inbox, review
 opportunities and turn their sources off or on, and get the link to a manifesto (sleeve sheet) of chosen samples.
+Manage as an admin does on the pages: list people and teams, hand samples to
+another owner (a person or a team, with their pieces, with a new ID if wanted),
+change an ID, visibility and shares, read the activity log, and keep studies
+(samples, co-owners, notes).
 """
+import re
 import shutil
-from datetime import date
+from datetime import date, timedelta
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import PlainTextResponse
+from starlette.datastructures import MultiDict
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
-from backend import approvals
+from backend import approvals, recode
+from backend import opportunities as opps
 from backend.activity import log as log_activity
 from backend.api_keys import require_api_admin, via_api
 from backend.config import settings
 from backend.database import get_db
 from backend.import_guide import guide
 from backend.lineage import pieces_of
-from backend.models import (OPPORTUNITY_AUDIENCES, OPPORTUNITY_FIELDS, OPPORTUNITY_KINDS, SAMPLE_CONDITIONS, Opportunity,
-                            OpportunitySource, Sample, User)
+from backend.activity import ACTIONS
+from backend.email_utils import send_recoded_email
+from backend.models import (OPPORTUNITY_AUDIENCES, OPPORTUNITY_FIELDS, OPPORTUNITY_KINDS, SAMPLE_CONDITIONS, STUDY_STATUS,
+                            VISIBILITY, ActivityLog, Opportunity, OpportunitySource, Sample, Study, StudyNote, StudyOwner,
+                            StudySample, Team, TeamMember, User)
+from backend.routers import studies as study_routes
+from backend.routers.samples import _hand_over, _set_share
+from backend.sample_ids import next_code
+from backend.studies import NOTE_FILES, place_note
 from backend.routers import files as file_routes
 from backend.routers import opportunities as opportunity_routes
 from backend.routers import sample_import as import_routes
 from backend.routers.samples import delete_one
 from backend.routers.search import _search
 from backend.routers.sleeve import MAX_SAMPLES
-from backend.sample_backup import documents
-from backend.sample_import import Problem, _english as _tr   # messages in English, the API's language
+from backend.sample_backup import documents, study_documents
+from backend.sample_import import Problem, team_prefix, _english as _tr   # messages in English, the API's language
 from backend.sample_update import run_import
 from backend.params import parse_date
-from backend.utils import chosen_files, save_upload
+from backend.utils import chosen_files, link_pasted, save_upload
 
 router = APIRouter(prefix="/api/v1", tags=["api"], dependencies=[Depends(require_api_admin)])
 
@@ -362,6 +377,39 @@ def _keys(text: str, allowed: dict, name: str) -> str | None:
     return opportunity_routes.clean_keys(given, allowed)
 
 
+OPPORTUNITY_TEXT = ("title", "organiser", "url", "location", "funding", "description", "tags",
+                    "deadline", "starts_on", "ends_on")
+
+
+@router.post("/opportunities")
+async def add_opportunity(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+    """A new opportunity, as an admin adds one on the page: `title` (needed), `url`, `kind` (one of
+    OPPORTUNITY_KINDS; default other), `organiser`, `deadline`, `starts_on`, `ends_on` (YYYY-MM-DD),
+    `location`, `funding`, `description` (Markdown), `audience` and `fields` (comma-separated keys), `tags`.
+    Published at once unless `publish=false` (then it waits for review). A link already here is refused
+    (409) unless `duplicate_ok=true`."""
+    form = await request.form()
+    kind = str(form.get("kind") or "other")
+    if kind not in OPPORTUNITY_KINDS:
+        raise HTTPException(status_code=400, detail=f"kind is one of: {', '.join(OPPORTUNITY_KINDS)}")
+    keys = {name: (_keys(str(form.get(name) or ""), allowed, name) or "").split(",")
+            for name, allowed in (("audience", OPPORTUNITY_AUDIENCES), ("fields", OPPORTUNITY_FIELDS))}
+    values = MultiDict([(k, str(form.get(k) or "")) for k in OPPORTUNITY_TEXT] + [("kind", kind)]
+                       + [(name, k) for name, ks in keys.items() for k in ks if k])
+    o = Opportunity(added_by_id=user.id)
+    _, error = opportunity_routes._read(values, request, o, tr=_tr)
+    if error:
+        raise HTTPException(status_code=400, detail=error)
+    if str(form.get("duplicate_ok") or "").lower() != "true" and (taken := await opps.link_taken(db, o.url)):
+        raise HTTPException(status_code=409, detail=f"This link is already here: {taken.title} (id {taken.id}).")
+    db.add(o)
+    if str(form.get("publish") or "true").lower() != "false":
+        opportunity_routes._publish(db, user, o, note=via_api(request))
+    await db.commit()
+    await db.refresh(o)
+    return _opportunity(o)
+
+
 @router.post("/opportunities/{opportunity_id}")
 async def edit_opportunity(opportunity_id: int, kind: str | None = Form(None), audience: str | None = Form(None),
                            fields: str | None = Form(None), tags: str | None = Form(None),
@@ -430,3 +478,452 @@ async def set_opportunity_source(request: Request, source_id: int, active: bool 
                      detail=via_api(request))
     await db.commit()
     return _opportunity_source(source)
+
+
+# ── People and teams ─────────────────────────────────────────────────────────
+
+async def _find_user(db: AsyncSession, ref: str) -> User:
+    """A user by id or username (any case)."""
+    ref = (ref or "").strip()
+    user = (await db.get(User, int(ref)) if ref.isdigit() else
+            (await db.execute(select(User).where(func.lower(User.username) == ref.lower()))).scalar_one_or_none())
+    if user is None:
+        raise HTTPException(status_code=404, detail=f"No user {ref or '?'} (give an id or a username)")
+    return user
+
+
+async def _find_team(db: AsyncSession, ref: str) -> Team:
+    """A team by id or name (any case)."""
+    ref = (ref or "").strip()
+    team = (await db.get(Team, int(ref)) if ref.isdigit() else
+            (await db.execute(select(Team).where(func.lower(Team.name) == ref.lower()))).scalar_one_or_none())
+    if team is None:
+        raise HTTPException(status_code=404, detail=f"No team {ref or '?'} (give an id or a name)")
+    return team
+
+
+def _team(team: Team | None) -> dict | None:
+    return {"id": team.id, "name": team.name} if team else None
+
+
+@router.get("/users")
+async def list_users(db: AsyncSession = Depends(get_db)):
+    """Everyone with an account: initials (the start of their sample IDs; none: no samples of their own), teams."""
+    users = (await db.execute(select(User).options(selectinload(User.memberships).selectinload(TeamMember.team))
+                              .order_by(User.username))).scalars().all()
+    return {"users": [_person(u) | {"initials": u.initials, "email": u.email, "is_admin": u.is_admin,
+                                    "teams": [_team(m.team) | {"coordinator": m.is_coordinator} for m in u.memberships]}
+                      for u in users]}
+
+
+@router.get("/teams")
+async def list_teams(db: AsyncSession = Depends(get_db)):
+    """The teams with their members and coordinators, and the ID prefix of samples the team owns."""
+    teams = (await db.execute(select(Team).options(selectinload(Team.members)).order_by(Team.name))).scalars().all()
+    return {"teams": [_team(t) | {"id_prefix": team_prefix(t),
+                                  "members": [_person(m.user) | {"coordinator": m.is_coordinator} for m in t.members]}
+                      for t in teams]}
+
+
+# ── Owner, ID, visibility and shares of a sample ─────────────────────────────
+
+async def _sample_or_404(db: AsyncSession, sample_id: int) -> Sample:
+    sample = await db.get(Sample, sample_id)
+    if sample is None:
+        raise HTTPException(status_code=404, detail="Sample not found")
+    return sample
+
+
+def _access(s: Sample) -> dict:
+    return {"id": s.id, "code": s.code, "owner": _person(s.owner), "team": _team(s.owner_team),
+            "visibility": s.visibility,
+            "shares": [{"user": _person(sh.user), "access": "edit" if sh.can_edit else "view"} for sh in s.shares],
+            # given by someone who isn't an admin: waiting for the owner to confirm
+            "waiting_for_confirmation_from": _person(s.owner) if s.requested_by_id else None}
+
+
+async def _tell_recoded(admin: User, sample: Sample, old: str, codes: dict[str, str]) -> list[str]:
+    """E-mail the owner about the new ID, as the page does; what went wrong, if anything."""
+    owner = sample.owner
+    if not owner or owner.id == admin.id or not settings.SMTP_PASSWORD:
+        return []
+    if not owner.email:
+        return [f"{owner.display_name} has no email address, so tell them about the new ID."]
+    try:
+        await send_recoded_email(owner.email, admin.display_name, sample, old, codes)
+    except Exception as exc:
+        return [f"Couldn't email {owner.display_name} ({exc}); tell them about the new ID."]
+    return []
+
+
+async def _recode(request: Request, db: AsyncSession, admin: User, sample: Sample, new_code: str) -> dict:
+    old = sample.code
+    try:
+        change = await recode.change(db, sample, new_code)
+    except recode.RecodeError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc))
+    log_activity(db, admin, "sample_id", new_code, sample.owner_id, via_api(request, f"{old} → {new_code}"))
+    await db.commit()
+    return {"old": old, "new": new_code, "renamed": change.codes,
+            "warnings": await _tell_recoded(admin, sample, old, change.codes)}
+
+
+def _year(code: str | None) -> int | None:
+    parts = (code or "").split("-")
+    return int(parts[1]) if len(parts) >= 3 and parts[1].isdigit() else None
+
+
+@router.get("/samples/{sample_id}/access")
+async def sample_access(sample_id: int, db: AsyncSession = Depends(get_db)):
+    """Who owns the sample (a person or a team), its visibility and who it is shared with."""
+    return _access(await _sample_or_404(db, sample_id))
+
+
+@router.post("/samples/{sample_id}/owner")
+async def hand_over(request: Request, sample_id: int, user: str = Form(""), team: str = Form(""),
+                    pieces: bool = Form(False), new_id: bool = Form(False, alias="recode"),
+                    db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
+    """Give the sample to `user` (id or username) or to `team` (id or name), at once, as an admin does
+    on the page (no confirmation asked); logged. `pieces=true`: the pieces cut from it too. `recode=true`:
+    also a new ID under the new owner's initials (or the team's prefix), same year; the old one stays
+    reserved, and the pieces follow (ABC-2026-004-A)."""
+    if bool(user.strip()) == bool(team.strip()):
+        raise HTTPException(status_code=400, detail="Give the new owner as user (an id or username) or as team (an id or name).")
+    sample = await _sample_or_404(db, sample_id)
+    new_user = await _find_user(db, user) if user.strip() else None
+    new_team = await _find_team(db, team) if team.strip() else None
+    name = new_user.display_name if new_user else f"the {new_team.name} team"
+    new_code = None
+    if new_id:
+        prefix = new_user.initials if new_user else team_prefix(new_team)
+        if not prefix:
+            raise HTTPException(status_code=400, detail=(
+                f"{name} has no initials for sample IDs" if new_user else
+                f"The team name {new_team.name} can't be used for sample IDs (it needs 2 to 6 letters or digits)"))
+        new_code = await next_code(db, prefix, _year(sample.code))
+        try:
+            await recode.plan(db, sample, new_code)   # can it be done? checked before anything changes
+        except recode.RecodeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+    moved = [sample] + (await pieces_of(db, sample.id) if pieces else [])
+    for s in moved:
+        before = s.researcher or "—"
+        if new_user:
+            _hand_over(s, new_user.id, admin.id, True)
+        else:
+            s.owner_id, s.owner_team_id, s.requested_by_id = None, new_team.id, None
+        log_activity(db, admin, "sample_owner", s.title, new_user, via_api(request, f"{before} → {name}"))
+    await db.commit()
+    recoded = await _recode(request, db, admin, sample, new_code) if new_code else None
+    for s in moved:
+        await db.refresh(s)
+    return {"samples": [_access(s) for s in moved], "recoded": recoded}
+
+
+@router.post("/samples/{sample_id}/recode")
+async def recode_sample(request: Request, sample_id: int, code: str = Form(""), prefix: str = Form(""),
+                        db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
+    """A new ID: `code` as given (ABC-2026-012), or the next free number under `prefix` (a person's
+    initials, a project's code or a team's prefix) in the sample's year. Its pieces and folders follow;
+    the old ID stays reserved. A piece can't be recoded on its own (recode the sample it was cut from)."""
+    sample = await _sample_or_404(db, sample_id)
+    code, prefix = code.strip().upper(), prefix.strip().upper()
+    if bool(code) == bool(prefix):
+        raise HTTPException(status_code=400, detail="Give the new ID as code, or a prefix to number it under.")
+    if prefix and not re.fullmatch(r"[A-Z0-9]{2,6}", prefix):
+        raise HTTPException(status_code=400, detail="A prefix is 2 to 6 capital letters or digits.")
+    return await _recode(request, db, admin, sample, code or await next_code(db, prefix, _year(sample.code)))
+
+
+@router.post("/samples/{sample_id}/visibility")
+async def set_visibility(request: Request, sample_id: int, visibility: str = Form(...),
+                         db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
+    """personal, team or public."""
+    if visibility not in VISIBILITY:
+        raise HTTPException(status_code=400, detail=f"visibility is one of: {', '.join(VISIBILITY)}")
+    sample = await _sample_or_404(db, sample_id)
+    if sample.visibility != visibility:
+        log_activity(db, admin, "sample_visibility", sample.title, sample.owner_id,
+                     via_api(request, f"{sample.visibility} → {visibility}"))
+        sample.visibility = visibility
+        await db.commit()
+    return _access(sample)
+
+
+@router.post("/samples/{sample_id}/shares")
+async def share_sample(request: Request, sample_id: int, user: str = Form(...), access: str = Form("view"),
+                       db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
+    """Share it with `user` (id or username), `access` view or edit (replacing what they had)."""
+    if access not in ("view", "edit"):
+        raise HTTPException(status_code=400, detail="access is view or edit")
+    sample = await _sample_or_404(db, sample_id)
+    target = await _find_user(db, user)
+    if target.id == sample.owner_id:
+        raise HTTPException(status_code=400, detail=f"{target.display_name} owns {sample.title}.")
+    _set_share(sample, target.id, access == "edit")
+    log_activity(db, admin, "share_set", sample.title, sample.owner_id, via_api(request, f"{target.display_name}: {access}"))
+    await db.commit()
+    await db.refresh(sample)
+    return _access(sample)
+
+
+@router.post("/samples/{sample_id}/shares/{user}/delete")
+async def unshare_sample(request: Request, sample_id: int, user: str, db: AsyncSession = Depends(get_db),
+                         admin: User = Depends(require_api_admin)):
+    """Stop sharing it with `user` (id or username)."""
+    sample = await _sample_or_404(db, sample_id)
+    target = await _find_user(db, user)
+    share = next((sh for sh in sample.shares if sh.user_id == target.id), None)
+    if share is None:
+        raise HTTPException(status_code=404, detail=f"{sample.title} isn't shared with {target.display_name}.")
+    log_activity(db, admin, "share_removed", sample.title, sample.owner_id, via_api(request, target.display_name))
+    sample.shares.remove(share)
+    await db.commit()
+    return _access(sample)
+
+
+# ── The activity log ─────────────────────────────────────────────────────────
+
+@router.get("/activity")
+async def activity(action: str = "", target: str = "", actor: str = "", since: str = "", until: str = "",
+                   limit: int = Query(100, ge=1, le=1000), db: AsyncSession = Depends(get_db)):
+    """The activity log, newest first: `action` (a key, e.g. sample_owner), `target` (text in it, e.g. a
+    sample ID), `actor` (id or username), `since` / `until` (YYYY-MM-DD, both days included)."""
+    query = select(ActivityLog)
+    if action:
+        if action not in ACTIONS:
+            raise HTTPException(status_code=400, detail=f"Unknown action. One of: {', '.join(ACTIONS)}")
+        query = query.where(ActivityLog.action == action)
+    if target.strip():
+        query = query.where(ActivityLog.target.ilike(f"%{target.strip()}%"))
+    if actor.strip():
+        query = query.where(ActivityLog.actor_id == (await _find_user(db, actor)).id)
+    for name, text, after in (("since", since, False), ("until", until, True)):
+        if text:
+            try:
+                day = date.fromisoformat(text)
+            except ValueError:
+                raise HTTPException(status_code=400, detail=f"{name} is a date as YYYY-MM-DD")
+            query = query.where(ActivityLog.created_at < day + timedelta(days=1) if after else ActivityLog.created_at >= day)
+    rows = (await db.execute(query.order_by(ActivityLog.id.desc()).limit(limit))).scalars().all()
+    return {"entries": [{"id": e.id, "at": e.created_at, "actor": e.actor_name, "actor_id": e.actor_id,
+                         "action": e.action, "what": ACTIONS.get(e.action, e.action), "target": e.target,
+                         "subject_user_id": e.subject_user_id, "detail": e.detail} for e in rows]}
+
+
+# ── Studies ──────────────────────────────────────────────────────────────────
+
+async def _study(db: AsyncSession, study_id: int) -> Study:
+    study = await db.get(Study, study_id)
+    if study is None:
+        raise HTTPException(status_code=404, detail="Study not found")
+    return study
+
+
+async def _study_record(db: AsyncSession, study_id: int) -> dict:
+    [(_, document)] = await study_documents(db, [study_id])
+    return document
+
+
+def _study_fields(study: Study, title, description, repo_url, visibility, status) -> None:
+    """Set the fields sent (None: not sent, kept)."""
+    if title is not None:
+        if not title.strip():
+            raise HTTPException(status_code=400, detail="The study needs a title.")
+        study.title = title.strip()[:200]
+    if description is not None:
+        study.description = description.strip() or None
+    if repo_url is not None:
+        study.repo_url = study_routes._repo_url(repo_url)
+    if visibility is not None:
+        if visibility not in VISIBILITY:
+            raise HTTPException(status_code=400, detail=f"visibility is one of: {', '.join(VISIBILITY)}")
+        study.visibility = visibility
+    if status is not None:
+        if status not in STUDY_STATUS:
+            raise HTTPException(status_code=400, detail=f"status is one of: {', '.join(STUDY_STATUS)}")
+        study.status = status
+
+
+@router.get("/studies")
+async def list_studies(db: AsyncSession = Depends(get_db)):
+    """Every study: title, status, visibility, co-owners and samples (the whole record at /studies/{id})."""
+    studies = (await db.execute(select(Study).order_by(Study.title))).scalars().all()
+    return {"studies": [{"id": st.id, "title": st.title, "status": st.status, "visibility": st.visibility,
+                         "owners": [_person(o.user) for o in st.owners],
+                         "samples": [l.sample.code for l in st.sample_links if l.sample is not None]} for st in studies]}
+
+
+@router.get("/studies/{study_id}")
+async def get_study(study_id: int, db: AsyncSession = Depends(get_db)):
+    """The study's whole record: the same document as its study.json."""
+    await _study(db, study_id)
+    return await _study_record(db, study_id)
+
+
+@router.post("/studies")
+async def create_study(title: str = Form(...), description: str = Form(""), repo_url: str = Form(""),
+                       visibility: str = Form("team"), status: str = Form("ongoing"), owners: str = Form(""),
+                       db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
+    """A new study; `owners`: its co-owners, comma-separated ids or usernames (none: the key's admin)."""
+    study = Study(created_by_id=admin.id)
+    _study_fields(study, title, description, repo_url, visibility, status)
+    people = [await _find_user(db, x) for x in owners.split(",") if x.strip()] or [admin]
+    study.owners = [StudyOwner(user_id=uid) for uid in dict.fromkeys(p.id for p in people)]
+    db.add(study)
+    await db.commit()
+    return await _study_record(db, study.id)
+
+
+@router.post("/studies/{study_id}")
+async def edit_study(study_id: int, title: str | None = Form(None), description: str | None = Form(None),
+                     repo_url: str | None = Form(None), visibility: str | None = Form(None),
+                     status: str | None = Form(None), db: AsyncSession = Depends(get_db)):
+    """Change what is sent (title, description, repo_url, visibility, status: todo / ongoing / concluded)."""
+    study = await _study(db, study_id)
+    _study_fields(study, title, description, repo_url, visibility, status)
+    await db.commit()
+    return await _study_record(db, study_id)
+
+
+@router.post("/studies/{study_id}/delete")
+async def delete_study(request: Request, study_id: int, confirm: str = Form(""), db: AsyncSession = Depends(get_db),
+                       admin: User = Depends(require_api_admin)):
+    """Delete the study with its notes, references and files (its samples stay). Send confirm=<its id>."""
+    study = await _study(db, study_id)
+    if confirm.strip() != str(study.id):
+        raise HTTPException(status_code=400, detail=f"Send confirm={study.id} to delete the study '{study.title}'.")
+    await study_routes.delete_study(request, study_id, db, admin)
+    return {"ok": True, "deleted": study_id}
+
+
+@router.post("/studies/{study_id}/samples")
+async def add_study_samples(study_id: int, samples: str = Form(...), db: AsyncSession = Depends(get_db),
+                            admin: User = Depends(require_api_admin)):
+    """Add samples, comma-separated ids or IDs (codes); those already in are skipped."""
+    study = await _study(db, study_id)
+    taken = {l.sample_id for l in study.sample_links}
+    added, already, missing = [], [], []
+    for ref in (x.strip() for x in samples.split(",")):
+        if not ref:
+            continue
+        sample = await db.get(Sample, int(ref)) if ref.isdigit() else await study_routes._sample_by_code(db, ref)
+        if sample is None:
+            missing.append(ref)
+        elif sample.id in taken:
+            already.append(sample.title)
+        else:
+            study.sample_links.append(StudySample(sample_id=sample.id, added_by_id=admin.id))
+            taken.add(sample.id)
+            added.append(sample.title)
+    await db.commit()
+    return {"added": added, "already_in": already, "not_found": missing}
+
+
+@router.post("/studies/{study_id}/samples/{sample_id}/delete")
+async def remove_study_sample(study_id: int, sample_id: int, db: AsyncSession = Depends(get_db)):
+    """Take a sample out of the study (the sample stays)."""
+    study = await _study(db, study_id)
+    link = next((l for l in study.sample_links if l.sample_id == sample_id), None)
+    if link is None:
+        raise HTTPException(status_code=404, detail="That sample isn't in this study.")
+    study.sample_links.remove(link)
+    await db.commit()
+    return {"ok": True}
+
+
+@router.post("/studies/{study_id}/owners")
+async def add_study_owner(study_id: int, user: str = Form(...), db: AsyncSession = Depends(get_db)):
+    """Make `user` (id or username) a co-owner."""
+    study = await _study(db, study_id)
+    person = await _find_user(db, user)
+    if all(o.user_id != person.id for o in study.owners):
+        study.owners.append(StudyOwner(user_id=person.id))
+        await db.commit()
+    return {"owners": [_person(await db.get(User, o.user_id)) for o in study.owners]}
+
+
+@router.post("/studies/{study_id}/owners/{user}/delete")
+async def remove_study_owner(study_id: int, user: str, db: AsyncSession = Depends(get_db)):
+    """`user` (id or username) is no longer a co-owner; a study keeps at least one."""
+    study = await _study(db, study_id)
+    person = await _find_user(db, user)
+    owner = next((o for o in study.owners if o.user_id == person.id), None)
+    if owner is None:
+        raise HTTPException(status_code=404, detail=f"{person.display_name} isn't a co-owner of this study.")
+    if len(study.owners) == 1:
+        raise HTTPException(status_code=400, detail="A study needs at least one co-owner.")
+    study.owners.remove(owner)
+    await db.commit()
+    return {"owners": [_person(await db.get(User, o.user_id)) for o in study.owners]}
+
+
+async def _note_or_404(db: AsyncSession, study: Study, note_id: int) -> StudyNote:
+    note = await db.get(StudyNote, note_id)
+    if note is None or note.study_id != study.id:
+        raise HTTPException(status_code=404, detail="Note not found in this study")
+    return note
+
+
+def _about(note: StudyNote) -> str:
+    """The note's `about` as the form gives it."""
+    if note.reference_id:
+        return f"reference:{note.reference_id}"
+    if note.step_id:
+        return f"step:{note.step_id}"
+    if note.analysis_id:
+        return f"analysis:{note.analysis_id}"
+    return f"sample:{note.sample_id}" if note.sample_id else ""
+
+
+@router.post("/studies/{study_id}/notes")
+async def add_study_note(request: Request, study_id: int, noted_on: str = Form(""), title: str = Form(""),
+                         text: str = Form(""), about: str = Form(""),
+                         photos: list[UploadFile | str] = File([]), files: list[UploadFile | str] = File([]),
+                         db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
+    """A note: `noted_on` (YYYY-MM-DD; placed in date order), `title`, `text` (Markdown; a photo sent as
+    `photos` is shown where the text has ![alt](pasted:<its file name>)), `about`: sample:<id>, step:<id>,
+    analysis:<id> (of the study's samples or their pieces) or reference:<id>; files as `photos` / `files`."""
+    study = await _study(db, study_id)
+    if noted_on.strip() and parse_date(noted_on) is None:
+        raise HTTPException(status_code=400, detail="noted_on is a date as YYYY-MM-DD")
+    if not (title.strip() or text.strip() or chosen_files(photos) or chosen_files(files)):
+        raise HTTPException(status_code=400, detail="The note is empty: send a title, text or files.")
+    note = StudyNote(study_id=study.id, noted_on=parse_date(noted_on), title=title.strip() or None,
+                     text=text.strip() or None, author_id=admin.id)
+    await study_routes._set_about(request, db, admin, study, note, about.strip())
+    db.add(note)
+    await db.flush()
+    await place_note(db, note)
+    note.text = link_pasted(note.text, await study_routes._save_files(db, admin, NOTE_FILES, note.id, photos, files))
+    await db.commit()
+    return {"id": note.id, "study": await _study_record(db, study_id)}
+
+
+@router.post("/studies/{study_id}/notes/{note_id}")
+async def edit_study_note(request: Request, study_id: int, note_id: int, noted_on: str | None = Form(None),
+                          title: str | None = Form(None), text: str | None = Form(None), about: str | None = Form(None),
+                          photos: list[UploadFile | str] = File([]), files: list[UploadFile | str] = File([]),
+                          db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
+    """Change what is sent (as for a new note; empty clears it) and add any files sent."""
+    study = await _study(db, study_id)
+    note = await _note_or_404(db, study, note_id)
+    if noted_on and noted_on.strip() and parse_date(noted_on) is None:
+        raise HTTPException(status_code=400, detail="noted_on is a date as YYYY-MM-DD")
+    await study_routes.update_note(
+        request, study_id, note_id,
+        noted_on if noted_on is not None else (note.noted_on.isoformat() if note.noted_on else ""),
+        title if title is not None else (note.title or ""), text if text is not None else (note.text or ""),
+        about.strip() if about is not None else _about(note), "", photos, files, db, admin)
+    return {"id": note_id, "study": await _study_record(db, study_id)}
+
+
+@router.post("/studies/{study_id}/notes/{note_id}/delete")
+async def delete_study_note(study_id: int, note_id: int, db: AsyncSession = Depends(get_db),
+                            admin: User = Depends(require_api_admin)):
+    """Delete the note and its files."""
+    study = await _study(db, study_id)
+    await _note_or_404(db, study, note_id)
+    await study_routes.delete_note(study_id, note_id, db, admin)
+    return {"ok": True}

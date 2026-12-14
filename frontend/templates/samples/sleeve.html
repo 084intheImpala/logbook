@@ -77,6 +77,16 @@
       .sheet { max-width: none; margin: 0; padding: 0; box-shadow: none; }
     }
     @media (max-width: 640px) { .sheet { margin: 0; padding: 16px; } .grid { grid-template-columns: 1fr; } }
+    /* Browsers without page-margin boxes (Firefox): the script lays the sheet out in A4 pages when it is printed,
+       each ending with the title and "page / pages". Measured at the printed width, whatever the window's. */
+    .sheet.measuring { width: 210mm; max-width: none; padding: 10mm; }
+    .sheet.measuring .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .page { position: relative; min-height: 272mm; padding-bottom: 6mm; break-after: page; }
+    .page:last-child { break-after: auto; }
+    .page-foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; gap: 6mm;
+                 font: 8pt ui-sans-serif, system-ui, sans-serif; color: #4b5563; }
+    .page-foot .t { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+    .page-foot span + span { flex: none; }
   </style>
   <style id="page-footer"></style>
 </head>
@@ -197,6 +207,74 @@
     if (t) url.searchParams.set('title', t); else url.searchParams.delete('title');
     history.replaceState(null, '', url);
   });
+
+  // Page numbers where the browser has no page-margin boxes (Firefox): when printing, the blocks are put on
+  // A4 pages by rows (a block is never split, as in print), each page ending with the title and "n / N";
+  // the sheet goes back as it was after printing.
+  if (!('CSSMarginRule' in window)) {
+    const mm = 96 / 25.4;
+    const PAGE = 272, FOOT = 6, ROW_GAP = 3, SECTION_GAP = 5;   // mm, as in the styles above
+    let saved = null;
+    const height = el => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+                           return r.height + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom); };
+    window.paginate = () => {
+      if (saved) return;
+      const header = sheet.querySelector('header.top');
+      const grids = [...sheet.querySelectorAll(':scope > .grid')];
+      saved = { header, grids, items: grids.map(g => [...g.children]) };
+      sheet.classList.add('measuring');
+      // the rows of each section: blocks side by side share a top
+      const rows = [];
+      grids.forEach((g, i) => {
+        const byTop = new Map();
+        for (const el of g.children) {
+          const r = el.getBoundingClientRect();
+          const row = byTop.get(Math.round(r.top)) || { grid: g, first: false, items: [], top: r.top, bottom: r.top };
+          row.items.push(el); row.bottom = Math.max(row.bottom, r.bottom);
+          byTop.set(Math.round(r.top), row);
+        }
+        const list = [...byTop.values()].sort((a, b) => a.top - b.top);
+        if (list.length) list[0].first = i > 0;
+        rows.push(...list);
+      });
+      const pages = [[]];
+      let used = height(header);
+      for (const row of rows) {
+        const h = row.bottom - row.top, gap = (row.first ? SECTION_GAP : ROW_GAP) * mm;
+        if (pages.at(-1).length && used + gap + h > (PAGE - FOOT) * mm) { pages.push([]); used = h; }
+        else used += gap + h;
+        pages.at(-1).push(row);
+      }
+      sheet.classList.remove('measuring');
+      const title = titleBox.value.trim() || titleBox.placeholder;
+      const made = pages.map((rows, n) => {
+        const page = document.createElement('div');
+        page.className = 'page';
+        if (n === 0) page.append(header);
+        let grid = null, from = null;
+        for (const row of rows) {
+          if (row.grid !== from) { grid = document.createElement('div'); grid.className = row.grid.className; page.append(grid); from = row.grid; }
+          grid.append(...row.items);
+        }
+        const foot = document.createElement('div');
+        foot.className = 'page-foot';
+        const t = document.createElement('span'); t.className = 't'; t.textContent = title;
+        const num = document.createElement('span'); num.textContent = (n + 1) + ' / ' + pages.length;
+        foot.append(t, num);
+        page.append(foot);
+        return page;
+      });
+      sheet.replaceChildren(...made);
+    };
+    window.unpaginate = () => {
+      if (!saved) return;
+      saved.grids.forEach((g, i) => g.replaceChildren(...saved.items[i]));
+      sheet.replaceChildren(saved.header, ...saved.grids);
+      saved = null;
+    };
+    window.addEventListener('beforeprint', paginate);
+    window.addEventListener('afterprint', unpaginate);
+  }
 </script>
 </body>
 </html>

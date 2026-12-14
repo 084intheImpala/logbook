@@ -99,6 +99,8 @@ def test_the_csv_export_follows_mine_or_all(lab):
 def test_the_sidebar_has_no_search_tab(lab):
     html = lab["client"].get("/samples/").text
     assert 'href="/search"' not in html
+    # headed by the logbook's name only (it isn't only for thin films)
+    assert '<div class="text-lg font-semibold">CTN Logbook</div>' in html and "Thin Films" not in html
 
 
 def test_ticked_samples_stay_ticked_switching_mine_and_all(lab):

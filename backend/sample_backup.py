@@ -256,11 +256,12 @@ def _study_document(study: Study, notes_files: dict[int, list[Attachment]], code
     }
 
 
-async def _write_studies(db, study_ids: list[int] | None) -> int:
+async def study_documents(db, study_ids: list[int] | None) -> list[tuple[Study, dict]]:
+    """The given studies (None: all) with their study.json documents (also served by the API)."""
     query = select(Study).options(selectinload(Study.references), selectinload(Study.notes))
     if study_ids is not None:
         if not study_ids:
-            return 0
+            return []
         query = query.where(Study.id.in_(study_ids))
     studies = list((await db.execute(query)).scalars())
     note_ids = [n.id for st in studies for n in st.notes]
@@ -277,9 +278,14 @@ async def _write_studies(db, study_ids: list[int] | None) -> int:
     note_sample_ids = {n.sample_id for st in studies for n in st.notes if n.sample_id}
     codes = dict((await db.execute(select(Sample.id, Sample.code).where(Sample.id.in_(note_sample_ids)))).all()) \
         if note_sample_ids else {}
-    for st in studies:
-        _write(study_folder(st.id, st.title), _study_document(st, files, codes, ref_files, own_files.get(st.id, [])), STUDY_FILE_NAME)
-    return len(studies)
+    return [(st, _study_document(st, files, codes, ref_files, own_files.get(st.id, []))) for st in studies]
+
+
+async def _write_studies(db, study_ids: list[int] | None) -> int:
+    written = await study_documents(db, study_ids)
+    for st, document in written:
+        _write(study_folder(st.id, st.title), document, STUDY_FILE_NAME)
+    return len(written)
 
 
 def _procedure_document(procedure: Procedure, files: list[Attachment]) -> dict:
