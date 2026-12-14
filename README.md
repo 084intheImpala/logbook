@@ -240,7 +240,7 @@ Each type is explained beside its button on the new-sample form.
 - **Bulk:** a bulk crystal or membrane, e.g. a 5×5 mm piece of a library
   substrate. **External ID** holds the identifier given by whoever cut it.
 - **Project:** a commercial sample, or any sample sent for a project or
-  collaboration, thin film or not. Choose its project from the Partners tab
+  collaboration, thin film or not. Choose its project from Catalogue → Partners
   (for a commercial sample, a project for its supplier) and describe the sample
   (both required); optionally add their own ID or the product/batch number, and
   a spec sheet (PDF or photo). Its owner is the researcher who receives it.
@@ -270,14 +270,14 @@ and Update from a file carry all three (`POST /samples/{id}/condition`).
 
 ### Substrate library
 
-The **Substrates** tab lists the substrates samples are made from, with
+The **Substrates** tab of the **Catalogue** lists the substrates samples are made from, with
 thickness, orientation, polishing, size, supplier, batch number, notes and spec files
 (PDF or photos). Anyone can add one; whoever added it and admins can edit
 it. A substrate used by any sample can't be deleted.
 
-### Projects (the Partners tab)
+### Projects (Catalogue → Partners)
 
-The **Partners** tab lists the projects: collaborations with universities and
+The **Partners** tab of the **Catalogue** lists the projects: collaborations with universities and
 centres that send us samples, and the companies we buy commercial samples
 from. For each: name, institution or company, code, country,
 contact person and email, notes. One institution can have several projects,
@@ -362,7 +362,7 @@ form (Ctrl+V) goes into the Photos field, named `screenshot_<date>_<time>.png`,
 with a preview under the notes (× takes it out); it is uploaded on the next save.
 
 To add the same photos or files to several entries at once, across samples,
-use the **Add files** tab (`/attach`, `routers/attach.py`). Filter by type
+use **Add files** at the top of the Samples page (`/attach`, `routers/attach.py`). Filter by type
 (one step or analysis type, or any step / any analysis), date range (with
 **Today** and **Yesterday** shortcuts), sample or notes, and **Done by me**
 (on by default: entries you performed). Only entries you can edit are listed,
@@ -667,7 +667,7 @@ Unknown fields are errors, so typos don't get lost.
 | `team` | Instead of `owner`, when nobody is known: the sample [belongs to the team](#samples-owned-by-a-team) and its ID starts with the team's name (`WBS-2019-001`; the name must be 2–6 letters or digits). Only the team's members and admins can import a team's samples. Without `owner` or `team` the sample is yours. |
 | `year` | The year in its ID. If left out: the year of its first dated entry, or else this year. Samples in one import are numbered in date order. |
 | `sample_type` | `thin_film` (default), `bulk` or `project`. |
-| `substrate` | A thin film or bulk sample's substrate, by its name in the Substrates library (add missing ones there first). |
+| `substrate` | A thin film or bulk sample's substrate, by its name under Catalogue → Substrates (add missing ones there first; the Import page links to the forms). |
 | `project` | A project sample's project, by code or name; a project sample also needs a `description`. |
 | `label`, `film_material`, `substrate_dimensions`, `external_id`, `description`, `tags`, `visibility`, `is_reference` | As on the sample form. `visibility` is `personal`, `team` (default) or `public`. |
 | `condition`, `condition_on`, `condition_note` | Only for a sample that is no longer there: `missing` or `destroyed`, the date (default today) and what happened. |
@@ -1332,6 +1332,13 @@ mode remaps the Tailwind colour classes in `base.html`, so a page using a new
 colour may need a line there.
 
 ## The Samples page: mine, all, search and export
+
+The sidebar is grouped by topic: **Samples** (Samples, Studies, Procedures,
+Catalogue: the shared reference lists, Substrates and Partners, one tab each), **Lab** (Calendar, Opportunities), **For you**
+(Approvals; My team for coordinators) and **Admin** (Activity log for admins
+and coordinators; Inbox and Configurations for admins), with Suggestions at
+the bottom. New Sample, Import and Add files are buttons at the top of the
+Samples page.
 
 The **Samples** page opens on **My samples**: the ones you own, those owned by
 a team you're in, and those shared with you with **Edit** (an admin's or

@@ -52,8 +52,8 @@ PT = {
     "A project sample needs a description.": "Uma amostra de projeto precisa de uma descrição.",
     "Their sample ID, or product / batch no.": "ID de origem, ou n.º de produto/lote",
     "ID given by the supplier, partner or whoever cut it": "ID do fornecedor, parceiro ou de quem a cortou",
-    "Choose the project the sample belongs to (add it on the Partners tab if it's missing).":
-        "Escolha o projeto a que a amostra pertence (adicione-o no separador Parceiros se faltar).",
+    "Choose the project the sample belongs to (add it under Catalogue → Partners if it's missing).":
+        "Escolha o projeto a que a amostra pertence (adicione-o em Catálogo → Parceiros se faltar).",
 
     # Sample types and the ID prompt after changing type
     "Thin film": "Filme fino",

@@ -98,22 +98,30 @@ seu perfil (clique no seu nome, no fundo da barra lateral).
 
 \subsection{Orientar-se na aplicação}
 
-A barra lateral à esquerda (um botão de menu no telemóvel) tem:
+A barra lateral à esquerda está arrumada por temas:
 
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}lX@{}}
 \toprule
-\menu{Amostras}       & As suas amostras (ou todas as do laboratório), das mais recentes para as mais antigas, com os pedaços agrupados sob a amostra de que foram cortados; também onde se pesquisa, agrupa, partilha e exporta (Secção~\ref{sec:search}). \\
+\multicolumn{2}{@{}l}{\textbf{Amostras}} \\
+\menu{Amostras}       & As suas amostras (ou todas as do laboratório), das mais recentes para as mais antigas, com os pedaços agrupados sob a amostra de que foram cortados; também onde se pesquisa, agrupa, partilha e exporta (Secção~\ref{sec:search}). No topo: \ui{Importar}, \ui{Adicionar ficheiros} (as mesmas fotografias ou ficheiros em várias entradas de uma vez, Secção~\ref{sec:files}) e \ui{Nova amostra}. \\
 \menu{Estudos}        & Estudos que reúnem várias amostras, referências e notas (Secção~\ref{sec:studies}). \\
 \menu{Procedimentos}  & Como cada pessoa faz uma técnica, passo a passo (Secção~\ref{sec:procedures}). \\
+\menu{Catálogo}       & As listas partilhadas, um separador cada: \ui{Substratos} (a biblioteca de substratos a partir dos quais se fazem as amostras) e \ui{Parceiros} (projetos e colaborações com outras instituições, e fornecedores de amostras comerciais). \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Laboratório}} \\
 \menu{Calendário}     & Reservar tempo nos equipamentos (Secção~\ref{sec:calendar}). \\
 \menu{Oportunidades}  & Escolas, bolsas, concursos e acesso a outros laboratórios (Secção~\ref{sec:opportunities}). \\
-\menu{Adicionar ficheiros} & Juntar as mesmas fotografias ou ficheiros a várias entradas de uma vez (Secção~\ref{sec:files}). \\
-\menu{Substratos}     & A biblioteca partilhada de substratos a partir dos quais se fazem as amostras. \\
-\menu{Parceiros}      & Projetos e colaborações com outras instituições, e fornecedores de amostras comerciais. \\
-\menu{Nova amostra}   & Criar uma amostra. \\
-\menu{Sugestões}      & Enviar uma ideia, um problema ou uma pergunta aos administradores. \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Para si}} \\
+\menu{Aprovações}     & O que espera pela sua decisão (pedidos de acesso, entradas propostas). \\
+\menu{A minha equipa} & Só para coordenadores. \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Administração}} \\
+\menu{Registo de atividade} & Para administradores e coordenadores. \\
 \menu{Caixa de entrada}, \menu{Configurações} & Só para administradores (Secção~\ref{sec:admin}). \\
+\midrule
+\menu{Sugestões}      & No fundo: enviar uma ideia, um problema ou uma pergunta aos administradores. \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -286,7 +294,7 @@ contas) estão abertas a todos.
 
 \subsection{Criar uma amostra}
 
-Clique em \menu{Nova amostra} e escolha o \ui{Tipo de amostra}:
+Em \menu{Amostras}, clique em \ui{Nova amostra} e escolha o \ui{Tipo de amostra}:
 
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}lX@{}}
@@ -676,8 +684,8 @@ mesmo caminho que tinha. Para o recuperar, peça a quem gere o servidor. Um
 ficheiro que outra entrada ainda usa fica onde está.
 
 Para juntar as mesmas fotografias ou ficheiros a várias entradas de uma
-vez, mesmo em amostras diferentes, use o separador \menu{Adicionar
-ficheiros}. Filtre por tipo (um tipo de passo ou análise, ou qualquer passo
+vez, mesmo em amostras diferentes, use o botão \ui{Adicionar
+ficheiros} no topo da página \menu{Amostras}. Filtre por tipo (um tipo de passo ou análise, ou qualquer passo
 / qualquer análise), por datas (os botões \ui{Hoje} e \ui{Ontem} preenchem-nas),
 por amostra ou notas e por \ui{Feitos por mim} (ligado por omissão). Só
 aparecem as entradas que pode alterar. Marque as entradas (ou todas), escolha
@@ -837,7 +845,9 @@ ficheiro \texttt{.json}, vários, ou um \texttt{.zip} com ficheiros
         responsável, o número de entradas e de ficheiros, e os pedaços. Os
         \emph{erros} (um substrato que não está na biblioteca, um tipo de passo
         que não existe, uma data mal escrita, um ficheiro que falta no zip\ldots)
-        impedem a importação: corrija-os e envie outra vez. Os \emph{avisos}
+        impedem a importação: corrija-os e envie outra vez. Um substrato ou um
+        parceiro que ainda não existe acrescenta-se primeiro no \menu{Catálogo}
+        (a explicação \ui{Como escrever o ficheiro} tem as ligações). Os \emph{avisos}
         (por exemplo, um parâmetro que não está no formulário do tipo) não a impedem.
   \item Carregue em \ui{Importar}. A importação fica no registo de atividade,
         com os IDs das amostras novas (uma lista longa aparece cortada na coluna
@@ -1025,7 +1035,7 @@ mantém acesso de edição.
 
 \subsection{Biblioteca de substratos}
 
-O separador \menu{Substratos} lista os substratos com material, espessura,
+Em \menu{Catálogo}, o separador \ui{Substratos} lista os substratos com material, espessura,
 orientação, polimento, tamanho, fornecedor, n.º de lote, notas e fichas técnicas.
 Qualquer pessoa pode acrescentar um; quem o acrescentou e os
 administradores podem editá-lo. Um substrato usado por alguma amostra não
@@ -1033,7 +1043,7 @@ pode ser eliminado.
 
 \subsection{Parceiros (projetos)}
 
-O separador \menu{Parceiros} lista os projetos: colaborações com outras
+Em \menu{Catálogo}, o separador \ui{Parceiros} lista os projetos: colaborações com outras
 instituições e fornecedores de amostras comerciais. Cada um tem nome,
 instituição ou empresa, código, país, contacto e notas. O código (2--6 letras ou
 algarismos) é usado nos IDs das amostras do projeto; por isso não pode

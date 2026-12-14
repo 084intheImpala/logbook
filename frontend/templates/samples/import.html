@@ -226,6 +226,9 @@
     <ul class="list-disc pl-5 space-y-0.5">
       <li>{{ _("Owner: give owner (a username), or team when nobody is known: the sample then belongs to the team and gets its name in the ID. Without either it's yours. Someone else's sample waits for them to confirm it.") }}</li>
       <li>{{ _("ID year: year, or else the year of the first dated entry, or else this year. Samples are numbered in date order.") }}</li>
+      <li>{{ _("Can't find a substrate or a partner (project, institution, supplier)? Add it first in the Catalogue:") }}
+        <a href="/substrates/new" target="_blank" class="text-blue-600 hover:underline">{{ _("Add a substrate") }}</a> ·
+        <a href="/projects/new" target="_blank" class="text-blue-600 hover:underline">{{ _("Add a project") }}</a></li>
       <li>{{ _("Timeline: steps (kind step), analyses (kind analysis) and cuts (kind cut, with pieces, each with its own timeline), in order.") }}</li>
       <li>{{ _("A Deposition can have ref, and a later one on (a ref, or substrate) and partial, for its place in the film stack.") }}</li>
       <li>{{ _("Files: paths inside the zip, relative to the .json file.") }}</li>

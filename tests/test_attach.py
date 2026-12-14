@@ -1,4 +1,4 @@
-"""Add files tab: find entries across samples and attach the same files to all."""
+"""Add files (a button on the Samples page): find entries across samples and attach the same files to all."""
 from datetime import date, timedelta
 
 from sqlalchemy import select
@@ -122,7 +122,9 @@ def test_nothing_chosen_adds_nothing(world):
     assert "Marque pelo menos uma entrada" in client.get(response.headers["location"]).text
 
 
-def test_tab_is_in_the_menu(world):
+def test_the_samples_page_has_an_add_files_button(world):
     me = world.user("attach-menu")
     html = world.client(me).get("/samples/").text
-    assert 'href="/attach"' in html and "Adicionar ficheiros" in html
+    nav, main = html.split("<!-- User section -->")[0], html.split("<main", 1)[1]
+    assert 'href="/attach"' in main and "Adicionar ficheiros" in main
+    assert 'href="/attach"' not in nav                             # no longer a sidebar tab

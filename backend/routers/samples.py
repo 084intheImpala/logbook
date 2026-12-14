@@ -235,7 +235,7 @@ async def _validate(request: Request, db: AsyncSession, sample: Sample, new_file
             return t(request, "Choose the substrate from the library (add it on the Substrates tab if it's missing).")
     if sample.sample_type == "project":
         if not sample.project_id or not await db.get(Project, sample.project_id):
-            return t(request, "Choose the project the sample belongs to (add it on the Partners tab if it's missing).")
+            return t(request, "Choose the project the sample belongs to (add it under Catalogue → Partners if it's missing).")
         if not sample.description:
             return t(request, "A project sample needs a description.")
     return None

@@ -130,4 +130,7 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
 - **Serving** (README "On a server, over HTTPS"): without a login only `/login`, `/forgot-password`, `/magic`, `/static`;
   FastAPI's `/docs`/`/redoc`/`/openapi.json` off; session cookie `https_only` when `BASE_URL` is `https://`; absolute
   links from `BASE_URL` (`utils.public_url`), never `request.url_for`; Postgres published on `127.0.0.1` only.
+- **Sidebar** (`base.html`): grouped by topic, Samples / Lab / For you / Admin, Suggestions at the bottom; "Catalogue" is one
+  item for the reference lists (Substrates, Partners), a tab each (`_catalogue_tabs.html` + `CATALOGUE_PATHS`); New Sample,
+  Import and Add files are buttons on the Samples page, not tabs (`tests/test_sidebar.py`).
 - **Backup**: each sample's `sample.json` is rewritten next to its files in `uploads/` (`sample_backup.py`).

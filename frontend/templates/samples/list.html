@@ -53,6 +53,7 @@
           data-expand="{{ _("Expand all") }}" data-collapse="{{ _("Collapse all") }}">{{ _("Expand all") }}</button>
   {% endif %}
   <a href="/samples/import" class="text-sm text-blue-600 hover:underline">{{ _("Import") }}</a>
+  <a href="/attach" class="text-sm text-blue-600 hover:underline" title="{{ _("Attach the same photos or files to several entries at once") }}">{{ _("Add files") }}</a>
   {% if shown or selected_elsewhere %}{% include "_sleeve_button.html" %}
   {% endif %}
   {% if searching %}
