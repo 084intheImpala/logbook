@@ -125,8 +125,8 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   owner (`_hand_over`, pieces, `recode.change`), ID, visibility, shares, the activity log, studies (`study_documents`,
   the page's note routes reused). Activity log detail gets "API key “name”" (`api_keys.via_api`).
 - **Samples page = list + search** (`samples.list_samples`, `samples/list.html` with `_tree.html` / `_results.html`):
-  opens on "My samples" (`show=mine`, `auth.is_mine`: owned, owner team's; not admin/coordinator rights), then
-  "Shared with me" (`show=shared`, `auth.is_shared_with`: also shared to view/edit, performed an entry
+  opens on "My samples" (`show=mine`, `auth.is_mine`: owned by the user only; not admin/coordinator rights), then
+  "Shared with me" (`show=shared`, `auth.is_shared_with`: also team-owned, shared to view/edit, performed an entry
   (`auth.samples_worked_on`), team's with team visibility; not public-only), "All samples" (`show=all`); `auth.in_list`. Nothing searched → the tree; any filter (`search.has_filters`) → results from
   `search.search_context` (`routers/search.py`, `export.py` for CSV, which takes `show` too). No Search tab: `/search` redirects
   to `/samples/?…&show=all`. Search filters by study too; ticked samples survive a new search and switching list (`sel`,

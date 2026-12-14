@@ -82,8 +82,8 @@
        (also shared to view, worked on, their team's), or every one #}
     <div class="inline-flex rounded-lg border border-gray-300 overflow-hidden text-sm shrink-0" role="group" aria-label="{{ _("Which samples") }}">
       {% for value, label, count, hint in [
-           ("mine", _("My samples"), n_mine, _("Samples you or your team own")),
-           ("shared", _("Shared with me"), n_shared, _("Also those shared with you, those you worked on and your team's: every sample you can open but the public ones")),
+           ("mine", _("My samples"), n_mine, _("Samples you own")),
+           ("shared", _("Shared with me"), n_shared, _("Also your team's samples, those shared with you and those you worked on: every sample you can open but the public ones")),
            ("all", _("All samples"), n_all, _("Every sample in the logbook"))] %}
       <a href="{{ show_url(value) }}{% for i in selected_ids %}&amp;sel={{ i }}{% endfor %}" data-base="{{ show_url(value) }}" title="{{ hint }}"
          class="px-3 py-1.5 {% if not loop.first %}border-l border-gray-300 {% endif %}{% if show == value %}bg-blue-600 text-white{% else %}bg-white text-gray-700 hover:bg-gray-50{% endif %}"
