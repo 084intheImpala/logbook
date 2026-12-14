@@ -996,7 +996,10 @@ for whatever the lists miss.
   `https://api.tech.ec.europa.eu/search-api/prod/rest/search?apiKey=SEDIA`, the
   portal's own public key, no account; each keyword is one search, quotes for
   a phrase; open and forthcoming calls, with their next deadline) or a web page watched for
-  changes (only "the page changed", with the link: open it to see what is new).
+  changes (only "the page changed", with the link: open it to see what is new;
+  an error or refusal page served in its place, e.g. "403 - Disallowed by
+  robots.txt" or a firewall's "Just a moment...", is not a change: it is shown
+  as the source's error and the page's last fingerprint is kept).
   A source can have keywords: then only entries mentioning one of them are
   kept. Events that are over, entries older than 120 days and those past their
   deadline are left out; nothing is added twice. Admins keep the list under
@@ -1288,6 +1291,8 @@ API is used from outside the lab network: the key travels in a header.
 | `GET /api/v1/opportunities?status=pending` | the review queue (or `published`, `dismissed`) |
 | `POST /api/v1/opportunities/{id}/publish` · `/dismiss` | a newsletter isn't published as it is |
 | `POST /api/v1/opportunities/{id}` | set `kind`, `audience`, `fields` (comma-separated keys, e.g. `students` / `medical_physics,fission`; an unknown key is refused) and/or `tags`; each one sent replaces what was there (empty clears), what isn't sent stays |
+| `GET /api/v1/opportunity-sources` | where the logbook looks for opportunities: each source's kind, address, keywords, `active`, last check and error, and how many it found were published |
+| `POST /api/v1/opportunity-sources/{id}` | `active=false` turns a source off (no longer checked; what it found stays), `active=true` back on; logged |
 
 For example, with the key in an environment variable:
 

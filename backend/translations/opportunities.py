@@ -213,4 +213,6 @@ PT = {
     "E-mail forwarded to the admins": "E-mail reencaminhado para os administradores",
     "Opportunity published": "Oportunidade publicada",
     "Opportunity dismissed": "Oportunidade descartada",
+    "Opportunity source turned off": "Fonte de oportunidades desligada",
+    "Opportunity source turned back on": "Fonte de oportunidades ligada de novo",
 }

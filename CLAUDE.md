@@ -120,7 +120,7 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   Bearer lbk_…`, only the SHA-256 stored, 401 unknown/revoked/expired, 403 once the owner isn't admin; the session
   never counts there. Samples (search via `search._search`, record = `sample_backup.documents`), manifesto link,
   import check/run (token `api<user id>x…`, `sample_import.finish_import`), approvals (`approvals.approve_entry` etc.,
-  shared with the page), opportunities. Activity log detail gets "API key “name”" (`api_keys.via_api`).
+  shared with the page), opportunities, their sources (list, `active` on/off). Activity log detail gets "API key “name”" (`api_keys.via_api`).
 - **Search and CSV export** (`routers/search.py`, `export.py`), suggestions inbox, e-mail notifications. Search filters
   by study too; ticked samples survive a new search (`sel` in the form, "Also selected" box above the results).
 - **Serving** (README "On a server, over HTTPS"): without a login only `/login`, `/forgot-password`, `/magic`, `/static`;

@@ -6,7 +6,7 @@ pages, with the key's name in the detail.
 
 Find samples, read one's whole record (its sample.json), check an import (a dry
 run, nothing saved) and then run it, answer the approvals inbox, review
-opportunities, and get the link to a manifesto (sleeve sheet) of chosen samples.
+opportunities and turn their sources off or on, and get the link to a manifesto (sleeve sheet) of chosen samples.
 """
 import shutil
 from datetime import date
@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import PlainTextResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend import approvals
@@ -24,7 +24,8 @@ from backend.config import settings
 from backend.database import get_db
 from backend.import_guide import guide
 from backend.lineage import pieces_of
-from backend.models import OPPORTUNITY_AUDIENCES, OPPORTUNITY_FIELDS, OPPORTUNITY_KINDS, SAMPLE_CONDITIONS, Opportunity, Sample, User
+from backend.models import (OPPORTUNITY_AUDIENCES, OPPORTUNITY_FIELDS, OPPORTUNITY_KINDS, SAMPLE_CONDITIONS, Opportunity,
+                            OpportunitySource, Sample, User)
 from backend.routers import files as file_routes
 from backend.routers import opportunities as opportunity_routes
 from backend.routers import sample_import as import_routes
@@ -401,3 +402,31 @@ async def dismiss_opportunity(request: Request, opportunity_id: int, db: AsyncSe
     opportunity_routes._dismiss(db, user, o, note=via_api(request))
     await db.commit()
     return {"ok": True, "dismissed": o.title}
+
+
+def _opportunity_source(source: OpportunitySource, published: int = 0) -> dict:
+    return {"id": source.id, "name": source.name, "kind": source.kind, "url": source.url,
+            "keywords": source.keyword_list, "active": source.active, "last_checked_at": source.last_checked_at,
+            "last_error": source.last_error, "published": published}
+
+
+@router.get("/opportunity-sources")
+async def list_opportunity_sources(db: AsyncSession = Depends(get_db)):
+    """Where the logbook looks for opportunities, with each one's last error and how many it found were published."""
+    sources = (await db.execute(select(OpportunitySource).order_by(OpportunitySource.name))).scalars().all()
+    published = dict((await db.execute(select(Opportunity.source_id, func.count())
+                                       .where(Opportunity.status == "published").group_by(Opportunity.source_id))).all())
+    return {"sources": [_opportunity_source(x, published.get(x.id, 0)) for x in sources]}
+
+
+@router.post("/opportunity-sources/{source_id}")
+async def set_opportunity_source(request: Request, source_id: int, active: bool = Form(...),
+                                 db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+    """Turn a source off (`active=false`: no longer checked, what it found stays) or back on."""
+    source = await opportunity_routes._source(db, source_id)
+    if source.active != active:
+        source.active = active
+        log_activity(db, user, "opportunity_source_on" if active else "opportunity_source_off", source.name[:200],
+                     detail=via_api(request))
+    await db.commit()
+    return _opportunity_source(source)

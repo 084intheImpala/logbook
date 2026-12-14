@@ -1262,7 +1262,9 @@ as reveja antes de serem mostradas a todos:
   \item \textbf{Fontes} que o logbook lê sozinho duas vezes por dia: feeds
     RSS, calendários, categorias do Indico (IAEA, ICTP com as escolas
     conjuntas ICTP--IAEA, escolas do CERN) e páginas vigiadas (só avisam que a
-    página mudou), além da pesquisa de concursos do portal europeu
+    página mudou; se o site responder com uma página de erro ou de recusa,
+    como ``403 -- Disallowed by robots.txt'', isso não conta como mudança e
+    aparece como erro da fonte), além da pesquisa de concursos do portal europeu
     \emph{EU Funding \& Tenders} (sem conta: as palavras-chave são o que se
     procura). Já vem com IAEA, ICTP, CERN, ENEN, EURO-LABS, RIANA, COST,
     LEAPS, ReMade@ARI, EURAXESS, FCT, EuroNanoLab, E-MRS, Europractice,
@@ -1451,7 +1453,8 @@ A API deixa um programa (um assistente de IA que prepara uma importação, um
 script) trabalhar no logbook em nome de um administrador: procurar amostras e
 ler o registo completo de uma, verificar uma importação sem guardar nada e
 depois fazê-la, responder às aprovações, rever oportunidades (publicá-las ou
-dispensá-las, dar-lhes um tipo, para quem são, áreas e etiquetas) e obter a ligação
+dispensá-las, dar-lhes um tipo, para quem são, áreas e etiquetas), ver as
+fontes de oportunidades e desligá-las ou voltar a ligá-las, e obter a ligação
 para o manifesto de várias amostras. \textbf{Só os administradores a podem
 usar}; mais ninguém consegue fazer pedidos à API.
 
