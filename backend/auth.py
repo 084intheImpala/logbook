@@ -60,7 +60,12 @@ async def require_login(
     if not user.initials and not request.url.path.startswith(PROFILE_EXEMPT_PATHS):
         raise RequiresProfileException()
     from backend.approvals import count_to_decide   # imported here: approvals imports this module
-    user.approval_badge = await count_to_decide(db, user)
+    user.pending_badge = (await db.execute(
+        select(func.count()).select_from(Sample)
+        .where(Sample.owner_id == user.id, Sample.requested_by_id.is_not(None))
+    )).scalar() or 0
+    # Everything waiting for the user, on the Approvals page: proposals, access requests, samples to confirm
+    user.approval_badge = await count_to_decide(db, user) + user.pending_badge
     user.suggestion_badge = await _suggestion_badge(db, user)
     user.opportunity_badge = 0
     if user.can_review_opportunities:   # opportunities waiting, for whoever is responsible for them
@@ -69,10 +74,6 @@ async def require_login(
         if user.reviews_opportunities or not reviewers_chosen:
             user.opportunity_badge = (await db.execute(
                 select(func.count()).select_from(Opportunity).where(Opportunity.status == "pending"))).scalar() or 0
-    user.pending_badge = (await db.execute(
-        select(func.count()).select_from(Sample)
-        .where(Sample.owner_id == user.id, Sample.requested_by_id.is_not(None))
-    )).scalar() or 0
     return user
 
 

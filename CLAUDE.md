@@ -44,7 +44,8 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   `Cut` and `Devices made` are special step types (`lineage.SPECIAL_STEP_TYPES`) with their own forms.
 - **Access**: visibility personal/team/public, shares (view/edit), teams with coordinators who have owner rights
   over members' samples (`auth.py`, `routers/team*.py`), proposed entries awaiting owner approval, access requests,
-  hand-over of a sample to another owner with confirmation (`approvals.py`).
+  hand-over of a sample to another owner with confirmation (`approvals.py`; listed on Approvals for both sides,
+  counted in its badge: `user.approval_badge` includes `pending_badge`).
 - **Activity log** of management actions for admins/coordinators (`activity.py`).
 - **Add files** tab (`routers/attach.py`): find entries across samples (type, dates, done by me) and attach the
   same photos/files to all ticked ones; stored once and shared (`copy_attachment`).

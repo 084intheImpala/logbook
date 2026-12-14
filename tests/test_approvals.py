@@ -214,3 +214,21 @@ def test_no_request_for_what_you_already_have(world, lab):
     assert requests_for(sample) == []
     ask(lab, "outsider", sample, "edit")
     assert len(requests_for(sample)) == 1
+
+
+def test_a_sample_handed_over_waits_in_approvals_for_both(world):
+    giver, taker = world.user("hand-giver"), world.user("hand-taker")
+    sample = world.sample(taker, label="handed-over", requested_by_id=giver.id)
+    taker_client, giver_client = world.client(taker), world.client(giver)
+    page = taker_client.get("/approvals").text
+    assert "Atribuída a si por" in page and f'action="/samples/{sample.id}/confirm"' in page
+    # the badge is on Approvals, not on Samples
+    nav = page.split("<!-- User section -->")[0]
+    approvals_item = nav[nav.index('<a href="/approvals"'):]
+    assert "Aguarda a sua decisão\">1</span>" in approvals_item[:approvals_item.index("</a>")]
+    samples_item = nav[nav.index('<a href="/samples/"'):]
+    assert "<span" not in samples_item[:samples_item.index("</a>")]
+    assert "à espera que confirme" in giver_client.get("/approvals").text
+    r = taker_client.post(f"/samples/{sample.id}/confirm", data={"accept": "1", "back": "/approvals"})
+    assert r.status_code == 303 and r.headers["location"] == "/approvals"
+    assert "Atribuída a si por" not in taker_client.get("/approvals").text

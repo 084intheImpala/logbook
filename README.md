@@ -1245,11 +1245,13 @@ When an admin assigns it, it goes straight to them. Otherwise the new owner
 has to confirm it:
 
 - They get an email with links to the samples (if SMTP is set up and they
-  have an email address). They also see a badge on **Samples** and a list
-  at the top of that page.
+  have an email address). It waits for them on the **Approvals** page
+  (counted in its sidebar badge) and in a list at the top of the Samples
+  page; whoever assigned it sees it on Approvals under *Waiting for someone
+  else*.
 - Until they answer, the sample shows "awaiting confirmation" and whoever
   assigned it has edit access, which they keep afterwards.
-- On the sample's page they can **Accept** it, or **Decline** it, which
+- On Approvals or the sample's page they can **Accept** it, or **Decline** it, which
   gives it back to whoever assigned it, by email too. The ID never changes.
 
 ## The API (admins only)

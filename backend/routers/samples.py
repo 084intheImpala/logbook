@@ -366,11 +366,13 @@ async def confirm_sample(
     request: Request,
     sample_id: int,
     accept: str = Form(""),
+    back: str = Form(""),
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_login),
 ):
     """The owner accepts a sample assigned to them, or declines it, which
-    hands it back to whoever assigned it (its ID doesn't change)."""
+    hands it back to whoever assigned it (its ID doesn't change). From the
+    Approvals page, `back` returns there."""
     sample = await load_sample(db, sample_id, current_user, "summary")
     if sample.owner_id != current_user.id or not sample.requested_by_id:
         raise HTTPException(status_code=403, detail="There's nothing for you to confirm on this sample.")
@@ -389,6 +391,8 @@ async def confirm_sample(
             await send_declined_email(giver.email, current_user.display_name, sample)
         except Exception:
             pass  # they'll still find it in their samples
+    if back == "/approvals":
+        return RedirectResponse(back, status_code=303)
     return RedirectResponse(f"/samples/{sample_id}" if accept else "/samples/", status_code=303)
 
 
