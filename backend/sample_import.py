@@ -53,7 +53,7 @@ from backend.lineage import CUT_TYPE_NAME, SPECIAL_STEP_TYPES
 from backend.models import (DEFAULT_VISIBILITY, SAMPLE_CONDITIONS, SAMPLE_TYPES, VISIBILITY, Analysis, AnalysisType, Procedure,
                             ProcessStep, ProcessStepType, Project, Sample, SampleShare, StudySample, Substrate, Team, User)
 from backend.params import (MULTIPLE_SEP, _coerce, located_lists, located_methods, normalize_duration,
-                            number_values, option_list, with_equipment)
+                            number_values, option_list, table_values, with_equipment)
 from backend.sample_ids import INITIALS_RE, PROJECT_CODE_RE, next_code, piece_codes
 from backend.seed import PROCESS_STEP_TYPES
 from backend.studies import owned_studies
@@ -291,11 +291,34 @@ class Checker:
             self.error(where, '"parameters" must be an object')
             return {}, []
         fields = _flat_fields(schema)
+        tables = {f["key"]: f for f in fields.values() if f.get("type") == "table"}
+        columns = {c["key"]: t for t in tables.values() for c in t.get("fields") or []}
         out, picked = {}, []
         for key, value in params.items():
             if value is None or value == "":
                 continue
             f = fields.get(key)
+            if key in tables:
+                # A table given as its rows: [{"ion": "N", "energy": 10, "fluence": 1e14}, …]
+                if not isinstance(value, list) or not all(isinstance(r, dict) for r in value):
+                    self.error(where, '"{key}" must be {shape}', key=key, shape="[{column: value}, …]")
+                    continue
+                rows = []
+                for i, row in enumerate(value, 1):
+                    cells, row_picked = self.params(f"{where} › {key} › {i}", row, tables[key].get("fields") or [])
+                    rows.append(cells)
+                    picked += row_picked
+                out |= table_values(tables[key], rows)
+                continue
+            if key in columns and isinstance(value, list):
+                # One column of a table, a value per row (null for an empty cell)
+                cells = []
+                for cell in value:
+                    one, cell_picked = self.params(where, {key: cell}, [f]) if cell not in (None, "") else ({}, [])
+                    cells.append(one.get(key))
+                    picked += cell_picked
+                out[key] = cells if len(cells) > 1 else cells[0]
+                continue
             if f is None:
                 if isinstance(value, (dict, list)):
                     self.error(where, 'parameter "{key}" isn\'t on this type\'s form', key=key)
@@ -345,6 +368,10 @@ class Checker:
                     picked.append((option_list(f), out[key]))
                 elif kind == "variant" and out[key] not in {o["value"] for o in f.get("options", [])}:
                     self.warn(where, '"{key}" is usually one of {values}', key=key, values=", ".join(o["value"] for o in f.get("options", [])))
+        for t in tables.values():
+            lengths = {len(out[c["key"]]) for c in t.get("fields") or [] if isinstance(out.get(c["key"]), list)}
+            if len(lengths) > 1:
+                self.warn(where, '"{key}": its columns have different numbers of rows', key=t["key"])
         return out, picked
 
 
@@ -356,7 +383,7 @@ def _flat_fields(schema: list[dict] | None) -> dict[str, dict]:
         if f.get("type") == "variant":
             for o in f.get("options", []):
                 fields |= _flat_fields(o.get("fields"))
-        if f.get("type") == "check":
+        if f.get("type") in ("check", "table"):
             fields |= _flat_fields(f.get("fields"))
     return fields
 

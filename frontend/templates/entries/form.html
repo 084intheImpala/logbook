@@ -371,6 +371,22 @@
     if (e.target.classList.contains('mode-toggle'))
       e.target.closest('.mode').querySelector('.mode-fields').classList.toggle('hidden', !e.target.checked);
   });
+  // Table fields (_params.html): add a row (a copy of the empty template), remove one (the last is just emptied)
+  form.addEventListener('click', e => {
+    const table = e.target.closest('.table-field');
+    if (!table) return;
+    if (e.target.classList.contains('add-row')) {
+      const row = table.querySelector('.row-template').content.firstElementChild.cloneNode(true);
+      table.querySelector('.table-rows').appendChild(row);
+      sync();
+      const first = row.querySelector('input, select');
+      if (first) first.focus();
+    } else if (e.target.classList.contains('remove-row')) {
+      const row = e.target.closest('.table-row');
+      if (table.querySelectorAll('.table-rows .table-row').length > 1) row.remove();
+      else row.querySelectorAll('input, select').forEach(el => { el.value = ''; });
+    }
+  });
   form.addEventListener('click', e => {
     if (!e.target.classList.contains('add-mode')) return;
     const modes = e.target.closest('.modes');

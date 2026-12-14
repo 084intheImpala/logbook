@@ -105,6 +105,9 @@ PT = {
     "if known": "se for conhecida",
     "e.g. 1e16": "ex.: 1e16",
     "e.g. 100, or 100 + 150": "ex.: 100, ou 100 + 150",
+    "Implantations": "Implantações",
+    "Add a row": "Acrescentar uma linha",
+    "Remove this row": "Tirar esta linha",
     "e.g. 2θ 20–80°": "ex.: 2θ 20–80°",
     "Soller slits, divergence/receiving slits, monochromator, …":
         "Fendas de Soller, fendas de divergência/receção, monocromador, …",

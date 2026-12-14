@@ -683,7 +683,7 @@ Unknown fields are errors, so typos don't get lost.
 | `performed_at` | `YYYY-MM-DD`; leave it out if the day isn't known (say what is known in the notes). |
 | `performed_by` | A username (the entry is then linked to them), or any name for someone without an account. |
 | `location`, `notes` | As on the form. |
-| `parameters` | The type's parameters by key, as stored (see [Steps and analyses: parameters](#steps-and-analyses-parameters) and *Configurations → Step & analysis types*): numbers can be typed with a decimal comma (a field taking several values, as an implantation's `energy`, takes a list: `[100, 150]`), durations as minutes or `min:ss`, tick boxes as `true`, modes as `{"mode": {"sub-key": value}}`. Keys the type doesn't have are kept as extra parameters, with a warning. New dropdown values are added to their lists. |
+| `parameters` | The type's parameters by key, as stored (see [Steps and analyses: parameters](#steps-and-analyses-parameters) and *Configurations → Step & analysis types*): numbers can be typed with a decimal comma (rows, as an implantation's, as `"implants": [{"ion": "Au", "energy": 160, "fluence": 5e16}, {"ion": "Ag", …}]` or each column as a list, a value per row), durations as minutes or `min:ss`, tick boxes as `true`, modes as `{"mode": {"sub-key": value}}`. Keys the type doesn't have are kept as extra parameters, with a warning. New dropdown values are added to their lists. |
 | `procedure` | The title of the procedure followed. |
 | `files` | Files for the entry, as for the sample. |
 | `ref`, `on`, `partial` | Depositions only: `ref` names a deposition so a later one (on this sample or a piece cut after it) can sit on it with `"on": "<ref>"`; `"on": "substrate"` puts it on the bare substrate; `partial` makes it cover only part (see [Layers](#layers)). |
@@ -1557,13 +1557,19 @@ Each step or analysis type has its own fields, filled in on the form:
   `1e-3` both become 1), and converted; the migration logs each conversion,
   and warns about values that aren't numbers or end up outside 10⁻⁸–10⁻⁴ Torr. Durations like the deposition time take
   min:s (`12:30`), or plain minutes (`12`).
-- **Several values in one number field**: an Ion Implantation done at more
-  than one energy is one step, with Energy typed as `100 + 150` (or
-  `100; 150`; a comma is a decimal comma, and the `+` of `1e+15` isn't a
-  separator). It's stored as a list, `[100, 150]`, shown as *100 + 150 keV*,
-  and found by a search range that holds any of the values; one fluence goes
-  for all of them. Any number field can do this with `"multiple": true` in
-  its type's schema; migration `0036` set it on Energy.
+- **Rows** (a `table` field): an **Ion Implantation** session is one step,
+  with a row per implantation in the order done, each with its ion, energy,
+  fluence, flux and beam current (*+ Add a row*, × to remove one); tilt and
+  temperature are one value for the step. E.g. N at 10, 20 and 35 keV with
+  their own fluences, Tb at 100 + 150 keV, or Au then Ag. The columns keep
+  their keys and are stored side by side, as plain fields when there's one
+  row; with several, a column that differs from row to row is a list in row
+  order (`{"ion": "N", "energy": [10, 20, 35], "fluence": [1e14, 2e14, 5e14]}`)
+  and one that's the same in every row stays a single value. Several rows
+  show as a box each (*Implantations: 1*, *2*…); search filters and dropdown
+  renames reach every row. Migration `0037` made these columns rows (`0036`
+  had made Energy take several values: `"multiple": true` on a number field,
+  `100 + 150`, still works for other types).
 - **Dropdowns** (machine, technique, target, atmosphere, …) offer values
   saved earlier. **+ Add new…** types a new one, which is then offered to
   everyone. A value typed in another case is saved as the one already

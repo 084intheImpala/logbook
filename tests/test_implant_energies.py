@@ -1,13 +1,9 @@
-"""Several energies on one Ion Implantation ("multiple" number fields, backend/params.py; migration 0036)."""
+"""Several values in one number field ("multiple", backend/params.py; migration 0036). Ion Implantation itself now
+has rows instead (tests/test_implant_rows.py, migration 0037)."""
 import json
 
-from sqlalchemy import select
-
-from backend.database import AsyncSessionLocal
-from backend.models import ProcessStep, ProcessStepType
 from backend.params import flatten, format_value, number_values, parse_form
 from backend.routers.search import entry_matches
-from tests.loop import run
 
 ENERGY = {"key": "energy", "label": "Energy", "type": "number", "unit": "keV", "multiple": True}
 
@@ -30,48 +26,6 @@ def test_shown_as_a_sum_and_found_by_any_value():
     assert entry_matches({"energy": [100, 150]}, {"energy": ("range", 140, 160)})
     assert not entry_matches({"energy": [100, 150]}, {"energy": ("range", 200, None)})
     assert entry_matches({"energy": [100, 150]}, {"energy": ("eq", "100 + 150")})
-
-
-def _implantation_type():
-    async def go():
-        async with AsyncSessionLocal() as db:
-            return (await db.execute(select(ProcessStepType).where(ProcessStepType.name == "Ion Implantation"))).scalar_one()
-    return run(go())
-
-
-def test_one_implantation_with_two_energies_from_the_form(world):
-    kind = _implantation_type()
-    energy = next(f for f in kind.parameter_schema if f["key"] == "energy")
-    assert energy.get("multiple") is True
-    owner = world.user("implanter")
-    sample = world.sample(owner)
-    client = world.client(owner)
-    r = client.post(f"/samples/{sample.id}/steps/new", data={
-        "type_id": kind.id, "p::ion": "Tb", "p::energy": "100 + 150", "p::fluence": "1e15", "p::tilt_angle": "0"})
-    assert r.status_code == 303, r.text
-
-    async def stored():
-        async with AsyncSessionLocal() as db:
-            return (await db.execute(select(ProcessStep).where(ProcessStep.sample_id == sample.id))).scalar_one()
-    step = run(stored())
-    assert step.parameters["energy"] == [100, 150] and step.parameters["fluence"] == 1e15
-    page = client.get(f"/samples/{sample.id}").text
-    assert "100 + 150 keV" in page
-    form = client.get(f"/samples/{sample.id}/steps/{step.id}/edit").text
-    assert 'value="100 + 150"' in form
-    assert "ex.: 100, ou 100 + 150" in client.get(f"/samples/{sample.id}/steps/new").text
-
-
-def test_imported_as_a_list_or_a_sum(world):
-    from backend.sample_import import Checker, Report
-    schema = _implantation_type().parameter_schema
-    report = Report()
-    probe = Checker(report)
-    for given in ([100, 150], "100 + 150"):
-        out, _ = probe.params("here", {"energy": given, "fluence": 1e15}, schema)
-        assert out["energy"] == [100, 150] and out["fluence"] == 1e15
-    assert probe.params("here", {"energy": 150}, schema)[0]["energy"] == 150
-    assert not report.warnings and not report.errors
 
 
 def test_the_migration_makes_energy_multiple_and_back():

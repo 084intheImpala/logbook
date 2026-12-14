@@ -472,11 +472,14 @@ Escolha primeiro o tipo; o formulário mostra então os campos desse tipo.
     mTorr ou 10\textsuperscript{-6}~Torr, conforme o que a deixa mais perto
     de 10\textsuperscript{-6}~Torr (\texttt{1e-6} e \texttt{1e-3} passam
     ambos a 1).
-  \item \textbf{Vários valores num campo}: uma implantação feita a mais
-    de uma energia é um só passo, com a energia escrita como
-    \texttt{100 + 150} (ou \texttt{100; 150}; a vírgula é decimal). Aparece
-    como \emph{100 + 150 keV}, e a pesquisa por gama encontra-a se algum dos
-    valores lá estiver. A fluência é uma só, para todas as energias.
+  \item \textbf{Linhas}: uma sessão de implantação é um só passo, com uma
+    linha por implantação, pela ordem em que foram feitas, cada uma com o
+    seu ião, energia, fluência, fluxo e corrente (\ui{+ Acrescentar uma
+    linha}, $\times$ para tirar uma); o ângulo e a temperatura são um só para
+    o passo. Por exemplo N a 10, 20 e 35~keV com as suas fluências, Tb a
+    100 e 150~keV, ou Au e depois Ag. Com várias linhas, cada uma aparece
+    numa caixa (\emph{Implantações: 1}, \emph{2}, \ldots); a pesquisa
+    encontra o passo se alguma linha corresponder.
   \item \textbf{Durações} aceitam \texttt{min:s} (\texttt{12:30}),
     \texttt{h:min:s} ou só minutos (\texttt{12}).
   \item \textbf{Listas} oferecem os valores já guardados. Escolha

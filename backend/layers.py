@@ -89,7 +89,9 @@ def _thickness(step, point: RatePoint | None) -> tuple[float | None, str | None,
 def summary(step) -> str:
     """The first few parameter values, e.g. "Furnace · 1000 °C · 60 min"."""
     rows = describe(step.parameters, step.step_type.parameter_schema)
-    values = [r["value"] for r in rows if "value" in r and not r["long"] and r["value"]]
+    # A row of a table (an implantation's beams, when there are several) gives its values together
+    values = [" ".join(sub["value"] for sub in r["rows"] if sub["value"]) if "rows" in r
+              else r["value"] for r in rows if "rows" in r or (not r["long"] and r["value"])]
     return " · ".join(values[:SUMMARY_VALUES])
 
 

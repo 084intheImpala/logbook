@@ -32,6 +32,10 @@ def variant(key, label, options: dict):
             "options": [{"value": value, "fields": fields} for value, fields in options.items()]}
 
 
+def table(key, label, fields):
+    return {"key": key, "label": label, "type": "table", "fields": fields}
+
+
 def modes(key, label, list, fields):
     return {"key": key, "label": label, "type": "modes", "list": list, "fields": fields}
 
@@ -84,13 +88,16 @@ PROCESS_STEP_TYPES = [
         "name": "Ion Implantation",
         "description": "Ion beam implantation",
         "parameter_schema": [
-            choice("ion", "Ion", "ion_species"),
-            num("energy", "Energy", "keV", multiple=True, placeholder="e.g. 100, or 100 + 150"),
-            num("fluence", "Fluence", "ions/cm²", placeholder="e.g. 1e16"),
-            num("flux", "Flux", "ions/cm²/s"),
+            # One row per implantation in the session, in the order done (100 + 150 keV, or Au then Ag)
+            table("implants", "Implantations", [
+                choice("ion", "Ion", "ion_species"),
+                num("energy", "Energy", "keV"),
+                num("fluence", "Fluence", "ions/cm²", placeholder="e.g. 1e16"),
+                num("flux", "Flux", "ions/cm²/s"),
+                num("beam_current", "Beam current", "µA"),
+            ]),
             num("tilt_angle", "Tilt angle", "°"),
             num("temperature", "Sample temperature", "°C"),
-            num("beam_current", "Beam current", "µA"),
         ],
     },
     {

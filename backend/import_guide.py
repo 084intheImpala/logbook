@@ -38,6 +38,11 @@ def _field(f: dict, depth: int = 0) -> list[str]:
         lines.append(f"{'  ' * (depth + 1)}- when true, also:")
         for sub in f["fields"]:
             lines += _field(sub, depth + 2)
+    elif kind == "table" and f.get("fields"):
+        lines.append(f"{'  ' * (depth + 1)}- rows, in the order done: `\"{f['key']}\": [{{…}}, {{…}}]` (or each "
+                     f"column as a list, a value per row; one row is just the columns' plain values), with:")
+        for sub in f["fields"]:
+            lines += _field(sub, depth + 2)
     elif kind == "modes" and f.get("fields"):
         lines.append(f"{'  ' * (depth + 1)}- each mode: `{{\"<mode>\": {{…}}}}` with:")
         for sub in f["fields"]:
