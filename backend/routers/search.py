@@ -12,7 +12,7 @@ from backend.models import (Analysis, AnalysisType, ProcessStep, ProcessStepType
 from backend.auth import SAMPLE_LISTS, require_login, can_view, in_list, is_owner, is_performer, samples_worked_on
 from backend.export import samples_csv
 from backend.lineage import Family, load_samples_full
-from backend.params import describe, flatten, format_value, scalar_fields
+from backend.params import describe, flatten, format_value, scalar_fields, table_columns
 from backend.i18n import t
 from backend import rate_plot
 from backend.studies import visible_studies
@@ -144,7 +144,8 @@ def filter_fields(schema: list[dict] | None) -> list[dict]:
     (variant) choices and the single-value fields, long texts left out."""
     fields = [{"key": f["key"], "label": f.get("label") or f["key"], "type": "choice"}
               for f in schema or [] if f.get("type") == "variant"]
-    return fields + [f for f in scalar_fields(schema) if f.get("type", "text") in FILTERABLE]
+    singles = scalar_fields(schema) + table_columns(schema)   # a table's column matches if any row does
+    return fields + [f for f in singles if f.get("type", "text") in FILTERABLE]
 
 
 def _number(raw) -> float | None:
@@ -184,7 +185,9 @@ def entry_matches(params: dict | None, filters: dict) -> bool:
                        for v in (value if isinstance(value, list) else [value])):
                 return False
         elif op == "eq":
-            if text.strip().lower() != args[0].lower():
+            cells = value if isinstance(value, list) else [value]   # several rows: any of them
+            if text.strip().lower() != args[0].lower() and not any(
+                    str(c if c is not None else "").strip().lower() == args[0].lower() for c in cells):
                 return False
         elif args[0].lower() not in text.lower():
             return False

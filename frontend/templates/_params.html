@@ -45,6 +45,26 @@
   </div>
 {% endmacro %}
 
+{# One row of a table field: an input per column (a dropdown for a choice), named after the column. #}
+{% macro table_row(f, row, options, prefix, ring, new) %}
+<tr class="table-row align-top">
+  {% for c in f.fields %}
+  {% set cell = row.get(c.key) %}
+  {% if cell is none and new and c.default is defined %}{% set cell = c.default %}{% endif %}
+  <td class="pr-2 pb-2">
+    {% if (c.type or "text") == "choice" %}
+    {{ choice_input(prefix ~ "::" ~ c.key, options.get(c.list or c.key), cell, ring) }}
+    {% else %}
+    <input name="{{ prefix ~ '::' ~ c.key }}" type="text" {% if c.type == "number" %}inputmode="decimal"{% endif %}
+           value="{{ cell if cell is not none else '' }}" placeholder="{{ _(c.placeholder) if c.placeholder else '' }}"
+           aria-label="{{ _(c.label or c.key) }}" class="{{ input_cls }} {{ ring }}">
+    {% endif %}
+  </td>
+  {% endfor %}
+  <td class="pb-2"><button type="button" class="remove-row text-gray-400 hover:text-red-600 px-1" title="{{ _('Remove this row') }}" aria-label="{{ _('Remove this row') }}">×</button></td>
+</tr>
+{% endmacro %}
+
 {# Next to a Method choice (a variant, e.g. Annealing: Furnace / RTA), the
    equipment dropdown comes right after the method, before that method's own
    fields, since what's offered depends on it. #}
@@ -114,6 +134,24 @@
       </div>
     </template>
     <button type="button" class="add-mode mt-2 text-xs text-blue-600 hover:underline">+ {{ _("Add another mode") }}</button>
+  </div>
+  {% elif kind == "table" %}
+  {# Rows of values (an implantation's beams): each column's inputs share its name (p::energy), one per row,
+     read back in row order (params.parse_form); a value the same in every row is stored once. #}
+  {% set rows = table_rows(f, values) or [{}] %}
+  <div class="table-field col-span-2">
+    {{ label(f) }}
+    <table class="w-full text-sm">
+      <thead><tr>
+        {% for c in f.fields %}<th class="text-left text-xs font-medium text-gray-600 pb-1 pr-2">{{ _(c.label or c.key) }}{% if c.unit %} <span class="font-normal text-gray-400">({{ c.unit }})</span>{% endif %}</th>{% endfor %}
+        <th class="w-6"></th>
+      </tr></thead>
+      <tbody class="table-rows">
+        {% for row in rows %}{{ table_row(f, row, options, prefix, ring, new=not entry and not row) }}{% endfor %}
+      </tbody>
+    </table>
+    <template class="row-template">{{ table_row(f, {}, options, prefix, ring, new=false) }}</template>
+    <button type="button" class="add-row mt-2 text-xs text-blue-600 hover:underline">+ {{ _("Add a row") }}</button>
   </div>
   {% elif not (f.located and kind == "choice" and method_field) %}
   {{ single(f, schema, value, options, name, prefix, ring) }}

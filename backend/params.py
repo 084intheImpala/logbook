@@ -24,6 +24,14 @@ its `type` decides how it's entered and stored:
 - "modes": tick one or more values from the shared list `list` (new ones can
   be added); each ticked mode gets the sub-fields in `fields`. Stored as
   {mode: {sub-key: value}}, e.g. XRD → rocking curve, 2θ/ω.
+- "table": rows of its `fields` (number, duration, text or choice), e.g. an
+  implantation's ion, energy and fluence, one row per beam. Its fields are
+  stored side by side with the others, under their own keys, so one row is
+  stored exactly as plain fields would be: {"ion": "N", "energy": 10}. With
+  several rows, a field that differs from row to row is a list, in row order
+  ({"energy": [10, 20, 35], "fluence": [1e14, 2e14, 5e14]}), and one that is
+  the same in every row stays a single value ({"ion": "N"}), which goes for
+  every row. An empty cell among others is null.
 
 A number, duration, text, longtext or choice field can have a `default`: the
 typical value, filled in on the form for a new entry (it can be changed or
@@ -38,7 +46,8 @@ import math
 import re
 from datetime import date, datetime
 
-FIELD_TYPES = ("number", "duration", "text", "longtext", "choice", "variant", "check", "modes")
+FIELD_TYPES = ("number", "duration", "text", "longtext", "choice", "variant", "check", "modes", "table")
+TABLE_CELLS = ("number", "duration", "text", "choice")   # what a table's columns can be
 SEP = "::"   # form field names: p::<key>, and p::<key>::<mode>::<sub-key> for modes
 # Between the values of a "multiple" number field: "+" or ";" (a comma is a decimal comma; the + of 1e+15 isn't one)
 MULTIPLE_SEP = re.compile(r"\s*(?<![eE])[+;]\s*")
@@ -86,9 +95,45 @@ def _side_fields(field: dict) -> list[list[dict]]:
     fields and a check's fields (not modes', which are nested per mode)."""
     if field.get("type") == "variant":
         return [o.get("fields") or [] for o in field.get("options", [])]
-    if field.get("type") == "check":
+    if field.get("type") in ("check", "table"):
         return [field.get("fields") or []]
     return []
+
+
+def table_rows(field: dict, params: dict | None) -> list[dict]:
+    """A table field's rows from stored `params`: as many as its longest list (one if any of its fields
+    has a value, else none), a single value going in every row."""
+    params = params or {}
+    columns = [f["key"] for f in field.get("fields") or []]
+    present = {k: params[k] for k in columns if params.get(k) not in (None, "", [])}
+    if not present:
+        return []
+    count = max((len(v) for v in present.values() if isinstance(v, list)), default=1)
+    rows = []
+    for i in range(count):
+        row = {}
+        for k, v in present.items():
+            cell = (v[i] if i < len(v) else None) if isinstance(v, list) else v
+            if cell not in (None, ""):
+                row[k] = cell
+        rows.append(row)
+    return rows
+
+
+def table_values(field: dict, rows: list[dict]) -> dict:
+    """Stored parameters for a table field's `rows` (see the module's docstring): a field the same in every
+    row (or with one row) is a single value, one that differs a list with null for empty cells."""
+    rows = [r for r in rows if any(v not in (None, "") for v in r.values())]
+    out = {}
+    for f in field.get("fields") or []:
+        cells = [r.get(f["key"]) for r in rows]
+        if all(c in (None, "") for c in cells):
+            continue
+        if len(rows) > 1 and any(c != cells[0] for c in cells):
+            out[f["key"]] = [None if c == "" else c for c in cells]
+        else:
+            out[f["key"]] = cells[0]
+    return out
 
 
 def schema_keys(schema: list[dict] | None) -> set[str]:
@@ -159,10 +204,12 @@ def validate_schema(schema, path="") -> str | None:
                 error = validate_schema(o.setdefault("fields", []), f"{k} → {o['value']}")
                 if error:
                     return error
-        if kind in ("modes", "check"):
+        if kind in ("modes", "check", "table"):
             error = validate_schema(f.setdefault("fields", []), k)
             if error:
                 return error
+        if kind == "table" and (not f["fields"] or any(sf.get("type", "text") not in TABLE_CELLS for sf in f["fields"])):
+            return f'{k}: a table needs "fields" of type {", ".join(TABLE_CELLS)}.'
     return None
 
 
@@ -225,6 +272,19 @@ def parse_form(form, schema: list[dict] | None, prefix="p") -> tuple[dict, list[
             if modes:
                 params[key] = modes
             continue
+        if kind == "table":
+            # One input per column and row, each named after its column (p::energy …), in row order
+            columns = f.get("fields") or []
+            cells = {sf["key"]: form.getlist(f"{prefix}{SEP}{sf['key']}") if hasattr(form, "getlist")
+                     else [form.get(f"{prefix}{SEP}{sf['key']}", "")] for sf in columns}
+            count = max((len(v) for v in cells.values()), default=0)
+            rows = [{sf["key"]: _value(sf, cells[sf["key"]][i] if i < len(cells[sf["key"]]) else "")
+                     for sf in columns} for i in range(count)]
+            params |= table_values(f, rows)
+            for sf in columns:
+                if sf.get("type") == "choice":
+                    picked += [(option_list(sf), r[sf["key"]]) for r in rows if r.get(sf["key"])]
+            continue
         if kind == "check":
             if form.get(name):
                 params[key] = True
@@ -260,6 +320,20 @@ def scalar_fields(schema: list[dict] | None) -> list[dict]:
     return found
 
 
+def table_columns(schema: list[dict] | None) -> list[dict]:
+    """The columns of every table field (at any depth), e.g. an implantation's ion, energy and fluence."""
+    found = []
+    for f in schema or []:
+        if f.get("type") == "table":
+            found += f.get("fields") or []
+        elif f.get("type") == "variant":
+            for o in f.get("options", []):
+                found += table_columns(o.get("fields"))
+        elif f.get("type") == "check":
+            found += table_columns(f.get("fields"))
+    return found
+
+
 def vary_choices(schema: list[dict] | None) -> list[tuple[dict, dict | None]]:
     """Every single-value field with the variant option it belongs to
     ({"key": variant key, "value": option}, or None), so the form offers only
@@ -271,6 +345,8 @@ def vary_choices(schema: list[dict] | None) -> list[tuple[dict, dict | None]]:
             for o in f.get("options", []):
                 found += [(sf, when or {"key": f["key"], "value": o["value"]})
                           for sf, when in vary_choices(o.get("fields"))]
+            continue
+        if kind == "table":   # rows of values: not one value to vary per sample
             continue
         if kind not in ("modes", "check"):
             found.append((f, None))
@@ -299,8 +375,8 @@ def varied_params(form, schema: list[dict] | None, sample_id: int) -> tuple[dict
 def format_value(value, unit: str = "") -> str:
     if value is True:
         return "✓"
-    if isinstance(value, list):   # a "multiple" number field: 100 + 150 keV
-        value = MULTIPLE_JOIN.join(f"{v:g}" if isinstance(v, float) else str(v) for v in value)
+    if isinstance(value, list):   # a "multiple" number field, or a table's column: 100 + 150 keV
+        value = MULTIPLE_JOIN.join("—" if v is None else f"{v:g}" if isinstance(v, float) else str(v) for v in value)
     if isinstance(value, float):
         value = f"{value:g}"
     return f"{value} {unit}".strip() if unit and value != "" else str(value)
@@ -316,6 +392,20 @@ def describe(params: dict | None, schema: list[dict] | None) -> list[dict]:
     def walk(fields, values):
         for f in fields or []:
             key, kind = f["key"], f.get("type", "text")
+            if kind == "table":
+                rows_of = table_rows(f, values)
+                columns = f.get("fields") or []
+                for k in [c["key"] for c in columns]:
+                    values.pop(k, None)
+                if len(rows_of) == 1:   # one row: shown as plain fields
+                    walk(columns, rows_of[0])
+                    continue
+                for i, cells in enumerate(rows_of, 1):   # several: a box each, as modes are shown
+                    rows.append({"key": f"{key}/{i}", "label": str(i), "group": f.get("label") or key,
+                                 "rows": [{"key": c["key"], "label": c.get("label") or c["key"],
+                                           "value": format_value(cells[c["key"]], c.get("unit", "")),
+                                           "long": False} for c in columns if c["key"] in cells]})
+                continue
             if key not in values:
                 continue
             value = values.pop(key)

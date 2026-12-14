@@ -32,7 +32,7 @@ def _side(f: dict) -> list[list[dict]]:
     """Fields stored next to `f` in the same dict: a variant's options' fields, a check's fields."""
     if f.get("type") == "variant":
         return [o.get("fields") or [] for o in f.get("options", [])]
-    if f.get("type") == "check":
+    if f.get("type") in ("check", "table"):
         return [f.get("fields") or []]
     return []
 
@@ -56,6 +56,10 @@ def _count(params: dict | None, schema: list[dict] | None, into: Counter) -> Non
         value = params.get(f["key"])
         if f.get("type") == "choice" and isinstance(value, str):
             into[(option_list(f), value)] += 1
+        elif f.get("type") == "choice" and isinstance(value, list):   # a table's column, a value per row
+            for cell in value:
+                if isinstance(cell, str):
+                    into[(option_list(f), cell)] += 1
         elif f.get("type") == "modes" and isinstance(value, dict):
             for mode, sub in value.items():
                 into[(option_list(f), mode)] += 1
@@ -75,6 +79,9 @@ def _rewrite(params, schema: list[dict] | None, list_name: str, old: str, new: s
         value = out.get(key)
         if f.get("type") == "choice" and option_list(f) == list_name and _same(value, old) and value != new:
             out[key], changed = new, True
+        elif f.get("type") == "choice" and option_list(f) == list_name and isinstance(value, list) \
+                and any(_same(c, old) and c != new for c in value):
+            out[key], changed = [new if _same(c, old) else c for c in value], True
         elif f.get("type") == "modes" and isinstance(value, dict):
             modes = {}
             for mode, sub in value.items():
@@ -112,7 +119,7 @@ def _schema_defaults(schema: list[dict] | None, list_name: str, old: str, new: s
                 changed |= sub
                 options.append(o)
             f["options"] = options
-        if f.get("type") == "check":
+        if f.get("type") in ("check", "table"):
             f["fields"], sub = _schema_defaults(f.get("fields"), list_name, old, new)
             changed |= sub
         out.append(f)

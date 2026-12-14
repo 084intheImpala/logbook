@@ -5,6 +5,7 @@ from jinja2 import pass_context
 from backend.i18n import LANGS, get_lang, t
 from backend.images import PHOTO_TYPES, is_photo
 from backend.markdown import render as render_markdown
+from backend.params import table_rows
 
 
 @pass_context
@@ -17,3 +18,4 @@ templates.env.globals.update(_=_gettext, get_lang=get_lang, LANGS=LANGS)
 templates.env.filters["markdown"] = render_markdown
 templates.env.tests["photo"] = is_photo   # {% if att is photo %}
 templates.env.globals["PHOTO_TYPES"] = sorted(PHOTO_TYPES)
+templates.env.globals["table_rows"] = table_rows   # a table field's rows, for the entry form (params.py)
