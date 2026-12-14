@@ -1556,7 +1556,8 @@ implanted differently) and sums up its analyses in one line: how many, the
 dates they span, and each analysis type once with how many times it was done
 (*Analyses (9), 2025-01-10 → 2025-06-02: XRD ×4, RBS ×3, SEM ×2*). Type a name for the manifesto in the **Title** field
 at the top before printing (it's kept in the address as `title=`, so a reload
-keeps it); the
+keeps it); every printed page ends with that title and the page number,
+*2 / 4* (CSS page-margin boxes, which Chrome and Edge print); the
 **Timelines** tick box hides the timelines for a shorter sheet. About eight
 samples fit on a page; more flow onto the next, up to 300 a sheet
 (`MAX_SAMPLES`; if more are ticked, a notice says how many were left out). Like the printable record,

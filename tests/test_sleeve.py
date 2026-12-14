@@ -173,6 +173,15 @@ def test_the_sheet_has_a_title_field_that_names_it(world):
     assert "<title>Sleeve 12 — Logbook</title>" in html
 
 
+def test_every_printed_page_ends_with_the_title_and_the_page_number(world):
+    owner = world.user("sleeve-footer")
+    sample = world.sample(owner, label="footed one")
+    html = world.client(owner).get(f"/samples/sleeve?ids={sample.id}&title=Box+7").text
+    # "page / pages" in the bottom right margin box; the title's box is written by the script from the Title field
+    assert '@bottom-right { content: counter(page) " / " counter(pages);' in html
+    assert '<style id="page-footer"></style>' in html and "@bottom-left" in html and "setFooter(t)" in html
+
+
 def test_a_big_sleeve_has_every_sample_and_any_over_the_limit_are_reported(world, monkeypatch):
     from backend.routers import sleeve
     owner = world.user("sleeve-big")
