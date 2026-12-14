@@ -163,17 +163,22 @@ async def update_procedure(request: Request, procedure_id: int, db: AsyncSession
     return _after_save(procedure, form)
 
 
+async def remove(db: AsyncSession, procedure: Procedure):
+    """Delete the procedure and its files; not yet committed."""
+    for attachment in await _attachments(db, procedure.id):
+        await delete_attachment(attachment, db)
+    # The entries that followed it keep everything else (the database does this too: ON DELETE SET NULL)
+    for model in (ProcessStep, Analysis):
+        await db.execute(update(model).where(model.procedure_id == procedure.id).values(procedure_id=None))
+    await db.delete(procedure)
+
+
 @router.post("/{procedure_id}/delete")
 async def delete_procedure(request: Request, procedure_id: int, db: AsyncSession = Depends(get_db),
                            current_user: User = Depends(require_login)):
     procedure = await load_procedure(db, procedure_id, current_user, "owner")
-    for attachment in await _attachments(db, procedure_id):
-        await delete_attachment(attachment, db)
-    # The entries that followed it keep everything else (the database does this too: ON DELETE SET NULL)
-    for model in (ProcessStep, Analysis):
-        await db.execute(update(model).where(model.procedure_id == procedure_id).values(procedure_id=None))
     title = procedure.title
-    await db.delete(procedure)
+    await remove(db, procedure)
     await db.commit()
     request.session["flash"] = t(request, "Procedure '{title}' deleted.", title=title)
     return RedirectResponse("/procedures/", status_code=303)

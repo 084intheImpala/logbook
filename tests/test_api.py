@@ -462,7 +462,7 @@ def test_adding_an_opportunity(key):
 
 def test_people_and_teams(key, world):
     ana, rui = world.user("apiana"), world.user("apirui")
-    team = world.team("Thin", members=[ana], coordinators=[rui])
+    team = world.team("TF", members=[ana], coordinators=[rui])
     c = _api(key)
     users = {u["username"]: u for u in c.get("/api/v1/users").json()["users"]}
     assert users[ana.username]["initials"] == ana.initials
@@ -623,3 +623,21 @@ def test_changing_any_field_of_an_opportunity(key):
     after = c.get("/api/v1/opportunities?status=pending").json()["opportunities"]
     assert [x["title"] for x in after if x["id"] == school] == ["API school to fill in"]   # nothing half-saved
     assert other
+
+
+def test_every_api_route_needs_an_admins_key():
+    """However the API is split into modules, no /api/v1 route can be reached without an admin's key."""
+    from fastapi.routing import APIRoute
+
+    from backend.api_keys import require_api_admin
+
+    def needs_key(dependant) -> bool:
+        return any(d.call is require_api_admin or needs_key(d) for d in dependant.dependencies)
+    routes = [r for r in app.routes if isinstance(r, APIRoute) and r.path.startswith("/api/")]
+    assert len(routes) > 100
+    assert [r.path for r in routes if not needs_key(r.dependant)] == []
+    anonymous = _api(None)
+    for r in routes:
+        path = re.sub(r"\{[^}]+\}", "1", r.path)
+        method = sorted(r.methods - {"HEAD"})[0]
+        assert anonymous.request(method, path).status_code == 401, (method, path)

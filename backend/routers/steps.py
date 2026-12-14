@@ -131,21 +131,32 @@ async def delete_step(
     step = result.scalar_one_or_none()
     if not step:
         raise HTTPException(status_code=404, detail="Step not found")
-    pieces = (await db.execute(select(Sample).where(Sample.cut_step_id == step_id))).scalars().all()
+    pieces = await remove_step(db, step)
     if pieces:
         request.session["flash_error"] = t(
             request,
             "Can't delete this cut: {n} piece was cut here and inherits the history before it. "
-            "Delete the piece first." if len(pieces) == 1 else
+            "Delete the piece first." if pieces == 1 else
             "Can't delete this cut: {n} pieces were cut here and inherit the history before it. "
             "Delete the pieces first.",
-            n=len(pieces))
+            n=pieces)
         return RedirectResponse(f"/samples/{sample_id}", status_code=303)
+    await db.commit()
+    return RedirectResponse(f"/samples/{sample_id}", status_code=303)
 
-    await remove_devices(db, Device.made_step_id == step_id)   # deleting "Devices made" takes its devices
-    await delete_attachments_of(db, step_ids=[step_id])   # to the trash, unless shared
+
+async def remove_step(db: AsyncSession, step: ProcessStep) -> int:
+    """Delete `step` from its sample only (its copies on the run's other samples
+    stay), its files to the trash unless shared, and for "Devices made" its
+    devices; then close the gap in the timeline. Not committed. A Cut with
+    pieces left is refused: returns how many pieces (0 once deleted)."""
+    sample_id = step.sample_id
+    pieces = (await db.execute(select(Sample).where(Sample.cut_step_id == step.id))).scalars().all()
+    if pieces:
+        return len(pieces)
+    await remove_devices(db, Device.made_step_id == step.id)   # deleting "Devices made" takes its devices
+    await delete_attachments_of(db, step_ids=[step.id])   # to the trash, unless shared
     await db.delete(step)
     await db.flush()
     await renumber(db, sample_id)
-    await db.commit()
-    return RedirectResponse(f"/samples/{sample_id}", status_code=303)
+    return 0

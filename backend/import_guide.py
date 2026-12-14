@@ -22,6 +22,8 @@ def _field(f: dict, depth: int = 0) -> list[str]:
     bits = [kind]
     if f.get("unit"):
         bits.append(f"in {f['unit']}")
+    if kind == "number" and f.get("multiple"):
+        bits.append("one number, or several as a list, e.g. [100, 150]")
     if kind in ("choice", "modes"):
         bits.append(f"values from the list `{f.get('list') or f['key']}`, new ones allowed")
     if f.get("default") not in (None, ""):

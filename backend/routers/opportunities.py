@@ -285,18 +285,25 @@ async def save(request: Request, opportunity_id: int, db: AsyncSession = Depends
     return RedirectResponse(back, status_code=303)
 
 
+async def remove(db: AsyncSession, o: Opportunity) -> bool:
+    """Delete it; one found by a source or in the mailbox is kept as dismissed instead, so it
+    isn't found again (then False)."""
+    kept = o.source_id is not None or o.from_newsletter
+    if kept:
+        o.status = "dismissed"
+    else:
+        await db.delete(o)
+    await db.commit()
+    return not kept
+
+
 @router.post("/{opportunity_id}/delete")
 async def delete(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
                  current_user: User = Depends(require_login)):
     o = await _get(db, opportunity_id)
     if not can_edit(current_user, o):
         raise HTTPException(status_code=403, detail="Only an admin or who added it can delete it")
-    if o.source_id is not None or o.from_newsletter:
-        # Found by a source or in the mailbox: kept as dismissed, so it isn't found again
-        o.status = "dismissed"
-    else:
-        await db.delete(o)
-    await db.commit()
+    await remove(db, o)
     request.session["flash"] = t(request, "{title} deleted.", title=o.title)
     return RedirectResponse(request.headers.get("referer", "").split("?")[0].endswith("/admin/opportunities")
                             and "/admin/opportunities" or "/opportunities/", status_code=303)
@@ -361,11 +368,16 @@ async def restore(request: Request, opportunity_id: int, db: AsyncSession = Depe
     return RedirectResponse("/admin/opportunities", status_code=303)
 
 
+async def check_everything(db: AsyncSession) -> tuple[dict, int]:
+    """Read the mailbox and every active source: (what inbox.check did, how many new from the sources)."""
+    mail = await inbox.check(db)
+    return mail, await opps.check_sources(db, due_only=False)
+
+
 @admin_router.post("/check")
 async def check_now(request: Request, db: AsyncSession = Depends(get_db), admin: User = Depends(require_reviewer)):
     """Read the mailbox and every active source now."""
-    mail = await inbox.check(db)
-    added = await opps.check_sources(db, due_only=False)
+    mail, added = await check_everything(db)
     request.session["flash"] = t(request, "{n} new from the sources, {m} newsletters, {f} e-mails forwarded.",
                                  n=added, m=mail["newsletters"], f=mail["forwarded"])
     if mail["error"]:
@@ -388,6 +400,7 @@ async def sources_page(request: Request, db: AsyncSession = Depends(get_db), adm
 
 
 def _read_source(form, request: Request, source: OpportunitySource) -> str | None:
+    """Fill `source` from the form (name, url, kind, keywords, active); the error, if any."""
     name, url, kind = (form.get("name") or "").strip(), (form.get("url") or "").strip(), form.get("kind") or ""
     if not name or not url:
         return t(request, "A source needs a name and an address.")
@@ -449,15 +462,20 @@ async def check_source(request: Request, source_id: int, db: AsyncSession = Depe
     return RedirectResponse("/admin/opportunities/sources", status_code=303)
 
 
+async def remove_source(db: AsyncSession, source: OpportunitySource) -> None:
+    """What it found stays (published ones on the page); only the source goes."""
+    await db.execute(update(Opportunity).where(Opportunity.source_id == source.id).values(source_id=None))
+    await db.delete(source)
+    await db.commit()
+
+
 @admin_router.post("/sources/{source_id}/delete")
 async def delete_source(request: Request, source_id: int, db: AsyncSession = Depends(get_db),
                         admin: User = Depends(require_admin)):
     """What it found stays (published ones on the page); only the source goes."""
     source = await _source(db, source_id)
     name = source.name
-    await db.execute(update(Opportunity).where(Opportunity.source_id == source_id).values(source_id=None))
-    await db.delete(source)
-    await db.commit()
+    await remove_source(db, source)
     request.session["flash"] = t(request, "{name} deleted.", name=name)
     return RedirectResponse("/admin/opportunities/sources", status_code=303)
 
@@ -475,14 +493,20 @@ async def people_page(request: Request, db: AsyncSession = Depends(get_db), admi
     })
 
 
+async def save_people_choice(db: AsyncSession, review: set[int] | None, forward: set[int] | None) -> None:
+    """Who reviews opportunities and which admins get the mailbox's forwards, by user id (None: left as it is)."""
+    for user in (await db.execute(select(User))).scalars():
+        if review is not None:
+            user.reviews_opportunities = user.id in review
+        if forward is not None:
+            user.forwards_mail = user.is_admin and user.id in forward
+    await db.commit()
+
+
 @admin_router.post("/people")
 async def save_people(request: Request, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
     form = await request.form()
-    review = {int(i) for i in form.getlist("review") if str(i).isdigit()}
-    forward = {int(i) for i in form.getlist("forward") if str(i).isdigit()}
-    for user in (await db.execute(select(User))).scalars():
-        user.reviews_opportunities = user.id in review
-        user.forwards_mail = user.is_admin and user.id in forward
-    await db.commit()
+    await save_people_choice(db, review={int(i) for i in form.getlist("review") if str(i).isdigit()},
+                             forward={int(i) for i in form.getlist("forward") if str(i).isdigit()})
     request.session["flash"] = t(request, "Saved.")
     return RedirectResponse("/admin/opportunities/people", status_code=303)

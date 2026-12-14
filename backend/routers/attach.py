@@ -94,6 +94,38 @@ def _filters(params) -> dict:
     return filters
 
 
+async def target_entry(db: AsyncSession, value: str):
+    """(kind, entry) from "step:3" / "analysis:5", its sample loaded; 400 / 404 otherwise."""
+    kind, _, raw_id = value.partition(":")
+    if kind not in KINDS or not raw_id.isdigit():
+        raise HTTPException(status_code=400, detail="Invalid entry")
+    model = KINDS[kind][0]
+    entry = (await db.execute(select(model).options(selectinload(model.sample))
+                              .where(model.id == int(raw_id)))).scalar_one_or_none()
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    return kind, entry
+
+
+async def attach_to(db: AsyncSession, user: User, targets: list, uploads: list) -> tuple[int, int]:
+    """Attach the (UploadFile, is_photo) `uploads` to every (kind, entry) of `targets`,
+    each stored once and shared. An entry that already has a file (same content)
+    doesn't get it again. Returns (files added, times an entry already had one)."""
+    (first_kind, first), rest = targets[0], targets[1:]
+    added, already = 0, 0
+    for f, photo in uploads:
+        stored = await save_upload(f, first_kind, first.id, db, uploaded_by=user.username, photo=photo)
+        if stored is None:
+            continue
+        added += 1
+        if stored not in db.new:   # save_upload gave back the one this entry already had
+            already += 1
+        for kind, entry in rest:
+            if await copy_attachment_once(stored, kind, entry.id, db) is None:
+                already += 1
+    return added, already
+
+
 @router.get("", response_class=HTMLResponse)
 async def attach_page(request: Request, db: AsyncSession = Depends(get_db),
                       current_user: User = Depends(require_login)):
@@ -123,14 +155,7 @@ async def attach_files(request: Request, db: AsyncSession = Depends(get_db),
                                   if form.get("searched") else {})
     targets = []
     for value in dict.fromkeys(form.getlist("entry")):
-        kind, _, raw_id = str(value).partition(":")
-        if kind not in KINDS or not raw_id.isdigit():
-            raise HTTPException(status_code=400, detail="Invalid entry")
-        model = KINDS[kind][0]
-        entry = (await db.execute(select(model).options(selectinload(model.sample))
-                                  .where(model.id == int(raw_id)))).scalar_one_or_none()
-        if entry is None:
-            raise HTTPException(status_code=404, detail="Entry not found")
+        kind, entry = await target_entry(db, str(value))
         if not can_edit_entry(current_user, entry.sample, entry):
             raise HTTPException(status_code=403, detail="You don't have access to this sample.")
         targets.append((kind, entry))
@@ -144,19 +169,7 @@ async def attach_files(request: Request, db: AsyncSession = Depends(get_db),
         request.session["flash"] = t(request, "Tick at least one entry and choose at least one file.")
         return RedirectResponse(back, status_code=303)
 
-    # An entry that already has a file (same content) doesn't get it again
-    (first_kind, first), rest = targets[0], targets[1:]
-    added, already = 0, 0
-    for f, photo in uploads:
-        stored = await save_upload(f, first_kind, first.id, db, uploaded_by=current_user.username, photo=photo)
-        if stored is None:
-            continue
-        added += 1
-        if stored not in db.new:   # save_upload gave back the one this entry already had
-            already += 1
-        for kind, entry in rest:
-            if await copy_attachment_once(stored, kind, entry.id, db) is None:
-                already += 1
+    added, already = await attach_to(db, current_user, targets, uploads)
     await db.commit()
     message = t(request, "Added {files} file(s) to {entries} entries.", files=added, entries=len(targets))
     if already:

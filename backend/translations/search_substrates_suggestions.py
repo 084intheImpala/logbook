@@ -153,4 +153,5 @@ PT = {
     "Columns": "Colunas",
     "Show all": "Mostrar todas",
     "Hide all": "Esconder todas",
+    "Substrate deleted": "Substrato apagado",
 }

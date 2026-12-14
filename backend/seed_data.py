@@ -85,7 +85,7 @@ PROCESS_STEP_TYPES = [
         "description": "Ion beam implantation",
         "parameter_schema": [
             choice("ion", "Ion", "ion_species"),
-            num("energy", "Energy", "keV"),
+            num("energy", "Energy", "keV", multiple=True, placeholder="e.g. 100, or 100 + 150"),
             num("fluence", "Fluence", "ions/cm²", placeholder="e.g. 1e16"),
             num("flux", "Flux", "ions/cm²/s"),
             num("tilt_angle", "Tilt angle", "°"),

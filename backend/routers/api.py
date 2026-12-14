@@ -1,8 +1,14 @@
 """The JSON API, for admins only: a program (an AI assistant preparing an import,
 a script) works with the logbook in an admin's name. Every route needs an admin's
 API key (backend/api_keys.py, made at /admin/api-keys), set once on the router
-so none can be left open. What it does goes in the activity log as from the
-pages, with the key's name in the detail.
+so none can be left open. What the pages put in the activity log, the API logs
+too, with the key's name in the detail (`via_api`).
+
+The routes are split by topic: this module, then api_entries (timeline entries),
+api_samples (creating, editing and cutting samples, devices), api_files (files,
+study references and files), api_catalogue (substrates, partners, equipment,
+bookings, procedures, suggestions) and api_people (users, teams, entry types,
+opportunity sources, CSV exports), all under /api/v1 and all behind an admin's key.
 
 Find samples, read one's whole record (its sample.json), check an import (a dry
 run, nothing saved) and then run it, answer the approvals inbox, review

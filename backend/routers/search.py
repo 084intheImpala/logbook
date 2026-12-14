@@ -12,7 +12,7 @@ from backend.models import (Analysis, AnalysisType, ProcessStep, ProcessStepType
 from backend.auth import SAMPLE_LISTS, require_login, can_view, in_list, is_owner, is_performer, samples_worked_on
 from backend.export import samples_csv
 from backend.lineage import Family, load_samples_full
-from backend.params import describe, flatten, scalar_fields
+from backend.params import describe, flatten, format_value, scalar_fields
 from backend.i18n import t
 from backend import rate_plot
 from backend.studies import visible_studies
@@ -175,15 +175,18 @@ def entry_matches(params: dict | None, filters: dict) -> bool:
     params = params or {}
     for key, (op, *args) in filters.items():
         value = params.get(key)
+        text = format_value(value) if isinstance(value, list) else str(value if value is not None else "")
         if op == "range":
             low, high = args
-            if not isinstance(value, (int, float)) or isinstance(value, bool) \
-                    or (low is not None and value < low) or (high is not None and value > high):
+            # several values (an implantation at 100 + 150 keV): any of them in the range
+            if not any(isinstance(v, (int, float)) and not isinstance(v, bool)
+                       and (low is None or v >= low) and (high is None or v <= high)
+                       for v in (value if isinstance(value, list) else [value])):
                 return False
         elif op == "eq":
-            if str(value if value is not None else "").strip().lower() != args[0].lower():
+            if text.strip().lower() != args[0].lower():
                 return False
-        elif args[0].lower() not in str(value if value is not None else "").lower():
+        elif args[0].lower() not in text.lower():
             return False
     return True
 
@@ -403,9 +406,17 @@ async def search_export(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_login),
 ):
-    results, _, family = await _search(db, current_user, q, investigator, sample_type, material, technique, tag, study,
+    return await search_csv(request, db, current_user, q, investigator, sample_type, material, technique, tag, study,
+                            show)
+
+
+async def search_csv(request: Request, db: AsyncSession, user: User, q="", investigator="", sample_type="",
+                     material="", technique="", tag="", study="", show="all"):
+    """The samples found, as CSV (also the API's /export/search.csv). Parameter filters are read
+    from the request's query, as on the page."""
+    results, _, family = await _search(db, user, q, investigator, sample_type, material, technique, tag, study,
                                        show=show if show in SAMPLE_LISTS else "all")
     if technique:   # parameter filters leave only samples with a matching entry
-        results, _ = technique_view(request, family, results, current_user, technique)
+        results, _ = technique_view(request, family, results, user, technique)
     return await samples_csv(db, results, family, f"logbook_search_{date.today():%Y%m%d}.csv",
-                             show_details=lambda s: can_view(current_user, s))
+                             show_details=lambda s: can_view(user, s))

@@ -1,6 +1,7 @@
 """Calendar tab: book time on equipment and see the week's bookings.
 Rules in backend/bookings.py; the equipment list is kept by admins (backend/routers/equipment.py)."""
 from datetime import date, datetime, time, timedelta
+from functools import partial
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -83,10 +84,14 @@ def _values(booking: Booking) -> dict:
 
 
 async def _read(request: Request, db: AsyncSession, user: User, booking: Booking | None):
-    """The form's values and what they mean: (values, equipment, start, end, samples, booker, error).
+    return await read(partial(t, request), db, user, booking, await request.form())
+
+
+async def read(tr, db: AsyncSession, user: User, booking: Booking | None, form):
+    """The form's values (the page's, or the API's) and what they mean:
+    (values, equipment, start, end, samples, booker, error), the error put through `tr(text, **values)`.
     The booker is who it is for: the user, unless an admin chose someone else
     ("user_id"; others can't, the field is ignored)."""
-    form = await request.form()
     values = {k: (form.get(k) or "").strip() for k in ("equipment_id", "start", "end", "purpose", "samples",
                                                        "all_day", "day", "user_id")}
     booker = booking.user if booking is not None else user
@@ -107,21 +112,21 @@ async def _read(request: Request, db: AsyncSession, user: User, booking: Booking
     error = None
     keeps_old = booking is not None and equipment is not None and equipment.id == booking.equipment_id
     if booker is None:
-        error = t(request, "Choose who it is for.")
+        error = tr("Choose who it is for.")
     elif equipment is None or (not equipment.active and not keeps_old):
-        error = t(request, "Choose the equipment.")
+        error = tr("Choose the equipment.")
     elif start is None or end is None:
-        error = t(request, "Give when the booking starts and ends.")
+        error = tr("Give when the booking starts and ends.")
     elif end <= start:
-        error = t(request, "The booking must end after it starts.")
+        error = tr("The booking must end after it starts.")
     elif not equipment.weekends and bookings.on_weekend(start, end):
-        error = t(request, "{equipment} can't be booked at weekends.", equipment=equipment.name)
+        error = tr("{equipment} can't be booked at weekends.", equipment=equipment.name)
     elif missing:
-        error = t(request, "No sample you can see has the ID {codes}.", codes=", ".join(missing))
+        error = tr("No sample you can see has the ID {codes}.", codes=", ".join(missing))
     else:
         other = await bookings.clash(db, equipment.id, start, end, booking.id if booking else None)
         if other is not None:
-            error = t(request, "{equipment} is already booked by {name}: {when}.",
+            error = tr("{equipment} is already booked by {name}: {when}.",
                       equipment=equipment.name, name=other.user.display_name if other.user else "?", when=other.when)
     return values, equipment, start, end, samples, booker, error
 
@@ -136,18 +141,51 @@ def _back(booking: Booking) -> RedirectResponse:
     return RedirectResponse(f"/calendar/?week={booking.start:%Y-%m-%d}", status_code=303)
 
 
-async def _tell_booker(db: AsyncSession, actor: User, booking: Booking, action: str, booker: User | None = None):
+async def _tell_booker(db: AsyncSession, actor: User, booking: Booking, action: str, booker: User | None = None,
+                       note=None):
     """Someone else made ("made"), changed or cancelled a booking of `booker`
-    (default: the booking's): logged, and the booker told by e-mail."""
+    (default: the booking's): logged, and the booker told by e-mail. `note(detail)`
+    adds to the log's detail (the API's key)."""
     booker = booker or booking.user
     if booker is None or booker.id == actor.id:
         return
-    log_activity(db, actor, f"booking_{action}", booking.equipment.name, booker.id, detail=booking.when)
+    log_activity(db, actor, f"booking_{action}", booking.equipment.name, booker.id,
+                 detail=note(booking.when) if note else booking.when)
     if settings.SMTP_PASSWORD and booker.email:
         try:
             await send_booking_email(booker.email, actor.display_name, booking, action)
         except Exception:
             pass
+
+
+async def book(db: AsyncSession, actor: User, booker: User, equipment: Equipment, start, end, purpose: str,
+               samples, note=None) -> Booking:
+    """A new booking for `booker`, made by `actor` (checked by `read`); not yet committed."""
+    booking = Booking(user_id=booker.id, user=booker)
+    _apply(booking, equipment, start, end, purpose, samples)
+    db.add(booking)
+    await _tell_booker(db, actor, booking, "made", note=note)
+    return booking
+
+
+async def change(db: AsyncSession, actor: User, booking: Booking, booker: User, equipment: Equipment, start, end,
+                 purpose: str, samples, note=None) -> None:
+    """Change the booking as `actor` (checked by `read`); not yet committed."""
+    # Samples already on it that this user can't see stay on it
+    hidden = [link.sample for link in booking.sample_links if not can_view(actor, link.sample)]
+    handed = booker.id != booking.user_id
+    if handed:
+        # Given to someone else (admins only): to the old booker it's cancelled, as it was
+        await _tell_booker(db, actor, booking, "cancelled", note=note)
+        booking.user_id, booking.user = booker.id, booker
+    _apply(booking, equipment, start, end, purpose, samples + hidden)
+    await _tell_booker(db, actor, booking, "made" if handed else "changed", note=note)
+
+
+async def cancel(db: AsyncSession, actor: User, booking: Booking, note=None) -> None:
+    """Cancel the booking as `actor`; not yet committed."""
+    await _tell_booker(db, actor, booking, "cancelled", note=note)
+    await db.delete(booking)
 
 
 @router.get("/new", response_class=HTMLResponse)
@@ -172,10 +210,7 @@ async def create_booking(request: Request, db: AsyncSession = Depends(get_db),
     values, equipment, start, end, samples, booker, error = await _read(request, db, current_user, None)
     if error:
         return await _form(request, db, current_user, None, values, error, status_code=400)
-    booking = Booking(user_id=booker.id, user=booker)
-    _apply(booking, equipment, start, end, values["purpose"], samples)
-    db.add(booking)
-    await _tell_booker(db, current_user, booking, "made")
+    booking = await book(db, current_user, booker, equipment, start, end, values["purpose"], samples)
     await db.commit()
     request.session["flash"] = t(request, "{equipment} booked.", equipment=equipment.name)
     return _back(booking)
@@ -205,15 +240,7 @@ async def update_booking(request: Request, booking_id: int, db: AsyncSession = D
     values, equipment, start, end, samples, booker, error = await _read(request, db, current_user, booking)
     if error:
         return await _form(request, db, current_user, booking, values, error, status_code=400)
-    # Samples already on it that this user can't see stay on it
-    hidden = [link.sample for link in booking.sample_links if not can_view(current_user, link.sample)]
-    handed = booker.id != booking.user_id
-    if handed:
-        # Given to someone else (admins only): to the old booker it's cancelled, as it was
-        await _tell_booker(db, current_user, booking, "cancelled")
-        booking.user_id, booking.user = booker.id, booker
-    _apply(booking, equipment, start, end, values["purpose"], samples + hidden)
-    await _tell_booker(db, current_user, booking, "made" if handed else "changed")
+    await change(db, current_user, booking, booker, equipment, start, end, values["purpose"], samples)
     await db.commit()
     request.session["flash"] = t(request, "Booking saved.")
     return _back(booking)
@@ -225,9 +252,8 @@ async def delete_booking(request: Request, booking_id: int, db: AsyncSession = D
     booking = await _booking(db, booking_id)
     if not bookings.can_change(current_user, booking):
         raise HTTPException(status_code=403, detail="Only who booked it, the person responsible or an admin can cancel it.")
-    await _tell_booker(db, current_user, booking, "cancelled")
     back = _back(booking)
-    await db.delete(booking)
+    await cancel(db, current_user, booking)
     await db.commit()
     request.session["flash"] = t(request, "Booking cancelled.")
     return back

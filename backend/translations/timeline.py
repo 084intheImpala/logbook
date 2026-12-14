@@ -95,8 +95,8 @@ PT = {
     "Recommended: photograph the pieces with each one's letter written next to it (A, B, …), so it's clear which is which.":
         "Recomendado: fotografe os pedaços com a letra de cada um escrita ao lado (A, B, …), para se saber qual é qual.",
     # Admin: schema help
-    'Field types: number (with unit), duration, text, longtext, choice (a dropdown list, "list"), variant ("options", each with its own fields), check (a tick box with "fields" shown when ticked), modes (tick several from a list, each with "fields"). See the README.':
-        'Tipos de campo: number (com unidade), duration, text, longtext, choice (uma lista de opções, "list"), variant ("options", cada uma com os seus campos), check (uma caixa com "fields" que aparecem quando assinalada), modes (assinalar vários de uma lista, cada um com "fields"). Ver o README.',
+    'Field types: number (with unit; "multiple": true takes several values, as 100 + 150), duration, text, longtext, choice (a dropdown list, "list"), variant ("options", each with its own fields), check (a tick box with "fields" shown when ticked), modes (tick several from a list, each with "fields"). See the README.':
+        'Tipos de campo: number (com unidade; "multiple": true aceita vários valores, como 100 + 150), duration, text, longtext, choice (uma lista de opções, "list"), variant ("options", cada uma com os seus campos), check (uma caixa com "fields" que aparecem quando assinalada), modes (assinalar vários de uma lista, cada um com "fields"). Ver o README.',
     "Today": "Hoje",
     "Saving will overwrite these values on the other samples:": "Guardar vai substituir estes valores nas outras amostras:",
     "…and {n} more": "…e mais {n}",

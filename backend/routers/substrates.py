@@ -59,6 +59,13 @@ def _apply_form(substrate: Substrate, name, material, orientation, thickness_um,
     substrate.notes = notes.strip() or None
 
 
+async def remove(db: AsyncSession, substrate: Substrate):
+    """Delete the substrate and its files (once no sample uses it)."""
+    for att in await _attachments(db, substrate.id):
+        await delete_attachment(att, db)
+    await db.delete(substrate)
+
+
 @router.get("/", response_class=HTMLResponse)
 async def list_substrates(request: Request, db: AsyncSession = Depends(get_db),
                           current_user: User = Depends(require_login)):
@@ -169,9 +176,7 @@ async def delete_substrate(request: Request, substrate_id: int, db: AsyncSession
             t(request, "Can't delete '{name}': 1 sample uses it.", name=substrate.name) if used == 1 else
             t(request, "Can't delete '{name}': {n} samples use it.", name=substrate.name, n=used))
         return RedirectResponse("/substrates/", status_code=303)
-    for att in await _attachments(db, substrate_id):
-        await delete_attachment(att, db)
-    await db.delete(substrate)
+    await remove(db, substrate)
     await db.commit()
     request.session["flash"] = t(request, "Substrate '{name}' deleted.", name=substrate.name)
     return RedirectResponse("/substrates/", status_code=303)

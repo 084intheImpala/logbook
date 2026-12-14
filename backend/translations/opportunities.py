@@ -218,4 +218,7 @@ PT = {
     "Opportunity dismissed": "Oportunidade descartada",
     "Opportunity source turned off": "Fonte de oportunidades desligada",
     "Opportunity source turned back on": "Fonte de oportunidades ligada de novo",
+    "Opportunity deleted": "Oportunidade apagada",
+    "Opportunity source deleted": "Fonte de oportunidades apagada",
+    "Opportunity reviewers / mail forwarding changed": "Revisores de oportunidades / reencaminhamento de e-mail alterados",
 }

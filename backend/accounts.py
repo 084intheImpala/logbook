@@ -37,13 +37,21 @@ def _generate_login_token(user, expires_hours: int = 72) -> str:
     return token
 
 
+def _with_note(detail: str, note: str | None) -> str | None:
+    """The log detail with the API's note after it, as api_keys.via_api writes it."""
+    return " · ".join(part for part in (detail, note) if part) or None
+
+
 async def create_account(request: Request, db: AsyncSession, username: str, name: str, email: str,
                          is_admin: bool = False, team: Team | None = None,
-                         actor: User | None = None, initials: str = "") -> User | None:
+                         actor: User | None = None, initials: str = "",
+                         note: str | None = None) -> tuple[User | None, str | None]:
     """Create a user with a temporary password and email them their credentials
     (or show the password in the flash message if email isn't set up). They join
     `team` if given. With no `email`, an account nobody logs in to (see above):
-    it needs a name and initials. Returns the user, or None after flashing why not."""
+    it needs a name and initials. `note` goes in the activity log's detail (the API's key).
+    Returns (the user, the temporary password if it was shown rather than e-mailed), or
+    (None, None) after flashing why not."""
     from backend.routers.auth import validate_profile   # (routers.auth is imported after this module)
     username = username.strip()
     email = email.strip().lower()
@@ -51,26 +59,26 @@ async def create_account(request: Request, db: AsyncSession, username: str, name
 
     if not username:
         request.session["flash_error"] = t(request, "Give a username.")
-        return None
+        return None, None
     if email and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
         request.session["flash_error"] = t(request, "Invalid email address: {email}", email=email)
-        return None
+        return None, None
     if (await db.execute(select(User).where(User.username == username))).scalar_one_or_none():
         request.session["flash_error"] = t(request, "Username '{username}' already exists.", username=username)
-        return None
+        return None, None
     if email and (await db.execute(select(User).where(User.email == email))).scalar_one_or_none():
         request.session["flash_error"] = t(request, "Email '{email}' is already registered to another user.", email=email)
-        return None
+        return None, None
     if not email and is_admin:
         request.session["flash_error"] = t(request, "An admin needs an email address.")
-        return None
+        return None, None
     if initials or not email:   # without an email they never log in to set them, so they are needed now
         error = await validate_profile(request, db, User(), name, initials)
         if error:
             request.session["flash_error"] = (
                 t(request, "Without an email, give the person's name and initials: {error}", error=error)
                 if not email else error)
-            return None
+            return None, None
 
     temp_password = _generate_password()
     new_user = User(
@@ -89,14 +97,14 @@ async def create_account(request: Request, db: AsyncSession, username: str, name
     details = [f"team: {team.name}"] if team else []
     if not email:
         details.append("no email, no login")
-        log_activity(db, actor, "user_created", username, new_user, ", ".join(details))
+        log_activity(db, actor, "user_created", username, new_user, _with_note(", ".join(details), note))
         await db.commit()
         request.session["flash"] = t(
             request, "User '{username}' created without an email: they can't log in. Give them samples from each "
                      "sample's Edit page.", username=username)
-        return new_user
+        return new_user, None
     magic_token = _generate_login_token(new_user)
-    log_activity(db, actor, "user_created", username, new_user, ", ".join(details) or None)
+    log_activity(db, actor, "user_created", username, new_user, _with_note(", ".join(details), note))
     await db.commit()
 
     email_sent = False
@@ -112,16 +120,18 @@ async def create_account(request: Request, db: AsyncSession, username: str, name
         request.session["flash"] = t(request, "User '{username}' created — credentials sent to {email}.", username=username, email=email)
     else:
         request.session["flash"] = t(request, "User '{username}' created. Temporary password: {password}", username=username, password=temp_password)
-    return new_user
+    return new_user, (None if email_sent else temp_password)
 
 
-async def reset_password(request: Request, db: AsyncSession, target: User, actor: User | None = None) -> None:
-    """Give `target` a new temporary password, emailed to them (or shown in the flash message)."""
+async def reset_password(request: Request, db: AsyncSession, target: User, actor: User | None = None,
+                         note: str | None = None) -> str | None:
+    """Give `target` a new temporary password, emailed to them (or shown in the flash message). `note` goes
+    in the activity log's detail. Returns the password if it was shown rather than e-mailed."""
     temp_password = _generate_password()
     target.hashed_password = hash_password(temp_password)
     target.must_change_password = True
     magic_token = _generate_login_token(target)
-    log_activity(db, actor, "password_reset", target.username, target)
+    log_activity(db, actor, "password_reset", target.username, target, note)
     await db.commit()
 
     email_sent = False
@@ -137,3 +147,4 @@ async def reset_password(request: Request, db: AsyncSession, target: User, actor
         request.session["flash"] = t(request, "Password for '{username}' reset — new credentials sent to {email}.", username=target.username, email=target.email)
     else:
         request.session["flash"] = t(request, "Password for '{username}' reset. New temporary password: {password}", username=target.username, password=temp_password)
+    return None if email_sent else temp_password

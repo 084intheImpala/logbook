@@ -1,5 +1,6 @@
 """Files stored once however often they're uploaded; deleted files wait in the trash."""
 import os
+import re
 from datetime import date, timedelta
 
 from sqlalchemy import select
@@ -166,7 +167,10 @@ def test_dedupe_merges_old_duplicates(world, capsys):
     assert orphan_id in [x.id for x in report.orphans] and twice_id in [x.id for x in report.repeated]
     assert stored(copy).exists() and attachments(id=copy_id)[0].stored_filename == copy   # dry run: no change
 
-    assert "Would merge 2 duplicate file(s) into 1" in capsys.readouterr().out
+    out = capsys.readouterr().out          # other tests' files may be listed too: look at this one's
+    ours = out[out.index(f"Same content as {kept}:"):]
+    assert f"    {copy}" in ours.split("\nSame content as")[0] and f"    {twice}" in ours.split("\nSame content as")[0]
+    assert re.search(r"Would merge \d+ duplicate file\(s\) into \d+", out)
     run(dedupe(apply=True))
     assert attachments(id=copy_id)[0].stored_filename == kept
     assert attachments(id=kept_id)[0].sha256 == attachments(id=copy_id)[0].sha256

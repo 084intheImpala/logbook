@@ -3,6 +3,8 @@ us samples. One institution can have several projects.
 
 Each project has a code that numbers its samples the way a researcher's
 initials do (UMIN-2026-001), so codes and initials share one namespace."""
+from functools import partial
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select, func
@@ -37,17 +39,18 @@ async def _get(db: AsyncSession, project_id: int) -> Project:
     return project
 
 
-async def code_error(request: Request, db: AsyncSession, code: str, project_id: int | None = None) -> str | None:
-    """Why `code` can't be used for a project, or None if it can."""
+async def code_error(tr, db: AsyncSession, code: str, project_id: int | None = None) -> str | None:
+    """Why `code` can't be used for a project, or None if it can; `tr(text, **values)`
+    gives the message in the reader's language (the API's: English)."""
     if not PROJECT_CODE_RE.match(code):
-        return t(request, "The code must be 2 to 6 letters or digits (A–Z, 0–9).")
+        return tr("The code must be 2 to 6 letters or digits (A–Z, 0–9).")
     user = (await db.execute(select(User).where(User.initials == code))).scalar_one_or_none()
     if user:
-        return t(request, "{code} are {name}'s initials; choose another code.", code=code, name=user.display_name)
+        return tr("{code} are {name}'s initials; choose another code.", code=code, name=user.display_name)
     other = (await db.execute(
         select(Project).where(Project.code == code, Project.id != project_id))).scalar_one_or_none()
     if other:
-        return t(request, "The code {code} is already used by {name}.", code=code, name=other.name)
+        return tr("The code {code} is already used by {name}.", code=code, name=other.name)
     return None
 
 
@@ -109,7 +112,7 @@ async def create_project(
 ):
     project = Project(created_by_id=current_user.id, code=normalize_initials(code))
     _apply_form(project, name, institution, country, contact_name, contact_email, notes)
-    error = await code_error(request, db, project.code)
+    error = await code_error(partial(t, request), db, project.code)
     if error:
         return _form(request, current_user, project, await _institutions(db), error, status_code=400)
     db.add(project)
@@ -150,7 +153,7 @@ async def update_project(
     _apply_form(project, name, institution, country, contact_name, contact_email, notes)
     if not used:
         project.code = normalize_initials(code)
-        error = await code_error(request, db, project.code, project_id)
+        error = await code_error(partial(t, request), db, project.code, project_id)
         if error:
             response = _form(request, current_user, project, await _institutions(db), error, status_code=400)
             await db.rollback()

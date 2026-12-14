@@ -67,3 +67,15 @@ async def sort_by_date(db: AsyncSession, sample_id: int):
     dated = sorted((e for e in entries if e.performed_at), key=lambda e: e.performed_at)
     it = iter(dated)
     _apply_positions([next(it) if e.performed_at else e for e in entries])
+
+
+async def put_in_order(db: AsyncSession, sample_id: int, refs: list[tuple[str, int]]) -> bool:
+    """Give the sample's timeline the order `refs` ([("step" | "analysis", id)]),
+    which must name each of its entries once (those awaiting approval aside).
+    False, and nothing changed, if it doesn't."""
+    entries = await ordered_entries(db, sample_id)
+    by_ref = {("step" if isinstance(e, ProcessStep) else "analysis", e.id): e for e in entries}
+    if len(refs) != len(by_ref) or set(refs) != set(by_ref):
+        return False
+    _apply_positions([by_ref[r] for r in refs])
+    return True

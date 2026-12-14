@@ -104,6 +104,33 @@ def _renamed(old: str, new: str) -> str:
     return new
 
 
+async def rename_file(db: AsyncSession, att: Attachment, name: str) -> None:
+    """Give the file a new name, and its file on disk too (unless shared); also for the API."""
+    att.original_filename = _renamed(att.original_filename, name)
+    await relocate_file(att, db, Path(att.stored_filename).parent.as_posix(), att.original_filename)
+
+
+async def move_files(db: AsyncSession, chosen: list[tuple[Attachment, dict]], target: dict) -> int:
+    """Move the (attachment, its group) pairs to the `target` group (from `_groups`),
+    files on disk too; one the target already shares is just dropped. How many
+    moved (those already in the target don't count). Also for the API."""
+    entity_type, entity_id = target["entity"]
+    moved = 0
+    for att, group in chosen:
+        if group is target:
+            continue
+        if any(a.stored_filename == att.stored_filename for a in target["attachments"]):
+            await delete_attachment(att, db)   # already there (shared copy): just drop this one
+        else:
+            att.entity_type, att.entity_id = entity_type, entity_id
+            folder = await upload_folder(db, entity_type, entity_id,
+                                         att.uploaded_at.date() if att.uploaded_at else date.today())
+            await relocate_file(att, db, folder, att.original_filename)
+            target["attachments"].append(att)
+        moved += 1
+    return moved
+
+
 @router.post("/samples/{sample_id}/files")
 async def change_files(request: Request, sample_id: int, db: AsyncSession = Depends(get_db),
                        current_user: User = Depends(require_login)):
@@ -125,8 +152,7 @@ async def change_files(request: Request, sample_id: int, db: AsyncSession = Depe
             att, _ = editable.get(int(key[5:]), (None, None))
             if att is None or not str(value).strip() or str(value).strip() == att.original_filename:
                 continue
-            att.original_filename = _renamed(att.original_filename, str(value))
-            await relocate_file(att, db, Path(att.stored_filename).parent.as_posix(), att.original_filename)
+            await rename_file(db, att, str(value))
             renamed += 1
         await db.commit()
         request.session["flash"] = t(request, "Renamed {n} file(s).", n=renamed)
@@ -150,20 +176,7 @@ async def change_files(request: Request, sample_id: int, db: AsyncSession = Depe
         if target is None:
             request.session["flash_error"] = t(request, "Choose where to move the files to.")
             return back
-        entity_type, entity_id = target["entity"]
-        moved = 0
-        for att, group in chosen:
-            if group is target:
-                continue
-            if any(a.stored_filename == att.stored_filename for a in target["attachments"]):
-                await delete_attachment(att, db)   # already there (shared copy): just drop this one
-            else:
-                att.entity_type, att.entity_id = entity_type, entity_id
-                folder = await upload_folder(db, entity_type, entity_id,
-                                             att.uploaded_at.date() if att.uploaded_at else date.today())
-                await relocate_file(att, db, folder, att.original_filename)
-                target["attachments"].append(att)
-            moved += 1
+        moved = await move_files(db, chosen, target)
         await db.commit()
         request.session["flash"] = t(request, "Moved {n} file(s).", n=moved)
         return back
