@@ -47,6 +47,8 @@ ACTIONS = {
     "opportunity_source_on": "Opportunity source turned back on",
     "api_key_created": "API key made",
     "api_key_revoked": "API key revoked",
+    "list_value_renamed": "Dropdown value renamed",
+    "list_value_removed": "Dropdown value removed",
 }
 
 

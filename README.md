@@ -1299,6 +1299,9 @@ API is used from outside the lab network: the key travels in a header.
 | `POST /api/v1/opportunities/{id}` | change what is sent, as on the form: `title`, `url`, `kind`, `organiser`, `deadline` / `starts_on` / `ends_on`, `location`, `funding`, `description`, `audience` / `fields` (comma-separated keys, e.g. `students` / `medical_physics,fission`; an unknown key is refused), `tags`; each one sent replaces what was there (empty clears), what isn't sent stays; a link another one has is refused (409) unless `duplicate_ok=true` |
 | `GET /api/v1/opportunity-sources` | where the logbook looks for opportunities: each source's kind, address, keywords, `active`, last check and error, and how many it found were published |
 | `POST /api/v1/opportunity-sources/{id}` | `active=false` turns a source off (no longer checked; what it found stays), `active=true` back on; logged |
+| `GET /api/v1/lists` | every dropdown list: the fields that use it, its values with `used` (how many entries, or samples for film material), place and method |
+| `POST /api/v1/lists/{list}/rename` | `value`, `new`: renamed everywhere, or merged into `new` if the list has it (any case); returns `merged` and how many `entries` changed; logged |
+| `POST /api/v1/lists/{list}/remove` | `value`: taken off the list, only if nothing uses it (400 otherwise); logged |
 | `GET /api/v1/users` · `/teams` | everyone with their initials and teams; the teams with members, coordinators and the ID prefix of samples they own. Elsewhere a person is given by id or username, a team by id or name |
 | `GET /api/v1/samples/{id}/access` | owner (person or team), visibility, shares |
 | `POST /api/v1/samples/{id}/owner` | `user` or `team`: hands the sample over at once (as an admin on the page, no confirmation); `pieces=true` the pieces cut from it too; `recode=true` also a new ID under the new owner's initials or the team's prefix, same year (pieces follow; the old ID stays reserved); logged |
@@ -1433,7 +1436,16 @@ Each step or analysis type has its own fields, filled in on the form:
   min:s (`12:30`), or plain minutes (`12`).
 - **Dropdowns** (machine, technique, target, atmosphere, …) offer values
   saved earlier. **+ Add new…** types a new one, which is then offered to
-  everyone.
+  everyone. A value typed in another case is saved as the one already
+  there, so a misspelt value is fixed by an admin under **Configurations →
+  Dropdown lists** (`/admin/lists`, `routers/lists.py`, rules in
+  `list_values.py`): each list with the fields that use it and how often each
+  value is used. **Rename** changes the value everywhere: entries' parameters
+  (also XRD modes and inside variants), types' defaults, and, for Where, the
+  entries' place, the types' usual place and the equipment filed there; for
+  Film material, the samples'. Renaming it to another value of the same list
+  (any case) **merges** the two, keeping the spelling already there. A value
+  nobody uses can be taken off the list. Both are in the activity log.
 - Some types ask first which **variant** it is, and then show that variant's
   fields: Annealing → Furnace (temperature, duration) or RTA (atmosphere,
   temperature, duration, ramp); XRD / HRXRD; RBS or RBS/Channeling; etc.

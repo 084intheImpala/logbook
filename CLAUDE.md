@@ -139,7 +139,10 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   Import and Add files are buttons on the Samples page, not tabs (`tests/test_sidebar.py`).
 - **Tabs** (`_tabs.html` macro `tabs(items, heading, extra)`): pages that are one of several share a tab strip.
   Configurations (`admin/_tabs.html`): Users & teams `/admin/`, Step & analysis types `/admin/types` (type edits
-  redirect there, `admin.TYPES`), Equipment, API keys; the full CSV export at its end.
+  redirect there, `admin.TYPES`), Dropdown lists, Equipment, API keys; the full CSV export at its end.
+- **Dropdown lists** (`/admin/lists`, `routers/lists.py`, `list_values.py`; API `/api/v1/lists`): rename a value
+  everywhere (entry params incl. modes keys and variant fields, type defaults, Where on entries/types/equipment, film
+  material), or into another value of the list = merge; remove unused. Logged `list_value_renamed`/`_removed`.
   Opportunities (`opportunities/_tabs.html`, reviewers only): Published, Review (badge), Sources, Reviewers and mail.
   Suggestions (`suggestions/_tabs.html`, admins): the sidebar item opens the Inbox `/admin/suggestions`; Your suggestions.
 - **Backup**: each sample's `sample.json` is rewritten next to its files in `uploads/` (`sample_backup.py`).

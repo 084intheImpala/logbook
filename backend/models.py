@@ -452,7 +452,8 @@ class Attachment(Base):
 class ChoiceOption(Base):
     """A value in one of the shared dropdowns on the step and analysis forms
     (machines, targets, atmospheres, where it was done, …). A list grows when
-    someone types a new value; admins can remove values."""
+    someone types a new value; admins rename, merge or remove values
+    (Configurations → Dropdown lists, backend/list_values.py)."""
     __tablename__ = "choice_options"
     __table_args__ = (UniqueConstraint("list", "value"),)
 

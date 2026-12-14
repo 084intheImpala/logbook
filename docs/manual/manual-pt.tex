@@ -477,7 +477,10 @@ Escolha primeiro o tipo; o formulário mostra então os campos desse tipo.
   \item \textbf{Listas} oferecem os valores já guardados. Escolha
     \ui{+ Adicionar novo\ldots} para escrever um novo, que passa a ser
     oferecido a todos. Veja primeiro a lista, para que o mesmo alvo ou gás
-    não fique escrito de três maneiras diferentes.
+    não fique escrito de três maneiras diferentes. Um valor escrito com
+    outras maiúsculas fica guardado como o que já existe; para corrigir um
+    nome mal escrito, peça a um administrador
+    (\menu{Configurações} $\rightarrow$ \ui{Listas de escolha}).
   \item \textbf{Variantes}: alguns tipos perguntam primeiro qual a variante,
     por exemplo Annealing $\to$ Furnace ou RTA, e mostram depois os campos
     dessa variante.
@@ -1454,6 +1457,17 @@ As \menu{Configurações} têm um separador por parte, e no fim
     Cada tipo tem um
     \emph{esquema de parâmetros}: uma lista JSON de campos. Editá-lo nunca
     altera os dados já guardados.
+  \item[Listas de escolha] Os valores das listas dos formulários (máquinas,
+    alvos, iões, locais, \ldots), com os campos que usam cada lista e
+    quantas vezes cada valor é usado. \ui{Mudar o nome} corrige o valor em
+    todo o lado: nos parâmetros das entradas (também nos modos de XRD), nos
+    valores por omissão dos tipos e, para o \ui{Onde}, no local das
+    entradas, dos tipos e dos equipamentos; para o material do filme, nas
+    amostras. Dar-lhe o nome de outro valor da mesma lista (com quaisquer
+    maiúsculas) junta os dois e fica a grafia que já lá estava, por
+    exemplo \emph{AnnealSYS} junto a \emph{Anneal Sys AS-One 100}. Um
+    valor que ninguém usa pode ser tirado da lista. Ambos ficam no registo
+    de atividade.
   \item[Equipamento] Os equipamentos que se podem reservar no
     \menu{Calendário} (Secção~\ref{sec:calendar}): nome, onde está, o
     responsável (que pode alterar ou cancelar qualquer reserva dele), cor,
