@@ -88,9 +88,10 @@ async def list_samples(
     context = {
         "request": request,
         "show": show,
-        "n_mine": len(lists["mine"]),
-        "n_shared": len(lists["shared"]),
-        "n_all": len(all_samples),
+        # The buttons count samples, not the pieces cut from them (those are in the line under the title)
+        **{f"n_{name}": sum(1 for s in found if not s.cut_step_id) for name, found in lists.items()},
+        "n_shown": sum(1 for s in samples_list if not s.cut_step_id),
+        "n_shown_pieces": sum(1 for s in samples_list if s.cut_step_id),
         "to_confirm": [s for s in all_samples if s.owner_id == current_user.id and s.requested_by_id],
         "flash": request.session.pop("flash", None),
         "can_view": can_view,

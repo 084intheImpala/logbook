@@ -354,7 +354,9 @@ async def search_context(request: Request, db: AsyncSession, user: User, show: s
         "none_label": NONE_LABEL,
         "sample_types": SAMPLE_TYPES,
         "groups": groups,
-        "result_count": len(results),
+        # Samples found, and pieces found (counted apart, as on the page's buttons)
+        "result_count": sum(1 for s in results if not s.cut_step_id),
+        "result_pieces": sum(1 for s in results if s.cut_step_id),
         "selected_ids": selected_ids,
         # Ticked but not among these results: listed above them, still ticked
         "selected_elsewhere": [by_id[i] for i in selected_ids if i in by_id and i not in {s.id for s in results}],

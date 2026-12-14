@@ -1368,7 +1368,8 @@ visibility): every sample you can open but those open to you only because
 they're public (`auth.is_shared_with`). An admin's or coordinator's rights
 over other people's samples don't count in either, nor ownerless samples open
 to everyone. **All samples** lists every one. The counts are on the three
-buttons, and switching keeps what you searched for and what you ticked
+buttons; they count samples, not the pieces cut from them, which the line
+under the title gives apart (*233 samples · 378 pieces*). Switching keeps what you searched for and what you ticked
 (`/samples/?show=mine|shared|all`, `auth.in_list`). With nothing searched for
 the samples are a tree, pieces under the sample they were cut from.
 

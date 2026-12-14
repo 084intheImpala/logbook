@@ -142,3 +142,21 @@ def test_the_filters_line_up_along_the_bottom(lab):
     # a label on two lines (Material (film or substrate)) doesn't push its dropdown below the others
     html = lab["client"].get("/samples/").text
     assert '<div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 items-end">' in html
+
+
+def test_the_counts_are_of_samples_with_pieces_apart(world):
+    from tests.test_studies import _cut
+    me = world.user("counter")
+    tag = uuid.uuid4().hex[:8]
+    wafer = world.sample(me, label=f"wafer-{tag}", tags=[tag])
+    a, b = _cut(wafer, "A"), _cut(wafer, "B")
+    _cut(a, "A")                                                     # a piece of a piece
+    client = world.client(me)
+    html = client.get("/samples/").text
+    assert 'aria-current="true">As minhas <span class="opacity-75">(1)</span>' in html   # the wafer, not its 3 pieces
+    assert "1 amostra · 3 pedaços" in " ".join(html.split())
+    found = client.get("/samples/", params={"q": f"wafer-{tag}-"}).text   # no match: nothing found
+    assert "0 amostras encontradas" in found
+    only_pieces = client.get("/samples/", params={"q": b.code}).text
+    assert "1 pedaço encontrado" in " ".join(only_pieces.split()) and b.code in only_pieces   # still listed
+    assert "0 amostras" not in only_pieces
