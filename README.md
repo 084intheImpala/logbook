@@ -1360,12 +1360,16 @@ admins). At the bottom, what is personal: **Approvals** (everything waiting
 for you, with a badge) and **Suggestions** (for admins, the Inbox). New
 Sample, Import and Add files are buttons at the top of the Samples page.
 
-The **Samples** page opens on **My samples**: the ones you own, those owned by
-a team you're in, and those shared with you with **Edit** (an admin's or
-coordinator's rights over other people's samples don't count, nor ownerless
-samples open to everyone). **All samples** lists every one; the counts are on
-the two buttons, and switching keeps what you searched for and what you
-ticked (`/samples/?show=mine|all`, `auth.is_mine`). With nothing searched for
+The **Samples** page has three lists, each within the next. It opens on
+**My samples**: the ones you own and those owned by a team you're in
+(`auth.is_mine`). **Shared with me** adds those shared with you (to view or
+to edit), those with a step or analysis you performed, and your team's (team
+visibility): every sample you can open but those open to you only because
+they're public (`auth.is_shared_with`). An admin's or coordinator's rights
+over other people's samples don't count in either, nor ownerless samples open
+to everyone. **All samples** lists every one. The counts are on the three
+buttons, and switching keeps what you searched for and what you ticked
+(`/samples/?show=mine|shared|all`, `auth.in_list`). With nothing searched for
 the samples are a tree, pieces under the sample they were cut from.
 
 Search is on the same page (there is no separate Search tab any more; old
@@ -1575,7 +1579,7 @@ the **Samples** list or in the search results (the box in the header ticks
 all shown; ticking a sample also ticks the pieces cut from it, and theirs, that
 are on the page, even collapsed ones, and unticking it unticks them) and click **Manifesto** at the top, next to **Import** /
 **Export results (CSV)**. The ticks survive a new search
-(and **Clear**, and switching between My samples and All samples): samples ticked earlier that the new search doesn't find are
+(and **Clear**, and switching between My samples, Shared with me and All samples): samples ticked earlier that the new search doesn't find are
 listed above the results under *Also selected (from earlier searches)*, still
 ticked, so you can gather samples from several searches (query parameter `sel`).
 It opens one A4 page with a compact block per sample, in ID order, pieces

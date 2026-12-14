@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.database import get_db
 from backend.models import (Analysis, AnalysisType, ProcessStep, ProcessStepType, StudySample, User,
                             SAMPLE_TYPES)
-from backend.auth import require_login, can_view, is_mine, is_owner, is_performer
+from backend.auth import SAMPLE_LISTS, require_login, can_view, in_list, is_owner, is_performer, samples_worked_on
 from backend.export import samples_csv
 from backend.lineage import Family, load_samples_full
 from backend.params import describe, flatten, scalar_fields
@@ -252,12 +252,13 @@ def _int(raw) -> int | None:
 
 
 async def _search(db: AsyncSession, user, q, investigator, sample_type, material, technique, tag, study="",
-                  mine=False):
-    """The samples found, the filters' options (from all samples) and their Family. `mine`: only
-    the user's (`auth.is_mine`), as on the Samples page's "Mine"."""
+                  show="all"):
+    """The samples found, the filters' options (from all samples) and their Family. `show`: only those on
+    that list of the Samples page (`auth.in_list`: mine, shared or all)."""
     samples = await load_samples_full(db)
     family = Family(samples)
-    results = [s for s in samples if (not mine or is_mine(user, s))
+    worked_on = await samples_worked_on(db, user) if show == "shared" else set()
+    results = [s for s in samples if in_list(user, s, show, worked_on)
                and _matches(family, s, user, q, investigator, sample_type, material, technique, tag)]
     studies = await visible_studies(db, user)
     by_study = {st.id: st for st in studies}
@@ -320,13 +321,13 @@ def has_filters(query) -> bool:
         or any(k.startswith(("pf.", "min.", "max.")) and (v or "").strip() for k, v in query.multi_items())
 
 
-async def search_context(request: Request, db: AsyncSession, user: User, mine: bool) -> dict:
+async def search_context(request: Request, db: AsyncSession, user: User, show: str) -> dict:
     """The search part of the Samples page (`/samples/?q=…`): the samples found with the filters in the
-    query, grouped, the technique's entries, the ticked ones kept (`sel`); only the user's with `mine`."""
+    query, grouped, the technique's entries, the ticked ones kept (`sel`); only those on the list `show`."""
     query = request.query_params
     filters = {k: query.get(k, "") for k in FILTERS}
     group_by = query.get("group_by", "")
-    results, options, family = await _search(db, user, *(filters[k] for k in FILTERS), mine=mine)
+    results, options, family = await _search(db, user, *(filters[k] for k in FILTERS), show=show)
     entry_view = None
     if filters["technique"]:
         results, entry_view = technique_view(request, family, results, user, filters["technique"])
@@ -370,10 +371,10 @@ async def search_context(request: Request, db: AsyncSession, user: User, mine: b
         # Filtering by a technique also lists its entries with their parameters
         "entry_view": entry_view,
         "current_url": str(request.url.path) + (f"?{request.url.query}" if request.url.query else ""),
-        # Everything filtered by, parameter filters and Mine / All included
+        # Everything filtered by, parameter filters and the list (mine / shared / all) included
         "export_url": "/search/export.csv?" + urlencode([(k, v) for k, v in query.multi_items()
                                                          if v and k not in ("group_by", "sel", "show")]
-                                                        + [("show", "mine" if mine else "all")]),
+                                                        + [("show", show)]),
     }
 
 
@@ -401,7 +402,7 @@ async def search_export(
     current_user: User = Depends(require_login),
 ):
     results, _, family = await _search(db, current_user, q, investigator, sample_type, material, technique, tag, study,
-                                       mine=show == "mine")
+                                       show=show if show in SAMPLE_LISTS else "all")
     if technique:   # parameter filters leave only samples with a matching entry
         results, _ = technique_view(request, family, results, current_user, technique)
     return await samples_csv(db, results, family, f"logbook_search_{date.today():%Y%m%d}.csv",

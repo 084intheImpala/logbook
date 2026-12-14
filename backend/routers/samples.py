@@ -17,6 +17,7 @@ from backend.activity import log as log_activity
 from backend.utils import save_upload, chosen_files, delete_attachments_of, public_url
 from backend.auth import (require_login, load_sample, can_view, can_edit, can_edit_entry, can_propose, can_decide,
                           coordinates_user, in_owner_team, is_coordinator_of, is_mine, is_owner, is_performer,
+                          SAMPLE_LISTS, in_list, samples_worked_on,
                           is_proposer)
 from backend import timeline as tl
 from backend.lineage import CUT_TYPE_NAME, load_sample_full, load_samples_full, load_family, pieces_of
@@ -75,17 +76,20 @@ async def list_samples(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_login),
 ):
-    """The Samples page: the user's samples ("Mine", `auth.is_mine`, the default) or all of them; as a tree
-    (pieces under their sample) or, once something is searched for, the search results (`search.py`)."""
-    mine = show != "all"
+    """The Samples page: "My samples" (`auth.is_mine`, the default), "Shared with me" (`auth.is_shared_with`)
+    or all of them; as a tree (pieces under their sample) or, once something is searched for, the search
+    results (`search.py`)."""
+    show = show if show in SAMPLE_LISTS else "mine"
     result = await db.execute(select(Sample).order_by(Sample.created_at.desc()))
     all_samples = result.scalars().all()
-    mine_list = [s for s in all_samples if is_mine(current_user, s)]
-    samples_list = mine_list if mine else all_samples
+    worked_on = await samples_worked_on(db, current_user)
+    lists = {name: [s for s in all_samples if in_list(current_user, s, name, worked_on)] for name in SAMPLE_LISTS}
+    samples_list = lists[show]
     context = {
         "request": request,
-        "show": "mine" if mine else "all",
-        "n_mine": len(mine_list),
+        "show": show,
+        "n_mine": len(lists["mine"]),
+        "n_shared": len(lists["shared"]),
         "n_all": len(all_samples),
         "to_confirm": [s for s in all_samples if s.owner_id == current_user.id and s.requested_by_id],
         "flash": request.session.pop("flash", None),
@@ -94,7 +98,7 @@ async def list_samples(
         "searching": search.has_filters(request.query_params),
     }
     if context["searching"]:
-        context |= await search.search_context(request, db, current_user, mine)
+        context |= await search.search_context(request, db, current_user, show)
         return templates.TemplateResponse("samples/list.html", context)
 
     by_id = {s.id: s for s in samples_list}
