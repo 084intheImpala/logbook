@@ -5,6 +5,8 @@ PT = {
     "Any": "Qualquer",
     "{n} sample found": "{n} amostra encontrada",
     "{n} samples found": "{n} amostras encontradas",
+    "1 piece found": "1 pedaço encontrado",
+    "{n} pieces found": "{n} pedaços encontrados",
     "Export results (CSV)": "Exportar resultados (CSV)",
     "Also selected (from earlier searches)": "Também selecionadas (de pesquisas anteriores)",
     "Tick the samples in the list below; only yours are shared.": "Marque as amostras na lista abaixo; só as suas são partilhadas.",

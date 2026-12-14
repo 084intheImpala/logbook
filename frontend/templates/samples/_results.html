@@ -100,7 +100,7 @@
 </section>
 {% endif %}
 
-{% if result_count %}
+{% if result_count or result_pieces %}
 {% if any_owned and share_users %}
 <form id="bulk-share" method="post" action="/samples/share"
       class="bg-white rounded-xl border border-gray-200 shadow-sm px-4 py-3 mb-6 flex flex-wrap items-center gap-2 text-sm">

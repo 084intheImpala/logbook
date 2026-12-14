@@ -15,18 +15,25 @@
 {# Mine / All keeps what is searched for, and the ticked samples (sel, kept up to date by the script at the end) #}
 {% set kept = request.query_params.multi_items()|rejectattr(0, "in", ["show", "sel"])|list %}
 {% macro show_url(value) %}/samples/?{{ (kept + [("show", value)])|urlencode }}{% endmacro %}
-{% set shown = result_count if searching else samples|length %}
+{# Samples and the pieces cut from them, counted apart #}
+{% set shown = result_count if searching else n_shown %}
+{% set shown_pieces = result_pieces if searching else n_shown_pieces %}
 
 <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
   <div>
     <h1 class="text-2xl font-bold text-gray-900">{{ _("Samples") }}</h1>
     <p class="text-sm text-gray-500 mt-1">
-      {% if searching %}{{ _("{n} sample found", n=shown) if shown == 1 else _("{n} samples found", n=shown) }}
-      {% else %}{{ _("{n} sample", n=shown) if shown == 1 else _("{n} samples", n=shown) }}{% endif %}
+      {%- if searching and not shown and shown_pieces %}{# only pieces found #}
+        {{ _("1 piece found") if shown_pieces == 1 else _("{n} pieces found", n=shown_pieces) }}
+      {%- else %}
+        {% if searching %}{{ _("{n} sample found", n=shown) if shown == 1 else _("{n} samples found", n=shown) }}
+        {%- else %}{{ _("{n} sample", n=shown) if shown == 1 else _("{n} samples", n=shown) }}{% endif %}
+        {%- if shown_pieces %} · {{ _("1 piece") if shown_pieces == 1 else _("{n} pieces", n=shown_pieces) }}{% endif %}
+      {%- endif %}
     </p>
   </div>
   <div class="flex items-center gap-4">
-  {% if shown or selected_ids %}
+  {% if shown or shown_pieces or selected_ids %}
   {# The same tick boxes: asks first (samples/delete_selected.html), deletes nothing by itself.
      First in the group and set apart: it only shows once samples are ticked, and the group is
      right-aligned, so appearing here moves none of the other buttons (Manifesto stays put) #}
@@ -54,7 +61,7 @@
   {% endif %}
   <a href="/samples/import" class="text-sm text-blue-600 hover:underline">{{ _("Import") }}</a>
   <a href="/attach" class="text-sm text-blue-600 hover:underline" title="{{ _("Attach the same photos or files to several entries at once") }}">{{ _("Add files") }}</a>
-  {% if shown or selected_elsewhere %}{% include "_sleeve_button.html" %}
+  {% if shown or shown_pieces or selected_elsewhere %}{% include "_sleeve_button.html" %}
   {% endif %}
   {% if searching %}
   <a href="{{ export_url }}" class="text-sm text-blue-600 hover:underline">{{ _("Export results (CSV)") }}</a>

@@ -4,6 +4,7 @@ PT = {
     "{n} sample": "{n} amostra",
     "{n} samples": "{n} amostras",
     "{n} piece": "{n} pedaço",
+    "1 piece": "1 pedaço",
     "{n} pieces": "{n} pedaços",
     "Expand all": "Expandir tudo",
     "Collapse all": "Recolher tudo",
