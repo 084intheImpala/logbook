@@ -39,9 +39,13 @@ def _moment(text: str | None) -> datetime | None:
 async def week(request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
     monday = _week_of(request.query_params.get("week"))
     equipment = await bookings.all_equipment(db)
-    # ?eq=1&eq=4 shows only those; none ticked: all
-    chosen = {int(i) for i in request.query_params.getlist("eq") if i.isdigit()}
-    shown = [e.id for e in equipment if e.id in chosen] if chosen else None
+    # The ticked equipment is what is shown. No choice made (no ?pick, no ?eq): all, every box ticked.
+    # The form sends pick=1, so unticking the last box shows nothing instead of everything.
+    params = request.query_params
+    picked = {int(i) for i in params.getlist("eq") if i.isdigit()}
+    filtering = "pick" in params or bool(picked)
+    chosen = picked if filtering else {e.id for e in equipment if e.active}
+    shown = [e.id for e in equipment if e.id in chosen] if filtering else None
     start = datetime.combine(monday, datetime.min.time())
     found = await bookings.between(db, start, start + timedelta(days=7), shown)
     now = datetime.now().replace(second=0, microsecond=0)
@@ -49,8 +53,8 @@ async def week(request: Request, db: AsyncSession = Depends(get_db), current_use
         "request": request, "current_user": current_user, "monday": monday, "today": date.today(),
         "prev_week": monday - timedelta(days=7), "next_week": monday + timedelta(days=7),
         "days": bookings.week_grid(monday, found), "hours": list(range(DAY_START, DAY_END)),
-        "equipment": equipment, "chosen": chosen,
-        "eq_query": "".join(f"&eq={i}" for i in sorted(chosen)),
+        "equipment": equipment, "chosen": chosen, "filtering": filtering,
+        "eq_query": ("&pick=1" + "".join(f"&eq={i}" for i in sorted(chosen))) if filtering else "",
         "mine": await bookings.upcoming_of(db, current_user, now),
         "can_change": lambda b: bookings.can_change(current_user, b),
         "flash": request.session.pop("flash", None), "flash_error": request.session.pop("flash_error", None),

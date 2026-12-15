@@ -919,9 +919,11 @@ The **Calendar** tab (`/calendar`, `routers/calendar.py`, rules in
 `backend/bookings.py`) is where people book time on the lab's equipment. It
 shows a week (Monday to Sunday, 08:00–20:00), each booking a block in its
 equipment's colour with who booked it and what for; bookings at the same time
-on different equipment sit side by side, and your own are outlined. Tick
-pieces of equipment above it to see only those; **‹ Today ›** and the date
-box move between weeks.
+on different equipment sit side by side, and your own are outlined. The
+pieces of equipment above it are all ticked at first; untick one to hide its
+bookings (what is ticked is what is shown, and unticking them all shows
+nothing; **Show all** ticks them all again). **‹ Today ›** and the date box
+move between weeks and keep the choice.
 
 **Booking.** **+ New booking**, or a click on a free hour (with the
 equipment filled in if only one is ticked), opens the form: equipment, from,

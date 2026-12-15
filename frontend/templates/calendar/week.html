@@ -26,6 +26,7 @@
 
 <form method="get" action="/calendar/" class="flex flex-wrap items-center gap-2 mb-4 text-sm">
   <input type="hidden" name="week" value="{{ monday.isoformat() }}">
+  <input type="hidden" name="pick" value="1">
   {% for e in equipment if e.active or e.id in chosen %}
   <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-gray-300 bg-white cursor-pointer">
     <input type="checkbox" name="eq" value="{{ e.id }}" {% if e.id in chosen %}checked{% endif %} onchange="this.form.submit()">
@@ -33,7 +34,7 @@
     {{ e.name }}{% if e.location %} <span class="text-xs text-gray-400">{{ e.location }}</span>{% endif %}
   </label>
   {% endfor %}
-  {% if chosen %}<a href="/calendar/?week={{ monday.isoformat() }}" class="text-xs text-blue-600 hover:underline">{{ _("Show all") }}</a>{% endif %}
+  {% if filtering %}<a href="/calendar/?week={{ monday.isoformat() }}" class="text-xs text-blue-600 hover:underline">{{ _("Show all") }}</a>{% endif %}
   <noscript><button class="text-xs text-blue-600">{{ _("Show") }}</button></noscript>
 </form>
 
@@ -43,7 +44,7 @@
   <a href="/calendar/?week={{ next_week.isoformat() }}{{ eq_query }}" class="px-2.5 py-1 rounded-lg border border-gray-300 bg-white hover:bg-gray-50" title="{{ _("Next week") }}">›</a>
   <span class="font-semibold text-gray-700 ml-2">{{ monday.strftime("%d/%m/%Y") }} – {{ days[-1].date.strftime("%d/%m/%Y") }}</span>
   <form method="get" action="/calendar/" class="ml-auto flex items-center gap-1">
-    {% for i in chosen %}<input type="hidden" name="eq" value="{{ i }}">{% endfor %}
+    {% if filtering %}<input type="hidden" name="pick" value="1">{% for i in chosen %}<input type="hidden" name="eq" value="{{ i }}">{% endfor %}{% endif %}
     <input type="date" name="week" value="{{ monday.isoformat() }}" onchange="this.form.submit()"
            class="border border-gray-300 rounded-lg px-2 py-1 text-sm bg-white">
   </form>
