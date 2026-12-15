@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Add membranes") }} — {{ sample.title }} — Logbook{% endblock %}
+{% block content %}
+{% from "_performer.html" import performer_field, date_field with context %}
+{% from "_params.html" import fields, choice_input with context %}
+{% set ring = "focus:ring-violet-500" %}
+<div class="max-w-3xl">
+  <div class="text-xs text-gray-400 mb-4">
+    <a href="/samples/" class="hover:underline">{{ _("Samples") }}</a> /
+    <a href="/samples/{{ sample.id }}" class="hover:underline">{{ sample.title }}</a> / {{ _("Add membranes") }}
+  </div>
+  <h1 class="text-2xl font-bold mb-2">{{ _("Add membranes to {sample}", sample=sample.title) }}</h1>
+  <p class="text-sm text-gray-500 mb-6">
+    {{ _("Membranes lifted off implanted bulk pieces and put on this sample. Name the pieces they came from and how many from each: the film stack gets a membrane layer, and each piece's page lists where its membranes went.") }}
+  </p>
+
+  {% if error %}
+  <div class="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" action="/samples/{{ sample.id }}/membranes/{{ entry.id if entry else 'new' }}"
+        class="bg-white rounded-xl border border-gray-200 shadow-sm p-6 space-y-5">
+    <div>
+      <div class="flex items-center justify-between gap-3 mb-1">
+        <label class="text-sm font-medium text-gray-700">{{ _("From which pieces, and how many from each") }}</label>
+        <input id="source-filter" type="search" placeholder="{{ _("Filter") }}"
+               class="border border-gray-300 rounded-lg px-2 py-1 text-xs w-40">
+      </div>
+      {% if candidates %}
+      <div class="border border-gray-200 rounded-lg max-h-80 overflow-y-auto divide-y divide-gray-100">
+        {% for c in candidates %}
+        <label class="source-row flex items-center gap-3 px-3 py-1.5 text-sm hover:bg-gray-50"
+               data-text="{{ (c.sample.title ~ ' ' ~ (c.sample.label or '') ~ ' ' ~ c.implants|join(' '))|lower }}">
+          <input type="number" min="0" max="1000" name="count_{{ c.sample.id }}" value="{{ chosen.get(c.sample.id, '') }}"
+                 placeholder="0" class="w-16 border border-gray-300 rounded px-2 py-1 text-sm">
+          <span class="font-mono text-gray-800">{{ c.sample.title }}</span>
+          {% if c.sample.label and c.sample.label != c.sample.title %}<span class="text-gray-500">{{ c.sample.label }}</span>{% endif %}
+          {% if c.implants %}
+          <span class="text-xs text-violet-700 bg-violet-50 px-2 py-0.5 rounded">{{ _("Implanted") }}: {{ c.implants|join("; ") }}</span>
+          {% else %}
+          <span class="text-xs text-gray-400">{{ _("not implanted") }}</span>
+          {% endif %}
+        </label>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-sm text-gray-500">{{ _("There are no bulk samples you can see. Take pieces out of a bulk set's box (Catalogue → Bulk sets) first.") }}</p>
+      {% endif %}
+    </div>
+
+    <div class="grid grid-cols-2 gap-4">
+      {{ fields(schema, values, options, "p", ring) }}
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Where") }}</label>
+        {{ choice_input("location", options.get(location_list), entry.location if entry else none, ring) }}
+      </div>
+      {{ date_field(entry, ring) }}
+      {{ performer_field(entry, users, ring) }}
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Notes") }}</label>
+      <textarea name="notes" rows="4" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 {{ ring }}">{{ entry.notes or '' if entry else '' }}</textarea>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <button class="bg-violet-600 text-white text-sm font-medium px-5 py-2 rounded-lg hover:bg-violet-700">{{ _("Save") }}</button>
+      <a href="/samples/{{ sample.id }}" class="text-sm text-gray-500 hover:underline">{{ _("Cancel") }}</a>
+    </div>
+  </form>
+</div>
+<script>
+  (function () {
+    const box = document.getElementById('source-filter');
+    if (!box) return;
+    box.addEventListener('input', () => {
+      const q = box.value.trim().toLowerCase();
+      document.querySelectorAll('.source-row').forEach(row => {
+        const n = row.querySelector('input').value;
+        row.classList.toggle('hidden', !!q && !row.dataset.text.includes(q) && !(n && n !== '0'));
+      });
+    });
+  })();
+</script>
+{% endblock %}

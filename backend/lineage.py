@@ -18,8 +18,10 @@ from backend.auth import can_view, is_performer, is_proposer
 CUT_TYPE_NAME = "Cut"
 # Declares the devices on a sample done; only the Devices panel adds it.
 DEVICES_TYPE_NAME = "Devices made"
+# Membranes from bulk pieces put on the sample; only the Add membranes form adds it (backend/membranes.py).
+MEMBRANES_TYPE_NAME = "Add membranes"
 # Steps with their own form: never offered in, or changed to or from, in Add Process Step
-SPECIAL_STEP_TYPES = {CUT_TYPE_NAME, DEVICES_TYPE_NAME}
+SPECIAL_STEP_TYPES = {CUT_TYPE_NAME, DEVICES_TYPE_NAME, MEMBRANES_TYPE_NAME}
 
 _LAST = 1 << 30
 

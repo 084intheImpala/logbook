@@ -1,4 +1,4 @@
-"""The admin API (see backend/routers/api.py for the rules every route follows): entries.
+"""The API (see backend/routers/api.py for the rules every route follows): entries.
 
 Process steps and analyses on a sample's timeline: read one, add one (to
 several samples at once: a run), change it, mark a planned one done, delete
@@ -17,7 +17,8 @@ from starlette.datastructures import FormData
 
 from backend import timeline as tl
 from backend.activity import log as log_activity
-from backend.api_keys import require_api_admin, via_api
+from backend.api_keys import require_api_key, scope, via_api
+from backend.auth import can_edit_entry, can_view, load_sample
 from backend.database import get_db
 from backend.entry_forms import ANALYSIS, STEP, EntryError, Kind, run_entries, save_entry
 from backend.lineage import SPECIAL_STEP_TYPES
@@ -30,7 +31,7 @@ from backend.sample_backup import _attachment, _entry
 from backend.sample_import import Checker, Report
 from backend.utils import chosen_files
 
-router = APIRouter(prefix="/api/v1", tags=["api"], dependencies=[Depends(require_api_admin)])
+router = APIRouter(prefix="/api/v1", tags=["api"], dependencies=[Depends(require_api_key)])
 
 KINDS = {"step": STEP, "process": STEP, "analysis": ANALYSIS}   # "process": as the pages call steps
 SPECIAL_ROUTES = "make cuts with POST /api/v1/samples/{id}/cut and devices with POST /api/v1/samples/{id}/devices"
@@ -42,10 +43,16 @@ def _brief(s: Sample) -> dict:
     return {"id": s.id, "code": s.code, "label": s.label}
 
 
-async def _entry_or_404(db: AsyncSession, kind: Kind, entry_id: int):
+async def _entry_or_404(db: AsyncSession, kind: Kind, entry_id: int, user: User, edit: bool = False):
+    """The entry, 404 if there's none. 403 unless `user` may change it (`edit`: can edit the sample, performed
+    it, or proposed it and it still waits), or else see it (that, or can see the sample and it isn't waiting)."""
     entry = await db.get(kind.model, entry_id)
     if entry is None:
         raise HTTPException(status_code=404, detail=f"No {kind.name} {entry_id}")
+    sample = await load_sample(db, entry.sample_id, user, "summary")
+    if not (can_edit_entry(user, sample, entry)
+            or (not edit and entry.status != "pending" and can_view(user, sample))):
+        raise HTTPException(status_code=403, detail=f"You don't have access to this {kind.name}.")
     return entry
 
 
@@ -66,15 +73,15 @@ async def _record(db: AsyncSession, kind: Kind, entry) -> dict:
 
 
 @router.get("/steps/{entry_id}")
-async def get_step(entry_id: int, db: AsyncSession = Depends(get_db)):
+async def get_step(entry_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples"))):
     """A process step: type, date, position, parameters, notes, performer, place, procedure, run, files."""
-    return await _record(db, STEP, await _entry_or_404(db, STEP, entry_id))
+    return await _record(db, STEP, await _entry_or_404(db, STEP, entry_id, user))
 
 
 @router.get("/analyses/{entry_id}")
-async def get_analysis(entry_id: int, db: AsyncSession = Depends(get_db)):
+async def get_analysis(entry_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples"))):
     """An analysis, as a step, with the device it was measured on."""
-    return await _record(db, ANALYSIS, await _entry_or_404(db, ANALYSIS, entry_id))
+    return await _record(db, ANALYSIS, await _entry_or_404(db, ANALYSIS, entry_id, user))
 
 
 # ── Saving through the entry form ────────────────────────────────────────────
@@ -221,13 +228,6 @@ def _sent(type=None, date=None, parameters=None, notes=None, location=None, perf
             "planned": planned} | extra
 
 
-async def _sample_or_404(db: AsyncSession, sample_id: int) -> Sample:
-    sample = await db.get(Sample, sample_id)
-    if sample is None:
-        raise HTTPException(status_code=404, detail="Sample not found")
-    return sample
-
-
 @router.post("/samples/{sample_id}/steps")
 async def add_step(request: Request, sample_id: int, type: str | None = Form(None), date: str | None = Form(None),
                    parameters: str | None = Form(None), notes: str | None = Form(None),
@@ -236,9 +236,11 @@ async def add_step(request: Request, sample_id: int, type: str | None = Form(Non
                    planned: str | None = Form(None), layer_on: str | None = Form(None),
                    layer_partial: str | None = Form(None), also_on: str = Form(""),
                    photos: list[UploadFile | str] = File([]), files: list[UploadFile | str] = File([]),
-                   db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
-    """Add a process step, as the sample's "Add a step" form does."""
-    sample = await _sample_or_404(db, sample_id)
+                   db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples", "write"))):
+    """Add a process step, as the sample's "Add a step" form does: if you can edit the sample; someone in
+    the owner's team who can't proposes it instead, and it waits for the owner's approval. `also_on`: the
+    other samples of the run (those you can edit)."""
+    sample = await load_sample(db, sample_id, user, "propose")
     sent = _sent(type, date, parameters, notes, location, performer, performed_by, procedure_id, planned,
                  layer_on=layer_on, layer_partial=layer_partial)
     return await _save(request, db, STEP, sample, None, user, sent, also_on, photos, files)
@@ -252,9 +254,9 @@ async def add_analysis(request: Request, sample_id: int, type: str | None = Form
                        procedure_id: str | None = Form(None), planned: str | None = Form(None),
                        device: str | None = Form(None), also_on: str = Form(""),
                        photos: list[UploadFile | str] = File([]), files: list[UploadFile | str] = File([]),
-                       db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
-    """Add an analysis, as the sample's "Add an analysis" form does."""
-    sample = await _sample_or_404(db, sample_id)
+                       db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples", "write"))):
+    """Add an analysis, as the sample's "Add an analysis" form does (who may: as for a step)."""
+    sample = await load_sample(db, sample_id, user, "propose")
     sent = _sent(type, date, parameters, notes, location, performer, performed_by, procedure_id, planned,
                  device=device)
     return await _save(request, db, ANALYSIS, sample, None, user, sent, also_on, photos, files)
@@ -268,9 +270,9 @@ async def edit_step(request: Request, entry_id: int, type: str | None = Form(Non
                     planned: str | None = Form(None), layer_on: str | None = Form(None),
                     layer_partial: str | None = Form(None), also_on: str = Form(""), apply_to_run: bool = Form(False),
                     photos: list[UploadFile | str] = File([]), files: list[UploadFile | str] = File([]),
-                    db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+                    db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples", "write"))):
     """Change what is sent, as the step's edit form does."""
-    entry = await _entry_or_404(db, STEP, entry_id)
+    entry = await _entry_or_404(db, STEP, entry_id, user, edit=True)
     sent = _sent(type, date, parameters, notes, location, performer, performed_by, procedure_id, planned,
                  layer_on=layer_on, layer_partial=layer_partial)
     return await _save(request, db, STEP, await db.get(Sample, entry.sample_id), entry, user, sent, also_on,
@@ -285,9 +287,9 @@ async def edit_analysis(request: Request, entry_id: int, type: str | None = Form
                         procedure_id: str | None = Form(None), planned: str | None = Form(None),
                         device: str | None = Form(None), also_on: str = Form(""), apply_to_run: bool = Form(False),
                         photos: list[UploadFile | str] = File([]), files: list[UploadFile | str] = File([]),
-                        db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+                        db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples", "write"))):
     """Change what is sent, as the analysis' edit form does."""
-    entry = await _entry_or_404(db, ANALYSIS, entry_id)
+    entry = await _entry_or_404(db, ANALYSIS, entry_id, user, edit=True)
     sent = _sent(type, date, parameters, notes, location, performer, performed_by, procedure_id, planned,
                  device=device)
     return await _save(request, db, ANALYSIS, await db.get(Sample, entry.sample_id), entry, user, sent, also_on,
@@ -296,7 +298,7 @@ async def edit_analysis(request: Request, entry_id: int, type: str | None = Form
 
 async def _done(request: Request, db: AsyncSession, kind: Kind, entry_id: int, date: str | None,
                 apply_to_run: bool, user: User) -> dict:
-    entry = await _entry_or_404(db, kind, entry_id)
+    entry = await _entry_or_404(db, kind, entry_id, user, edit=True)
     if not entry.planned:
         raise HTTPException(status_code=409, detail=f"This {kind.name} isn't planned: it's done already")
     return await _save(request, db, kind, await db.get(Sample, entry.sample_id), entry, user,
@@ -305,7 +307,7 @@ async def _done(request: Request, db: AsyncSession, kind: Kind, entry_id: int, d
 
 @router.post("/steps/{entry_id}/done")
 async def step_done(request: Request, entry_id: int, date: str | None = Form(None), apply_to_run: bool = Form(False),
-                    db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+                    db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples", "write"))):
     """"Mark as done" on a planned step, with the day it was done if given."""
     return await _done(request, db, STEP, entry_id, date, apply_to_run, user)
 
@@ -313,7 +315,7 @@ async def step_done(request: Request, entry_id: int, date: str | None = Form(Non
 @router.post("/analyses/{entry_id}/done")
 async def analysis_done(request: Request, entry_id: int, date: str | None = Form(None),
                         apply_to_run: bool = Form(False), db: AsyncSession = Depends(get_db),
-                        user: User = Depends(require_api_admin)):
+                        user: User = Depends(scope("samples", "write"))):
     """"Mark as done" on a planned analysis, with the day it was done if given."""
     return await _done(request, db, ANALYSIS, entry_id, date, apply_to_run, user)
 
@@ -325,9 +327,10 @@ async def duplicate_analysis(request: Request, entry_id: int, samples: str = For
                              location: str | None = Form(None), performer: str | None = Form(None),
                              performed_by: str | None = Form(None), procedure_id: str | None = Form(None),
                              planned: str | None = Form(None), db: AsyncSession = Depends(get_db),
-                             user: User = Depends(require_api_admin)):
-    """A new analysis like this one on the `samples` given, as a run of their own (the page's Duplicate)."""
-    entry = await _entry_or_404(db, ANALYSIS, entry_id)
+                             user: User = Depends(scope("samples", "write"))):
+    """A new analysis like this one on the `samples` given (those you can edit), as a run of their own
+    (the page's Duplicate)."""
+    entry = await _entry_or_404(db, ANALYSIS, entry_id, user)
     sent = _sent(type, date, parameters, notes, location, performer, performed_by, procedure_id, planned)
     return await _save(request, db, ANALYSIS, await db.get(Sample, entry.sample_id), None, user, sent, samples,
                        copy_of=entry)
@@ -336,7 +339,7 @@ async def duplicate_analysis(request: Request, entry_id: int, samples: str = For
 # ── Deleting ─────────────────────────────────────────────────────────────────
 
 async def _delete(request: Request, db: AsyncSession, kind: Kind, entry_id: int, user: User) -> dict:
-    entry = await _entry_or_404(db, kind, entry_id)
+    entry = await _entry_or_404(db, kind, entry_id, user, edit=True)
     sample = await db.get(Sample, entry.sample_id)
     type_name = (await db.get(kind.type_model, getattr(entry, kind.type_field))).name
     out = {"ok": True, "deleted": {"kind": kind.name, "id": entry_id, "type": type_name}, "sample": _brief(sample)}
@@ -355,14 +358,14 @@ async def _delete(request: Request, db: AsyncSession, kind: Kind, entry_id: int,
 
 @router.post("/steps/{entry_id}/delete")
 async def delete_step(request: Request, entry_id: int, db: AsyncSession = Depends(get_db),
-                      user: User = Depends(require_api_admin)):
+                      user: User = Depends(scope("samples", "write", delete=True))):
     """Delete the step from its sample (not from the run's other samples), as its page does."""
     return await _delete(request, db, STEP, entry_id, user)
 
 
 @router.post("/analyses/{entry_id}/delete")
 async def delete_analysis(request: Request, entry_id: int, db: AsyncSession = Depends(get_db),
-                          user: User = Depends(require_api_admin)):
+                          user: User = Depends(scope("samples", "write", delete=True))):
     """Delete the analysis from its sample (not from the run's other samples), as its page does."""
     return await _delete(request, db, ANALYSIS, entry_id, user)
 
@@ -375,9 +378,10 @@ async def _timeline(db: AsyncSession, sample_id: int) -> dict:
 
 
 @router.post("/samples/{sample_id}/timeline")
-async def reorder_timeline(sample_id: int, order: str = Form(...), db: AsyncSession = Depends(get_db)):
+async def reorder_timeline(sample_id: int, order: str = Form(...), db: AsyncSession = Depends(get_db),
+                           user: User = Depends(scope("samples", "write"))):
     """Put the sample's own entries in this order: each once, as `step:12,analysis:5,…`."""
-    await _sample_or_404(db, sample_id)
+    await load_sample(db, sample_id, user, "edit")
     refs = []
     for part in (p.strip() for p in order.replace(";", ",").split(",")):
         kind, _, number = part.partition(":")
@@ -392,9 +396,10 @@ async def reorder_timeline(sample_id: int, order: str = Form(...), db: AsyncSess
 
 
 @router.post("/samples/{sample_id}/timeline/sort-by-date")
-async def sort_timeline(sample_id: int, db: AsyncSession = Depends(get_db)):
+async def sort_timeline(sample_id: int, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(scope("samples", "write"))):
     """Dated entries in date order; undated ones keep their places (the page's "Sort by date")."""
-    await _sample_or_404(db, sample_id)
+    await load_sample(db, sample_id, user, "edit")
     await tl.sort_by_date(db, sample_id)
     await db.commit()
     return await _timeline(db, sample_id)

@@ -232,3 +232,26 @@ def test_no_calendar_feeds(world):
     eq = _equipment("Cal no feed")
     assert world.client(None).get(f"/calendar/feed/{eq}.ics?key=x").status_code != 200
     assert "/calendar/feed/" not in world.client(world.user("cal-nofeed")).get("/calendar/").text
+
+
+def test_ticks_are_what_is_shown(world):
+    me = world.user("cal-ticks")
+    xrd, sem = _equipment("Tick XRD"), _equipment("Tick SEM")
+    c = world.client(me)
+    _book(c, xrd, "2026-12-14T10:00", "2026-12-14T11:00", purpose="xrd-run")
+    _book(c, sem, "2026-12-14T12:00", "2026-12-14T13:00", purpose="sem-run")
+    ticked = lambda page, eq: re.search(rf'value="{eq}"\s+checked', page) is not None
+
+    # Nothing chosen: everything shown, every box ticked
+    page = c.get("/calendar/?week=2026-12-14").text
+    assert "xrd-run" in page and "sem-run" in page and ticked(page, xrd) and ticked(page, sem)
+
+    # Unticking SEM sends the rest: SEM's bookings go, its box stays unticked, the week links keep it
+    page = c.get(f"/calendar/?week=2026-12-14&pick=1&eq={xrd}").text
+    assert "xrd-run" in page and "sem-run" not in page
+    assert ticked(page, xrd) and not ticked(page, sem)
+    assert f"week=2026-12-21&pick=1&eq={xrd}" in page.replace("&amp;", "&")
+
+    # Unticking the last one shows nothing, not everything
+    page = c.get("/calendar/?week=2026-12-14&pick=1").text
+    assert "xrd-run" not in page and "sem-run" not in page and not ticked(page, xrd)

@@ -1,4 +1,5 @@
-"""The admin-only JSON API (/api/v1, backend/routers/api.py) and its keys (backend/api_keys.py, /admin/api-keys)."""
+"""The JSON API (/api/v1, backend/routers/api.py) with an admin's full key, and the rules every key follows
+(backend/api_keys.py). Scoped keys, other people's keys and the keys pages: tests/test_api_scopes.py."""
 import json
 import re
 from datetime import datetime, timedelta
@@ -8,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from backend.api_keys import hash_key, new_key
+from backend.api_keys import TOPICS, hash_key, new_key
 from backend.database import AsyncSessionLocal
 from backend.main import app
 from backend.models import (AccessRequest, ActivityLog, ApiKey, Opportunity, OpportunitySource, ProcessStep,
@@ -22,7 +23,8 @@ def _make_key(user: User, **extra) -> str:
     async def add():
         async with AsyncSessionLocal() as db:
             db.add(ApiKey(user_id=user.id, name=extra.pop("name", "test key"), prefix=prefix, key_hash=key_hash,
-                          **extra))
+                          scopes=extra.pop("scopes", {t: "write" for t in TOPICS}),
+                          can_delete=extra.pop("can_delete", True), **extra))
             await db.commit()
     run(add())
     return key
@@ -107,52 +109,20 @@ def test_revoked_and_expired_keys_stop_working(admin):
     assert _api(later).get("/api/v1/me").status_code == 200
 
 
-def test_a_key_dies_when_its_owner_stops_being_admin(world):
+def test_a_key_loses_admin_rights_when_its_owner_stops_being_admin(world):
+    """The admin topic stops at once; the rest goes on with the person's own rights."""
     former = world.user("former", admin=True)
     key = _make_key(former)
-    assert _api(key).get("/api/v1/me").status_code == 200
+    assert _api(key).get("/api/v1/activity").status_code == 200
     _set_admin(former, False)
-    assert _api(key).get("/api/v1/me").status_code == 403
-    assert _api(key).get("/api/v1/samples").status_code == 403
+    assert _api(key).get("/api/v1/me").status_code == 200
+    assert _api(key).get("/api/v1/activity").status_code == 403
+    assert _api(key).get("/api/v1/samples").status_code == 200
 
 
 def test_a_key_never_logs_into_the_pages(key):
     r = _api(key).get("/samples/")
     assert r.status_code == 302 and r.headers["location"].startswith("/login")
-
-
-# ── The keys page ────────────────────────────────────────────────────────────
-
-def test_only_admins_reach_the_keys_page(world):
-    user = world.user("plainuser")
-    c = world.client(user)
-    assert c.get("/admin/api-keys").status_code == 403
-    assert c.post("/admin/api-keys/new", data={"name": "mine"}).status_code == 403
-
-
-def test_making_a_key_shows_it_once_and_keeps_only_its_hash(world):
-    owner = world.user("keymaker", admin=True)
-    c = world.client(owner)
-    page = c.post("/admin/api-keys/new", data={"name": "laptop", "expires": "2099-01-31"})
-    assert page.status_code == 200
-    key = re.search(r"lbk_[A-Za-z0-9_\-]{20,}", page.text).group(0)
-
-    async def stored():
-        async with AsyncSessionLocal() as db:
-            return (await db.execute(select(ApiKey).where(ApiKey.user_id == owner.id))).scalar_one()
-    row = run(stored())
-    assert row.key_hash == hash_key(key) and key not in (row.prefix, row.key_hash) and row.prefix == key[:10]
-    assert row.expires_at.date().isoformat() == "2099-01-31"
-    assert key not in c.get("/admin/api-keys").text   # never shown again
-    assert any(e.target == "laptop" for e in _log("api_key_created"))
-
-    assert _api(key).get("/api/v1/me").status_code == 200
-    assert _api(key).get("/api/v1/me").status_code == 200
-    assert run(stored()).last_used_at is not None
-    c.post(f"/admin/api-keys/{row.id}/revoke")
-    assert run(stored()).revoked_at is not None
-    assert _api(key).get("/api/v1/me").status_code == 401
-    assert any(e.target == "laptop" for e in _log("api_key_revoked"))
 
 
 # ── Samples and manifestos ───────────────────────────────────────────────────
@@ -625,17 +595,34 @@ def test_changing_any_field_of_an_opportunity(key):
     assert other
 
 
-def test_every_api_route_needs_an_admins_key():
-    """However the API is split into modules, no /api/v1 route can be reached without an admin's key."""
+def test_every_api_route_needs_a_key_and_names_its_scope():
+    """However the API is split into modules, no /api/v1 route can be reached without a key, and each
+    one names exactly one scope (topic, level, delete) its key needs."""
     from fastapi.routing import APIRoute
 
-    from backend.api_keys import require_api_admin
+    from backend.api_keys import require_api_key
 
     def needs_key(dependant) -> bool:
-        return any(d.call is require_api_admin or needs_key(d) for d in dependant.dependencies)
+        return any(d.call is require_api_key or needs_key(d) for d in dependant.dependencies)
+
+    def scopes(dependant) -> set:
+        return {d.call.api_scope for d in dependant.dependencies if hasattr(d.call, "api_scope")}
     routes = [r for r in app.routes if isinstance(r, APIRoute) and r.path.startswith("/api/")]
     assert len(routes) > 100
     assert [r.path for r in routes if not needs_key(r.dependant)] == []
+    assert [(r.path, scopes(r.dependant)) for r in routes if len(scopes(r.dependant)) != 1] == []
+    # Deleting needs the delete tick; taking someone off a list (a share, a co-owner, a study's sample) doesn't
+    unlinks = {"/api/v1/samples/{sample_id}/shares/{user}/delete", "/api/v1/studies/{study_id}/owners/{user}/delete",
+               "/api/v1/procedures/{procedure_id}/owners/{user}/delete",
+               "/api/v1/studies/{study_id}/samples/{sample_id}/delete"}
+    # Any key may reach these: /me, and a file's routes, which check the topic of what the file hangs off
+    any_key = {"/api/v1/me", "/api/v1/files/{file_id}", "/api/v1/files/{file_id}/thumb",
+               "/api/v1/files/{file_id}/delete", "/api/v1/files/{file_id}/rename"}
+    assert {r.path for r in routes if next(iter(scopes(r.dependant)))[0] is None} == any_key
+    for r in routes:
+        (topic, level, delete), = scopes(r.dependant)
+        if r.path.endswith("/delete") and r.path not in unlinks | any_key:
+            assert delete and level == "write", r.path
     anonymous = _api(None)
     for r in routes:
         path = re.sub(r"\{[^}]+\}", "1", r.path)

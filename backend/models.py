@@ -127,6 +127,33 @@ class Substrate(Base):
     created_by: Mapped["User | None"] = relationship("User", lazy="selectin")
 
 
+class BulkSet(Base):
+    """A box of bulk pieces (Catalogue → Bulk sets, backend/bulk_sets.py): its code as on the box,
+    the material's specs (as a substrate's), how many pieces it came with, and the team whose box it is.
+    The pieces still in it are a count; a piece taken out becomes a bulk sample <code>-<n>
+    (Sample.bulk_set_id / bulk_piece_no), and can go back in (Sample.in_box)."""
+    __tablename__ = "bulk_sets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
+    material: Mapped[str] = mapped_column(String(100), nullable=False)
+    orientation: Mapped[str | None] = mapped_column(String(50))
+    thickness_um: Mapped[float | None] = mapped_column(Float)
+    polishing: Mapped[str | None] = mapped_column(String(20))   # key of POLISHING
+    size: Mapped[str | None] = mapped_column(String(100))       # of each piece, e.g. 10 × 10 mm
+    supplier: Mapped[str | None] = mapped_column(String(120))
+    batch_no: Mapped[str | None] = mapped_column(String(100))
+    notes: Mapped[str | None] = mapped_column(Text)
+    initial_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    received_on: Mapped[date | None] = mapped_column(Date)
+    team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id", ondelete="SET NULL"), index=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    team: Mapped["Team | None"] = relationship("Team", lazy="selectin")
+    created_by: Mapped["User | None"] = relationship("User", lazy="selectin")
+
+
 class Project(Base):
     """A collaboration project with a university or research centre that sends
     us samples (one institution can have several), or a commercial supplier we
@@ -188,8 +215,14 @@ class Sample(Base):
     condition_on: Mapped[date | None] = mapped_column(Date)
     condition_note: Mapped[str | None] = mapped_column(Text)
     visibility: Mapped[str] = mapped_column(String(10), default=DEFAULT_VISIBILITY, server_default=DEFAULT_VISIBILITY, nullable=False)
+    # A piece taken out of a bulk set's box (backend/bulk_sets.py): the set, its number (the ID is
+    # <set code>-<n>), and whether it was put back in the box after being used.
+    bulk_set_id: Mapped[int | None] = mapped_column(ForeignKey("bulk_sets.id", ondelete="SET NULL"), index=True)
+    bulk_piece_no: Mapped[int | None] = mapped_column(Integer)
+    in_box: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
+    bulk_set: Mapped["BulkSet | None"] = relationship("BulkSet", lazy="selectin")
     owner: Mapped["User | None"] = relationship(
         "User", back_populates="samples", foreign_keys=[owner_id], lazy="selectin")
     requested_by: Mapped["User | None"] = relationship("User", foreign_keys=[requested_by_id], lazy="selectin")
@@ -334,6 +367,19 @@ class ProcessStep(Base):
     @property
     def performer_name(self) -> str | None:
         return self.performer.display_name if self.performer else self.performed_by
+
+
+class MembraneSource(Base):
+    """Where the membranes of an "Add membranes" step came from (backend/membranes.py): a bulk piece,
+    usually ion implanted, and how many membranes from it. The step is on the sample they were put on."""
+    __tablename__ = "membrane_sources"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    step_id: Mapped[int] = mapped_column(ForeignKey("process_steps.id", ondelete="CASCADE"), index=True, nullable=False)
+    source_sample_id: Mapped[int | None] = mapped_column(ForeignKey("samples.id", ondelete="SET NULL"), index=True)
+    count: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+
+    source: Mapped["Sample | None"] = relationship("Sample", lazy="selectin")
 
 
 class AnalysisType(Base):
@@ -848,9 +894,11 @@ class Opportunity(Base):
 
 
 class ApiKey(Base):
-    """A key for the JSON API (/api/v1, backend/routers/api.py), made by an admin
-    at /admin/api-keys. Only its SHA-256 is kept; the key itself is shown once.
-    It works only while its owner is an admin (backend/api_keys.py)."""
+    """A personal key for the JSON API (/api/v1, backend/routers/api.py), made by its
+    owner at /profile/api-keys. Only its SHA-256 is kept; the key itself is shown once.
+    `scopes` says what it may touch, per topic ({"samples": "read", "studies": "write"…};
+    a topic that isn't there: nothing), `can_delete` whether it may delete; on top of
+    that it can never do more than its owner can (backend/api_keys.py)."""
     __tablename__ = "api_keys"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -862,5 +910,7 @@ class ApiKey(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime)
+    scopes: Mapped[dict[str, str]] = mapped_column(JSON, default=dict, nullable=False)
+    can_delete: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
 
     user: Mapped["User"] = relationship("User", lazy="selectin")

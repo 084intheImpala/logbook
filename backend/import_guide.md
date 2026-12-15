@@ -1,7 +1,7 @@
 # Preparing samples for the Logbook's Import
 
-This file is for an AI assistant (Claude Code or similar). Put it in the folder holding the old sample records,
-named `CLAUDE.md`, and ask the assistant to help turn them into files for the Logbook's **Samples → Import**.
+This file is for an AI assistant (Claude Code, Codex or similar). Put it in the folder holding the old sample
+records, named `AGENTS.md` (for Claude Code, `CLAUDE.md`), and ask the assistant to help turn them into files for the Logbook's **Samples → Import**.
 Talk to the person in their own language (often Portuguese); this file is in English.
 
 ## What the Logbook is
@@ -83,6 +83,7 @@ errors**, so a typo is never silently lost: use exactly the field names below.
 | `year` | The year in its ID. If left out: the year of its first dated entry, else this year. Samples are numbered in date order. |
 | `sample_type` | `thin_film` (default), `bulk` or `project`. |
 | `substrate` | A thin film or bulk sample's substrate, by its exact name in the Substrates library (listed below). If one is missing, the person adds it in the Logbook first (Catalogue → Substrates). |
+| `bulk_set` | A bulk sample that is a piece out of a bulk set's box (Catalogue → Bulk sets, listed below): `{"code": "LN-24-03", "piece": 4}`, or just the set's code for the lowest free number. Its ID is then the set's code and the number (`LN-24-03-4`), and it needs no `substrate`. Only the set's team can take pieces out of its box. |
 | `project` | A project sample's project, by code or name; a project sample also needs a `description`. |
 | `label`, `film_material`, `substrate_dimensions`, `external_id`, `description`, `tags` (a list), `is_reference` (true/false) | As on the sample form. |
 | `visibility` | `personal`, `team` (default) or `public`. |
@@ -98,6 +99,7 @@ errors**, so a typo is never silently lost: use exactly the field names below.
 |---|---|
 | `kind` | `step`, `analysis` or `cut`. |
 | `type` | The step or analysis type, exactly as named in the list below. `Devices made` can't be imported. |
+| `membranes_from` | `Add membranes` steps only (membranes lifted off implanted bulk pieces and put on this sample), and needed there: `[{"sample": "LN-24-03-4", "count": 3}]`, the bulk samples they came from (already in the Logbook, or pieces in the same upload with their `piece` number) and how many from each. |
 | `performed_at` | `YYYY-MM-DD`; leave it out if the day isn't known. |
 | `performed_by` | A username, or any name for someone without an account. |
 | `location`, `notes` | Free text. |

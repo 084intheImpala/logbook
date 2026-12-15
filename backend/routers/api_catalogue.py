@@ -1,4 +1,4 @@
-"""The admin API (see backend/routers/api.py for the rules every route follows): catalogue.
+"""The API (see backend/routers/api.py for the rules every route follows): catalogue.
 
 The reference lists and the lab's shared things, kept as on their pages: the
 substrate library and partner projects (neither deleted while a sample uses
@@ -16,7 +16,8 @@ from starlette.datastructures import MultiDict
 
 from backend import bookings
 from backend.activity import log as log_activity
-from backend.api_keys import require_api_admin, via_api
+from backend.api_keys import forbid, need_admin, require_api_key, scope, via_api
+from backend.procedures import load_procedure, visible_procedures
 from backend.database import get_db
 from backend.images import is_photo
 from backend.models import (POLISHING, SUGGESTION_KINDS, VISIBILITY, Attachment, Booking, Equipment, Procedure,
@@ -33,7 +34,7 @@ from backend.sample_ids import PROJECT_CODE_RE, normalize_initials
 from backend.sample_import import _english as _tr   # messages in English, the API's language
 from backend.utils import chosen_files, delete_attachment, save_upload
 
-router = APIRouter(prefix="/api/v1", tags=["api"], dependencies=[Depends(require_api_admin)])
+router = APIRouter(prefix="/api/v1", tags=["api"], dependencies=[Depends(require_api_key)])
 
 
 def _file(a: Attachment) -> dict:
@@ -80,7 +81,7 @@ def _fill_substrate(substrate: Substrate, name, material, orientation, thickness
 
 
 @router.get("/substrates")
-async def list_substrates(db: AsyncSession = Depends(get_db)):
+async def list_substrates(db: AsyncSession = Depends(get_db), user: User = Depends(scope("catalogue"))):
     """The substrate library, with how many samples use each."""
     found = (await db.execute(select(Substrate).order_by(Substrate.material, Substrate.name))).scalars().all()
     usage = await substrate_routes._usage(db)
@@ -88,7 +89,7 @@ async def list_substrates(db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/substrates/{substrate_id}")
-async def get_substrate(substrate_id: int, db: AsyncSession = Depends(get_db)):
+async def get_substrate(substrate_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(scope("catalogue"))):
     """One substrate, with the IDs of the samples on it and its files."""
     return await _substrate_record(db, await substrate_routes._get(db, substrate_id))
 
@@ -98,8 +99,9 @@ async def create_substrate(name: str = Form(...), material: str = Form(...), ori
                            thickness_um: str = Form(""), polishing: str = Form(""), size: str = Form(""),
                            supplier: str = Form(""), batch_no: str = Form(""), notes: str = Form(""),
                            files: list[UploadFile | str] = File([]), db: AsyncSession = Depends(get_db),
-                           admin: User = Depends(require_api_admin)):
-    """A new substrate (`polishing`: single / double / none; `thickness_um` in µm), with any `files` (datasheets)."""
+                           admin: User = Depends(scope("catalogue", "write"))):
+    """A new substrate (`polishing`: single / double / none; `thickness_um` in µm), with any `files` (datasheets).
+    Anyone may add one; whoever added it, and admins, may change it."""
     substrate = Substrate(created_by_id=admin.id)
     _fill_substrate(substrate, name, material, orientation, thickness_um, polishing, size, supplier, batch_no, notes)
     db.add(substrate)
@@ -116,9 +118,11 @@ async def edit_substrate(substrate_id: int, name: str | None = Form(None), mater
                          polishing: str | None = Form(None), size: str | None = Form(None),
                          supplier: str | None = Form(None), batch_no: str | None = Form(None),
                          notes: str | None = Form(None), files: list[UploadFile | str] = File([]),
-                         db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
-    """Change the fields sent (empty clears an optional one) and add any `files`."""
+                         db: AsyncSession = Depends(get_db), admin: User = Depends(scope("catalogue", "write"))):
+    """Change the fields sent (empty clears an optional one) and add any `files`. Whoever added it, or an admin."""
     substrate = await substrate_routes._get(db, substrate_id)
+    if not substrate_routes.can_edit_substrate(admin, substrate):
+        forbid("Only the person who added this substrate, or an admin, can change it.")
     _fill_substrate(substrate, name, material, orientation, thickness_um, polishing, size, supplier, batch_no, notes)
     for f in chosen_files(files):
         await save_upload(f, "substrate", substrate.id, db, uploaded_by=admin.username)
@@ -128,9 +132,11 @@ async def edit_substrate(substrate_id: int, name: str | None = Form(None), mater
 
 @router.post("/substrates/{substrate_id}/delete")
 async def delete_substrate(request: Request, substrate_id: int, db: AsyncSession = Depends(get_db),
-                           admin: User = Depends(require_api_admin)):
-    """Delete the substrate and its files; refused (409) while a sample uses it."""
+                           admin: User = Depends(scope("catalogue", "write", delete=True))):
+    """Delete the substrate and its files; refused (409) while a sample uses it. Whoever added it, or an admin."""
     substrate = await substrate_routes._get(db, substrate_id)
+    if not substrate_routes.can_edit_substrate(admin, substrate):
+        forbid("Only the person who added this substrate, or an admin, can delete it.")
     used = (await substrate_routes._usage(db)).get(substrate_id, 0)
     if used:
         raise HTTPException(status_code=409, detail=_tr(
@@ -165,7 +171,7 @@ async def _check_code(db: AsyncSession, code: str, project_id: int | None = None
 
 
 @router.get("/projects")
-async def list_projects(db: AsyncSession = Depends(get_db)):
+async def list_projects(db: AsyncSession = Depends(get_db), user: User = Depends(scope("catalogue"))):
     """The partners' projects (Catalogue › Partners), with how many samples came from each."""
     found = (await db.execute(select(Project).order_by(Project.institution, Project.name))).scalars().all()
     usage = await project_routes._usage(db)
@@ -173,7 +179,7 @@ async def list_projects(db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/projects/{project_id}")
-async def get_project(project_id: int, db: AsyncSession = Depends(get_db)):
+async def get_project(project_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(scope("catalogue"))):
     """One project, with the IDs of its samples."""
     return await _project_record(db, await project_routes._get(db, project_id))
 
@@ -182,8 +188,8 @@ async def get_project(project_id: int, db: AsyncSession = Depends(get_db)):
 async def create_project(name: str = Form(...), code: str = Form(...), institution: str = Form(""),
                          country: str = Form(""), contact_name: str = Form(""), contact_email: str = Form(""),
                          notes: str = Form(""), db: AsyncSession = Depends(get_db),
-                         admin: User = Depends(require_api_admin)):
-    """A new project; `code` (2–6 letters or digits) starts its samples' IDs, so it can't be anyone's initials
+                         admin: User = Depends(scope("catalogue", "write"))):
+    """A new project (anyone may add one; whoever added it, and admins, may change it); `code` (2–6 letters or digits) starts its samples' IDs, so it can't be anyone's initials
     or another project's code (409)."""
     if not name.strip():
         raise HTTPException(status_code=400, detail="The project needs a name.")
@@ -199,9 +205,13 @@ async def create_project(name: str = Form(...), code: str = Form(...), instituti
 async def edit_project(project_id: int, name: str | None = Form(None), code: str | None = Form(None),
                        institution: str | None = Form(None), country: str | None = Form(None),
                        contact_name: str | None = Form(None), contact_email: str | None = Form(None),
-                       notes: str | None = Form(None), db: AsyncSession = Depends(get_db)):
-    """Change the fields sent (empty clears an optional one). The code can't change once a sample has it (409)."""
+                       notes: str | None = Form(None), db: AsyncSession = Depends(get_db),
+                       user: User = Depends(scope("catalogue", "write"))):
+    """Change the fields sent (empty clears an optional one). The code can't change once a sample has it (409).
+    Whoever added it, or an admin."""
     project = await project_routes._get(db, project_id)
+    if not project_routes.can_edit_project(user, project):
+        forbid("Only the person who added this project, or an admin, can change it.")
     if name is not None and not name.strip():
         raise HTTPException(status_code=400, detail="The project needs a name.")
     if code is not None and normalize_initials(code) != project.code:
@@ -218,9 +228,11 @@ async def edit_project(project_id: int, name: str | None = Form(None), code: str
 
 @router.post("/projects/{project_id}/delete")
 async def delete_project(request: Request, project_id: int, db: AsyncSession = Depends(get_db),
-                         admin: User = Depends(require_api_admin)):
-    """Delete the project; refused (409) while a sample comes from it."""
+                         admin: User = Depends(scope("catalogue", "write", delete=True))):
+    """Delete the project; refused (409) while a sample comes from it. Whoever added it, or an admin."""
     project = await project_routes._get(db, project_id)
+    if not project_routes.can_edit_project(admin, project):
+        forbid("Only the person who added this project, or an admin, can delete it.")
     used = (await project_routes._usage(db)).get(project_id, 0)
     if used:
         raise HTTPException(status_code=409, detail=_tr(
@@ -271,7 +283,7 @@ async def _fill_equipment(db: AsyncSession, equipment: Equipment, name, location
 
 
 @router.get("/equipment")
-async def list_equipment(db: AsyncSession = Depends(get_db)):
+async def list_equipment(db: AsyncSession = Depends(get_db), user: User = Depends(scope("calendar"))):
     """The equipment people book on the Calendar, retired ones too (`active` false), with how many bookings each has."""
     counts = await _booking_counts(db)
     return {"equipment": [_equipment(e, counts.get(e.id, 0)) for e in await bookings.all_equipment(db)]}
@@ -281,7 +293,7 @@ async def list_equipment(db: AsyncSession = Depends(get_db)):
 async def add_equipment(request: Request, name: str = Form(...), location: str = Form(""), notes: str = Form(""),
                         colour: str = Form(""), responsible: str = Form(""), active: bool = Form(True),
                         weekends: bool = Form(True), db: AsyncSession = Depends(get_db),
-                        admin: User = Depends(require_api_admin)):
+                        admin: User = Depends(scope("admin", "write"))):
     """New equipment: `colour` #rrggbb (default: the next in turn), `responsible` a user (id or username; may
     change anyone's booking on it), `weekends` false: no booking may touch a Saturday or Sunday."""
     equipment = await equipment_routes.new(db)
@@ -298,7 +310,7 @@ async def change_equipment(request: Request, equipment_id: int, name: str | None
                            location: str | None = Form(None), notes: str | None = Form(None),
                            colour: str | None = Form(None), responsible: str | None = Form(None),
                            active: bool | None = Form(None), weekends: bool | None = Form(None),
-                           db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
+                           db: AsyncSession = Depends(get_db), admin: User = Depends(scope("admin", "write"))):
     """Change the fields sent; `active` false retires it (kept with its bookings, can't be booked any more),
     `responsible` empty: nobody."""
     equipment = await equipment_routes._equipment(db, equipment_id)
@@ -313,7 +325,7 @@ async def change_equipment(request: Request, equipment_id: int, name: str | None
 
 @router.post("/equipment/{equipment_id}/delete")
 async def delete_equipment(request: Request, equipment_id: int, db: AsyncSession = Depends(get_db),
-                           admin: User = Depends(require_api_admin)):
+                           admin: User = Depends(scope("admin", "write", delete=True))):
     """Delete equipment nobody has booked; with bookings it's refused (409): retire it instead (active=false)."""
     equipment = await equipment_routes._equipment(db, equipment_id)
     if await equipment_routes.has_bookings(db, equipment_id):
@@ -393,7 +405,7 @@ async def _read_booking(db: AsyncSession, admin: User, booking: Booking | None, 
 
 @router.get("/bookings")
 async def list_bookings(start: str = "", end: str = "", equipment: list[str] = Query([]), user: str = "",
-                        db: AsyncSession = Depends(get_db)):
+                        db: AsyncSession = Depends(get_db), me: User = Depends(scope("calendar"))):
     """Bookings that overlap `start`–`end` (YYYY-MM-DD or YYYY-MM-DDTHH:MM; a day alone as `end` takes in that
     day; default: from today, a week), on the `equipment` given (repeat it; ids or names; none: all),
     and only `user`'s (id or username) if given."""
@@ -411,7 +423,7 @@ async def list_bookings(start: str = "", end: str = "", equipment: list[str] = Q
 
 
 @router.get("/bookings/{booking_id}")
-async def get_booking(booking_id: int, db: AsyncSession = Depends(get_db)):
+async def get_booking(booking_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(scope("calendar"))):
     return _booking(await calendar_routes._booking(db, booking_id))
 
 
@@ -419,10 +431,13 @@ async def get_booking(booking_id: int, db: AsyncSession = Depends(get_db)):
 async def create_booking(request: Request, equipment: str = Form(...), start: str | None = Form(None),
                          end: str | None = Form(None), day: str | None = Form(None), purpose: str = Form(""),
                          samples: str = Form(""), user: str = Form(""), db: AsyncSession = Depends(get_db),
-                         admin: User = Depends(require_api_admin)):
+                         admin: User = Depends(scope("calendar", "write"))):
     """Book `equipment` (id or name) from `start` to `end` (YYYY-MM-DDTHH:MM, lab time), or all `day`
-    (YYYY-MM-DD: 08:00–20:00), for `user` (id or username; default the key's admin: someone else is told by
-    e-mail and it's logged), naming `samples` (ids or IDs, comma-separated). A clash is refused (409)."""
+    (YYYY-MM-DD: 08:00–20:00), naming `samples` (ids or IDs, comma-separated). A clash is refused (409).
+    Admins may book for `user` (id or username; default themselves: someone else is told by e-mail and
+    it's logged)."""
+    if user.strip() and not admin.is_admin:
+        need_admin(admin)
     form = await _booking_form(db, None, equipment, start, end, day, purpose, samples, user)
     form["user_id"] = form["user_id"] or str(admin.id)
     values, eq, since, until, chosen, booker = await _read_booking(db, admin, None, form)
@@ -437,10 +452,15 @@ async def change_booking(request: Request, booking_id: int, equipment: str | Non
                          start: str | None = Form(None), end: str | None = Form(None), day: str | None = Form(None),
                          purpose: str | None = Form(None), samples: str | None = Form(None),
                          user: str | None = Form(None), db: AsyncSession = Depends(get_db),
-                         admin: User = Depends(require_api_admin)):
-    """Change what is sent (as for a new booking; `samples` replaces the list, empty: none; `user` gives it to
-    someone else). The booker, if not the key's admin, is told and it's logged."""
+                         admin: User = Depends(scope("calendar", "write"))):
+    """Change what is sent (as for a new booking; `samples` replaces the list, empty: none; `user`, admins
+    only, gives it to someone else). Its booker, the equipment's responsible or an admin may. The booker,
+    if not the key's owner, is told and it's logged."""
     booking = await calendar_routes._booking(db, booking_id)
+    if not bookings.can_change(admin, booking):
+        forbid("Only who booked it, the person responsible or an admin can change it.")
+    if user is not None and user.strip() and not admin.is_admin:
+        need_admin(admin)
     form = await _booking_form(db, booking, equipment, start, end, day, purpose, samples, user)
     values, eq, since, until, chosen, booker = await _read_booking(db, admin, booking, form)
     await calendar_routes.change(db, admin, booking, booker, eq, since, until, values["purpose"], chosen,
@@ -451,9 +471,12 @@ async def change_booking(request: Request, booking_id: int, equipment: str | Non
 
 @router.post("/bookings/{booking_id}/delete")
 async def cancel_booking(request: Request, booking_id: int, db: AsyncSession = Depends(get_db),
-                         admin: User = Depends(require_api_admin)):
-    """Cancel the booking; its booker, if not the key's admin, is told and it's logged."""
+                         admin: User = Depends(scope("calendar", "write", delete=True))):
+    """Cancel the booking (its booker, the equipment's responsible or an admin); its booker, if not the key's
+    owner, is told and it's logged."""
     booking = await calendar_routes._booking(db, booking_id)
+    if not bookings.can_change(admin, booking):
+        forbid("Only who booked it, the person responsible or an admin can cancel it.")
     await calendar_routes.cancel(db, admin, booking, note=lambda d: via_api(request, d))
     await db.commit()
     return {"ok": True, "cancelled": booking_id}
@@ -500,17 +523,16 @@ async def _save_procedure_files(db: AsyncSession, admin: User, procedure: Proced
 
 
 @router.get("/procedures")
-async def list_procedures(db: AsyncSession = Depends(get_db)):
-    """Every procedure, by technique then title (its text and files at /procedures/{id})."""
-    found = (await db.execute(select(Procedure))).scalars().all()
-    found = sorted(found, key=lambda p: ((p.technique or "~").lower(), p.title.lower()))
-    return {"procedures": [_procedure(p) for p in found]}
+async def list_procedures(db: AsyncSession = Depends(get_db), user: User = Depends(scope("procedures"))):
+    """The procedures you can see, by technique then title (its text and files at /procedures/{id})."""
+    return {"procedures": [_procedure(p) for p in await visible_procedures(db, user)]}
 
 
 @router.get("/procedures/{procedure_id}")
 async def get_procedure(procedure_id: int, db: AsyncSession = Depends(get_db),
-                        admin: User = Depends(require_api_admin)):
+                        admin: User = Depends(scope("procedures"))):
     """The procedure: its text (Markdown), files, and the steps and analyses that say they followed it."""
+    await load_procedure(db, procedure_id, admin)
     return await _procedure_record(db, admin, procedure_id)
 
 
@@ -518,10 +540,11 @@ async def get_procedure(procedure_id: int, db: AsyncSession = Depends(get_db),
 async def create_procedure(title: str = Form(...), summary: str = Form(""), text: str = Form(""),
                            technique: str = Form(""), visibility: str = Form("team"), owners: str = Form(""),
                            photos: list[UploadFile | str] = File([]), files: list[UploadFile | str] = File([]),
-                           db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
+                           db: AsyncSession = Depends(get_db), admin: User = Depends(scope("procedures", "write"))):
     """A new procedure: `text` in Markdown (a photo sent as `photos` is shown where it has
     ![alt](pasted:<its file name>)), `technique` step:<type id> / analysis:<type id> or empty (general),
-    `owners` its co-owners (ids or usernames, comma-separated; none: the key's admin)."""
+    `owners` its co-owners (ids or usernames, comma-separated; none: the key's owner, who, if not an admin,
+    is always one)."""
     if not title.strip():
         raise HTTPException(status_code=400, detail="The procedure needs a title.")
     if visibility not in VISIBILITY:
@@ -530,6 +553,8 @@ async def create_procedure(title: str = Form(...), summary: str = Form(""), text
                           visibility=visibility, created_by_id=admin.id)
     await _technique(db, procedure, technique)
     people = [await _find_user(db, x) for x in owners.split(",") if x.strip()] or [admin]
+    if not admin.is_admin and admin.id not in {p.id for p in people}:
+        people.insert(0, admin)
     procedure.owners = [ProcedureOwner(user_id=uid) for uid in dict.fromkeys(p.id for p in people)]
     db.add(procedure)
     await db.flush()
@@ -543,10 +568,10 @@ async def edit_procedure(request: Request, procedure_id: int, title: str | None 
                          summary: str | None = Form(None), text: str | None = Form(None),
                          technique: str | None = Form(None), visibility: str | None = Form(None),
                          photos: list[UploadFile | str] = File([]), files: list[UploadFile | str] = File([]),
-                         db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
+                         db: AsyncSession = Depends(get_db), admin: User = Depends(scope("procedures", "write"))):
     """Change what is sent (empty clears summary, text or technique) and add any files sent.
-    A change of visibility is logged."""
-    procedure = await _procedure_or_404(db, procedure_id)
+    A change of visibility is logged. Co-owners (and admins)."""
+    procedure = await load_procedure(db, procedure_id, admin, "owner")
     if title is not None:
         if not title.strip():
             raise HTTPException(status_code=400, detail="The procedure needs a title.")
@@ -570,9 +595,11 @@ async def edit_procedure(request: Request, procedure_id: int, title: str | None 
 
 @router.post("/procedures/{procedure_id}/delete")
 async def delete_procedure(request: Request, procedure_id: int, confirm: str = Form(""),
-                           db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
-    """Delete the procedure and its files (the entries that followed it stay, without it). Send confirm=<its id>."""
-    procedure = await _procedure_or_404(db, procedure_id)
+                           db: AsyncSession = Depends(get_db),
+                           admin: User = Depends(scope("procedures", "write", delete=True))):
+    """Delete the procedure and its files (the entries that followed it stay, without it). Send confirm=<its id>.
+    Co-owners (and admins)."""
+    procedure = await load_procedure(db, procedure_id, admin, "owner")
     if confirm.strip() != str(procedure.id):
         raise HTTPException(status_code=400,
                             detail=f"Send confirm={procedure.id} to delete the procedure '{procedure.title}'.")
@@ -588,9 +615,9 @@ def _owners(procedure: Procedure) -> dict:
 
 @router.post("/procedures/{procedure_id}/owners")
 async def add_procedure_owner(request: Request, procedure_id: int, user: str = Form(...),
-                              db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
-    """Make `user` (id or username) a co-owner: they may change it."""
-    procedure = await _procedure_or_404(db, procedure_id)
+                              db: AsyncSession = Depends(get_db), admin: User = Depends(scope("procedures", "write"))):
+    """Make `user` (id or username) a co-owner: they may change it. Co-owners (and admins)."""
+    procedure = await load_procedure(db, procedure_id, admin, "owner")
     person = await _find_user(db, user)
     if all(o.user_id != person.id for o in procedure.owners):
         procedure.owners.append(ProcedureOwner(user_id=person.id, user=person))
@@ -602,9 +629,9 @@ async def add_procedure_owner(request: Request, procedure_id: int, user: str = F
 
 @router.post("/procedures/{procedure_id}/owners/{user}/delete")
 async def remove_procedure_owner(request: Request, procedure_id: int, user: str, db: AsyncSession = Depends(get_db),
-                                 admin: User = Depends(require_api_admin)):
-    """`user` (id or username) is no longer a co-owner; a procedure keeps at least one."""
-    procedure = await _procedure_or_404(db, procedure_id)
+                                 admin: User = Depends(scope("procedures", "write"))):
+    """`user` (id or username) is no longer a co-owner; a procedure keeps at least one. Co-owners (and admins)."""
+    procedure = await load_procedure(db, procedure_id, admin, "owner")
     person = await _find_user(db, user)
     owner = next((o for o in procedure.owners if o.user_id == person.id), None)
     if owner is None:
@@ -623,17 +650,19 @@ async def _procedure_files(db: AsyncSession, procedure_id: int) -> dict:
 
 
 @router.get("/procedures/{procedure_id}/files")
-async def procedure_files(procedure_id: int, db: AsyncSession = Depends(get_db)):
-    await _procedure_or_404(db, procedure_id)
+async def procedure_files(procedure_id: int, db: AsyncSession = Depends(get_db),
+                          user: User = Depends(scope("procedures"))):
+    """The procedure's files."""
+    await load_procedure(db, procedure_id, user)
     return await _procedure_files(db, procedure_id)
 
 
 @router.post("/procedures/{procedure_id}/files")
 async def upload_procedure_files(procedure_id: int, photos: list[UploadFile | str] = File([]),
                                  files: list[UploadFile | str] = File([]), db: AsyncSession = Depends(get_db),
-                                 admin: User = Depends(require_api_admin)):
-    """Add `files` (kept as they are) and `photos` (may be downscaled)."""
-    procedure = await _procedure_or_404(db, procedure_id)
+                                 admin: User = Depends(scope("procedures", "write"))):
+    """Add `files` (kept as they are) and `photos` (may be downscaled). Co-owners (and admins)."""
+    procedure = await load_procedure(db, procedure_id, admin, "owner")
     if not chosen_files(photos) and not chosen_files(files):
         raise HTTPException(status_code=400, detail="Send the files as 'files' (or 'photos')")
     await _save_procedure_files(db, admin, procedure, photos, files)
@@ -642,8 +671,10 @@ async def upload_procedure_files(procedure_id: int, photos: list[UploadFile | st
 
 
 @router.post("/procedures/{procedure_id}/files/{attachment_id}/delete")
-async def delete_procedure_file(procedure_id: int, attachment_id: int, db: AsyncSession = Depends(get_db)):
-    await _procedure_or_404(db, procedure_id)
+async def delete_procedure_file(procedure_id: int, attachment_id: int, db: AsyncSession = Depends(get_db),
+                                user: User = Depends(scope("procedures", "write", delete=True))):
+    """Delete one of the procedure's files. Co-owners (and admins)."""
+    await load_procedure(db, procedure_id, user, "owner")
     attachment = await db.get(Attachment, attachment_id)
     if attachment is None or attachment.entity_type != PROCEDURE_FILES or attachment.entity_id != procedure_id:
         raise HTTPException(status_code=404, detail="That file isn't one of this procedure's")
@@ -664,36 +695,46 @@ def _suggestion(s: Suggestion, replies: bool = False) -> dict:
     return found
 
 
-async def _suggestion_or_404(db: AsyncSession, suggestion_id: int, fresh: bool = False) -> Suggestion:
+async def _suggestion_or_404(db: AsyncSession, suggestion_id: int, fresh: bool = False,
+                             user: User | None = None) -> Suggestion:
+    """The suggestion; with `user`, 403 unless they are an admin or its author (as on the pages)."""
     suggestion = await db.get(Suggestion, suggestion_id, populate_existing=fresh)
     if suggestion is None:
         raise HTTPException(status_code=404, detail="Suggestion not found")
+    if user is not None and not (user.is_admin or suggestion.user_id == user.id):
+        forbid("Only admins and its author can see this suggestion.")
     return suggestion
 
 
 @router.get("/suggestions")
-async def suggestions_inbox(status: str = "open", db: AsyncSession = Depends(get_db)):
-    """The admins' inbox: `status` open (default), solved or all; newest first."""
+async def suggestions_inbox(status: str = "open", db: AsyncSession = Depends(get_db),
+                            user: User = Depends(scope("suggestions"))):
+    """The admins' inbox (for anyone else, their own suggestions): `status` open (default), solved or all;
+    newest first."""
     if status not in suggestion_routes.STATUS_FILTERS:
         raise HTTPException(status_code=400, detail=f"status is one of: {', '.join(suggestion_routes.STATUS_FILTERS)}")
     q = select(Suggestion).order_by(Suggestion.id.desc())
+    counting = select(Suggestion.solved, func.count()).group_by(Suggestion.solved)
+    if not user.is_admin:
+        q, counting = q.where(Suggestion.user_id == user.id), counting.where(Suggestion.user_id == user.id)
     if status != "all":
         q = q.where(Suggestion.solved.is_(status == "solved"))
-    counts = dict((await db.execute(select(Suggestion.solved, func.count()).group_by(Suggestion.solved))).all())
+    counts = dict((await db.execute(counting)).all())
     return {"counts": {"open": counts.get(False, 0), "solved": counts.get(True, 0), "all": sum(counts.values())},
             "suggestions": [_suggestion(s) for s in (await db.execute(q)).scalars().all()]}
 
 
 @router.get("/suggestions/{suggestion_id}")
-async def get_suggestion(suggestion_id: int, db: AsyncSession = Depends(get_db)):
-    """The suggestion with its thread of replies."""
-    return _suggestion(await _suggestion_or_404(db, suggestion_id), replies=True)
+async def get_suggestion(suggestion_id: int, db: AsyncSession = Depends(get_db),
+                         user: User = Depends(scope("suggestions"))):
+    """The suggestion with its thread of replies (admins, or its author)."""
+    return _suggestion(await _suggestion_or_404(db, suggestion_id, user=user), replies=True)
 
 
 @router.post("/suggestions")
 async def send_suggestion(text: str = Form(...), kind: str = Form("idea"), page: str = Form(""),
-                          db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
-    """A suggestion from the key's admin: `kind` idea / problem / question, `page` the path it's about."""
+                          db: AsyncSession = Depends(get_db), admin: User = Depends(scope("suggestions", "write"))):
+    """A suggestion from the key's owner: `kind` idea / problem / question, `page` the path it's about."""
     if not text.strip():
         raise HTTPException(status_code=400, detail="Please write something before sending.")
     if kind not in SUGGESTION_KINDS:
@@ -707,9 +748,10 @@ async def send_suggestion(text: str = Form(...), kind: str = Form("idea"), page:
 
 @router.post("/suggestions/{suggestion_id}/reply")
 async def reply_to_suggestion(request: Request, suggestion_id: int, text: str = Form(...),
-                              db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
-    """Add the key's admin's reply to the thread (its author sees it on their Suggestions page)."""
-    await _suggestion_or_404(db, suggestion_id)
+                              db: AsyncSession = Depends(get_db), admin: User = Depends(scope("suggestions", "write"))):
+    """Add the key's owner's reply to the thread (admins, or its author; the author sees it on their
+    Suggestions page)."""
+    await _suggestion_or_404(db, suggestion_id, user=admin)
     if not text.strip():
         raise HTTPException(status_code=400, detail="The reply is empty.")
     await suggestion_routes.reply(request, suggestion_id, text, "/suggestions", db, admin)
@@ -718,7 +760,7 @@ async def reply_to_suggestion(request: Request, suggestion_id: int, text: str = 
 
 @router.post("/suggestions/{suggestion_id}/status")
 async def suggestion_status(suggestion_id: int, solved: bool = Form(...), db: AsyncSession = Depends(get_db),
-                            admin: User = Depends(require_api_admin)):
+                            admin: User = Depends(scope("admin", "write"))):
     """Mark it solved (`solved` true) or open again (false)."""
     await _suggestion_or_404(db, suggestion_id)
     await suggestion_routes.set_status(suggestion_id, "1" if solved else "0", "/admin/suggestions", db, admin)

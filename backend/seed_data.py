@@ -174,6 +174,14 @@ PROCESS_STEP_TYPES = [
         ],
     },
     {
+        "name": "Add membranes",
+        "description": "Membranes lifted off implanted bulk pieces and put on this sample (the pieces are named on the step)",
+        "parameter_schema": [
+            choice("method", "Method", "membrane_method"),
+            num("thickness", "Membrane thickness", "nm"),
+        ],
+    },
+    {
         "name": "Devices made",
         "description": "The process is done and the devices on the sample are ready (each device is listed on the sample)",
         "parameter_schema": [],
@@ -328,7 +336,7 @@ ANALYSIS_TYPES = [
 # it has one already (Deposition's Machine, SEM). Cut has its own form, and
 # Cleaning only asks where and the details.
 for _type in PROCESS_STEP_TYPES + ANALYSIS_TYPES:
-    if _type["name"] not in ("Cleaning", "Cut", "Devices made"):
+    if _type["name"] not in ("Cleaning", "Cut", "Devices made", "Add membranes"):
         _type["parameter_schema"] = with_equipment(_type["parameter_schema"], _type["name"])
 
 # Where each type is usually done; a new entry's Where starts there. Types not
@@ -356,6 +364,7 @@ CHOICE_OPTIONS = {
     "cmp_force_mode": ["Central"],
     "cmp_rotation": ["Same direction"],
     "cut_method": ["Diamond-tipped pen", "Dicing"],
+    "membrane_method": ["Crystal ion slicing", "Wafer bonding"],
     "xrd_mode": ["2θ/ω", "Rocking curve", "Grazing incidence"],
     "xps_source": ["Al Kα", "Mg Kα"],
     "sem_equipment": ["Hitachi S-2500"],

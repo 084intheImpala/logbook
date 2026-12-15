@@ -8,7 +8,7 @@
   changes also go in the README's data model / `sample.json` table (bump `FORMAT` in `backend/sample_backup.py`).
 - Every user-visible string is translated: English in the code/templates, Portuguese in `backend/translations/`.
   In templates, don't put `"` inside a `_("...")` string.
-- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0038`).
+- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0040`).
 - Add tests in `tests/` for new behaviour. They run on a throwaway SQLite DB; never touch the real DB or `uploads/`.
   This machine isn't the DB host: say what needs running there (e.g. migrations).
 - Each new feature gets its own branch, always branched from `main`; commit on that branch. Only commit when asked.
@@ -41,7 +41,16 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   inherit the parent's timeline up to the cut; entries are never copied.
 - **Devices** (`routers/devices.py`, `models.Device`): "Process done: make devices" adds a `Devices made` step and
   devices D1, D2… (numbered on from the highest). Later steps apply to all devices; an analysis can name a device.
-  `Cut` and `Devices made` are special step types (`lineage.SPECIAL_STEP_TYPES`) with their own forms.
+  `Cut`, `Devices made` and `Add membranes` are special step types (`lineage.SPECIAL_STEP_TYPES`) with their own forms.
+- **Bulk sets** (Catalogue tab `/bulk-sets/`, `routers/bulk_sets.py`, rules in `bulk_sets.py`, `models.BulkSet`): a box of
+  bulk pieces with a typed code, substrate-like specs, `initial_count`, owning team (WBS). Pieces in the box are a
+  count; "Take out" makes bulk samples `<code>-<n>` (`Sample.bulk_set_id`/`bulk_piece_no`, lowest free numbers) for a
+  person or the team; "Put back in the box" deletes an unused piece (frees its number) or keeps a used one
+  (`in_box`, team-owned). Take/put back: the set's team and admins (`bulk_sets.can_use`). Files `bulk_set`;
+  `uploads/bulk-sets/<code>/bulk_set.json`. In Import (`bulk_set`), the API (`routers/api_bulk_sets.py`), `sample.json`.
+- **Membranes** (`membranes.py`, `routers/membranes.py`, `samples/membranes.html`, `models.MembraneSource`): the
+  `Add membranes` step on the receiving sample names the bulk pieces (and counts) its membranes came from; draws a
+  membrane layer (`layers.stack(..., membranes)`), the source shows a Membranes row. Import `membranes_from`.
 - **Access**: visibility personal/team/public, shares (view/edit), teams with coordinators who have owner rights
   over members' samples (`auth.py`, `routers/team*.py`), proposed entries awaiting owner approval, access requests,
   hand-over of a sample to another owner with confirmation (`approvals.py`; listed on Approvals for both sides,
@@ -84,8 +93,9 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   their files; checked as a dry run (rolled back) and previewed, then imported from `uploads/.imports/<token>/`.
   Codes per prefix/year in date order; owner (hand-over), team, or the uploader; cuts with pieces; Deposition
   `ref`/`on`. Messages are English templates put through `tr` (translated in `translations/sample_import.py`).
-  The page offers a generated `CLAUDE.md` for an AI assistant preparing the files (`import_guide.py` +
-  `import_guide.md`, with this logbook's types/parameter keys/substrates; no people): update it with the format.
+  The page offers a generated `AGENTS.md` (`/samples/import/AGENTS.md`; the old `CLAUDE.md` URL redirects) for an AI
+  assistant preparing the files (`import_guide.py` + `import_guide.md`, with this logbook's types/parameter
+  keys/substrates; no people): update it with the format.
 - **Updating samples already here** (`sample_update.py`, an `Updater` plugged into `Importer.run`; routes in
   `routers/sample_import.py`; `samples/_update_diff.html`): on Import, file samples matching one here (`code`, else
   label, among those the user can edit) are compared instead of created; the sample page's "Update from a file"
@@ -116,20 +126,29 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   each, comma-separated keys in `audience` / `fields`) are filters next to kind; tags stay free. Each reader picks fields/audience for the digest
   (`User.digest_fields` / `digest_audience`, none = all; `opportunities.wanted`). The hourly `opportunities.loop` starts in `main.lifespan`; `OPPORTUNITIES_FETCH=false` in tests, which stub
   `opportunities_fetch._get` and `inbox.connect`.
-- **API** (admins only; `routers/api.py`, gate in `api_keys.py`, keys at `/admin/api-keys`, `routers/api_keys.py`,
-  `models.ApiKey`): JSON at `/api/v1`, every route behind `require_api_admin` (set on the router): `Authorization:
-  Bearer lbk_…`, only the SHA-256 stored, 401 unknown/revoked/expired, 403 once the owner isn't admin; the session
-  never counts there. Samples (search via `search._search`, record = `sample_backup.documents`), manifesto link,
+- **API** (`routers/api.py`, gate in `api_keys.py`, `models.ApiKey`): JSON at `/api/v1`. Keys are personal, for
+  anyone: made at `/profile/api-keys` (`routers/api_keys.py`, `profile/api_keys.html`), only the owner sees them;
+  admins' `/admin/api-keys` shows who has keys and how many (no names) and "Revoke all". A key's rights = its
+  scopes ∩ its owner's rights: `ApiKey.scopes` per topic (`api_keys.TOPICS`: samples, approvals, studies,
+  procedures, calendar, catalogue, opportunities, suggestions, admin (admins only)) read/write, plus `can_delete`.
+  `require_api_key` on every router (`Authorization: Bearer lbk_…`, only the SHA-256 stored, 401
+  unknown/revoked/expired; the session never counts); each route declares exactly one `scope(topic, level,
+  delete=)` (tested), then checks the person's rights as its page does (`load_sample`, `load_study`,
+  `load_procedure`, `can_edit_entry`, `can_decide`, `bookings.can_change`, `files.writable_attachment`…; a new route
+  must too). File routes use `scope(None)` and check the file's topic. `/profile/api-keys/AGENTS.md`
+  (`api_guide.py`) lists every route by topic, read off the routers. Samples (search via `search._search`, record = `sample_backup.documents`), manifesto link,
   import check/run (token `api<user id>x…`, `sample_import.finish_import`), approvals (`approvals.approve_entry` etc.,
   shared with the page), opportunities (add, review), their sources (list, `active` on/off), users/teams, a sample's
   owner (`_hand_over`, pieces, `recode.change`), ID, visibility, shares, the activity log, studies (`study_documents`,
-  the page's note routes reused), dropdown lists. The rest of what admins do on the pages, one module per topic, each
+  the page's note routes reused), dropdown lists. The rest of what the pages do, one module per topic, each
   calling the pages' own code (shared functions pulled out of the web routers): `api_entries.py` (steps/analyses via
   `entry_forms.save_entry`, done, duplicate, delete, reorder), `api_samples.py` (create/edit/cut, devices, hand-overs),
   `api_files.py` (files, study references/files, note order), `api_catalogue.py` (substrates, partners, equipment,
   bookings, procedures, suggestions), `api_people.py` (users, teams, types, opportunity sources/people, CSV exports).
   Activity log detail gets "API key “name”" (`api_keys.via_api`); deletes/renames/permission changes are logged even
   where the page doesn't log them.
+- **Deleting several samples** (`samples.delete_selected`): the confirm page asks to type the number of samples
+  that go (`confirm`, checked against `_deletion_plan` again on POST).
 - **Samples page = list + search** (`samples.list_samples`, `samples/list.html` with `_tree.html` / `_results.html`):
   opens on "My samples" (`show=mine`, `auth.is_mine`: owned by the user only; not admin/coordinator rights), then
   "Shared with me" (`show=shared`, `auth.is_shared_with`: also team-owned, shared to view/edit, performed an entry

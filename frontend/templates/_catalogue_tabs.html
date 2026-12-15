@@ -3,4 +3,5 @@
 {% from "_tabs.html" import tabs %}
 {% set path = request.url.path %}
 {{ tabs([("/substrates/", _("Substrates"), path.startswith("/substrates")),
+         ("/bulk-sets/", _("Bulk sets"), path.startswith("/bulk-sets")),
          ("/projects/", _("Partners"), path.startswith("/projects"))], heading=_("Catalogue")) }}

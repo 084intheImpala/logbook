@@ -1,7 +1,7 @@
-"""The admin API (see backend/routers/api.py for the rules every route follows): samples.
+"""The API (see backend/routers/api.py for the rules every route follows): samples.
 
 Create and edit a sample as the New Sample / Edit pages do, cut it into pieces, make its
-devices ("Process done"), and answer a sample handed to the key's admin by someone else.
+devices ("Process done"), and answer a sample handed to the key's owner by someone else.
 The work is done by the same functions as the pages (routers/samples.py, routers/devices.py).
 """
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -9,17 +9,18 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.activity import log as log_activity
-from backend.api_keys import require_api_admin, via_api
+from backend.api_keys import require_api_key, scope, via_api
+from backend.auth import is_owner, load_sample
 from backend.database import get_db
 from backend.models import DEFAULT_VISIBILITY, SAMPLE_TYPES, VISIBILITY, Device, Project, Sample, Substrate, User
 from backend.params import parse_date
-from backend.routers.api import _find_team, _find_user, _person, _sample, _sample_or_404
+from backend.routers.api import _find_team, _find_user, _person, _sample
 from backend.routers.devices import _labels, add_devices, remove_devices
 from backend.routers.samples import (_coded_by, _form_fields, add_sample, answer_hand_over, cut_into_pieces,
                                      parse_tags, set_fields, tell_declined)
 from backend.sample_import import _english as _tr   # messages in English, the API's language
 
-router = APIRouter(prefix="/api/v1", tags=["api"], dependencies=[Depends(require_api_admin)])
+router = APIRouter(prefix="/api/v1", tags=["api"], dependencies=[Depends(require_api_key)])
 
 MAX_PIECES = 50   # as many codes as the Cut page offers
 
@@ -90,15 +91,19 @@ async def create_sample(sample_type: str = Form("thin_film"), label: str = Form(
                         project: str = Form(""), external_id: str = Form(""), tags: str = Form(""),
                         is_reference: bool = Form(False), owner: str = Form(""), team: str = Form(""),
                         visibility: str = Form(DEFAULT_VISIBILITY), db: AsyncSession = Depends(get_db),
-                        admin: User = Depends(require_api_admin)):
+                        admin: User = Depends(scope("samples", "write"))):
     """A new sample, as the New Sample form makes it, with the next ID under its owner's initials
-    (a project sample: its project's code; a team's: the team's prefix)."""
+    (a project sample: its project's code; a team's: the team's prefix). Made for someone else by
+    someone who isn't an admin, it waits for them to confirm (you can edit it meanwhile); for a team,
+    only admins and the team's members."""
     _check(sample_type, visibility)
     if owner.strip() and team.strip():
         raise HTTPException(status_code=400, detail="Give the owner as user or as team, not both.")
     fields = _form_fields(sample_type, label, await _substrate_id(db, substrate), await _project_id(db, project),
                           substrate_dimensions, film_material, external_id, "", description, tags)
     new_team = await _find_team(db, team) if team.strip() else None
+    if new_team is not None and not admin.is_admin and new_team.id not in {m.team_id for m in admin.memberships}:
+        raise HTTPException(status_code=403, detail=f"You aren't in the {new_team.name} team.")
     new_owner = None
     if new_team is None:
         new_owner = await _find_user(db, owner) if owner.strip() else admin
@@ -118,12 +123,15 @@ async def edit_sample(request: Request, sample_id: int, sample_type: str | None 
                       external_id: str | None = Form(None), tags: str | None = Form(None),
                       add_tags: str = Form(""), remove_tags: str = Form(""), is_reference: bool | None = Form(None),
                       visibility: str | None = Form(None), db: AsyncSession = Depends(get_db),
-                      admin: User = Depends(require_api_admin)):
+                      admin: User = Depends(scope("samples", "write"))):
     """Change what the Edit page changes; fields not sent stay as they are (an empty one clears it).
     Fields the new type doesn't use are dropped, and the whole form is checked, as on the page (not when
-    only is_reference or visibility is sent). The owner changes with /owner."""
-    sample = await _sample_or_404(db, sample_id)
+    only is_reference or visibility is sent). The owner changes with /owner. If you can edit the sample;
+    its visibility only its owner (a coordinator of the owner's team, an admin)."""
+    sample = await load_sample(db, sample_id, admin, "edit")
     _check(sample_type, visibility)
+    if visibility is not None and visibility != sample.visibility and not is_owner(admin, sample):
+        raise HTTPException(status_code=403, detail="Only the sample's owner can change its visibility.")
     tag_list = (parse_tags(tags) or []) if tags is not None else list(sample.tags or [])
     for tag in parse_tags(add_tags) or []:
         if tag.lower() not in {t.lower() for t in tag_list}:
@@ -168,10 +176,10 @@ async def cut_sample(sample_id: int, piece_labels: list[str] = Form([]), piece_d
                      reference_label: str = Form(""), reference_dimensions: str = Form(""),
                      reference_owner: str = Form(""), method: str = Form(""), location: str = Form(""),
                      notes: str = Form(""), performed_at: str = Form(""), cut_by: str = Form(""),
-                     db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
-    """A Cut step on the sample and a new sample per piece, as the Cut page does: codes go on from the
-    parent's (-A, -B… under a sample, -1, -2… under a piece; the reference piece -REF)."""
-    parent = await _sample_or_404(db, sample_id)
+                     db: AsyncSession = Depends(get_db), admin: User = Depends(scope("samples", "write"))):
+    """A Cut step on the sample and a new sample per piece, as the Cut page does (if you can edit it):
+    codes go on from the parent's (-A, -B… under a sample, -1, -2… under a piece; the reference piece -REF)."""
+    parent = await load_sample(db, sample_id, admin, "edit")
     when = _date(performed_at)
     cutter = await _find_user(db, cut_by) if cut_by.strip() else admin
     n = max(len(piece_labels), len(piece_dimensions), len(piece_owners)) or max(count, 0)
@@ -200,11 +208,11 @@ async def cut_sample(sample_id: int, piece_labels: list[str] = Form([]), piece_d
 @router.post("/samples/{sample_id}/devices")
 async def make_devices(sample_id: int, labels: str = Form(""), count: str = Form(""), performed_at: str = Form(""),
                        notes: str = Form(""), db: AsyncSession = Depends(get_db),
-                       admin: User = Depends(require_api_admin)):
+                       admin: User = Depends(scope("samples", "write"))):
     """"Process done: make devices": a "Devices made" step and the devices under it, named in `labels`
     (comma separated; names the sample already has are skipped) or `count` numbered on from the highest
-    D-number (D1, D2…). Later steps apply to all of them."""
-    sample = await _sample_or_404(db, sample_id)
+    D-number (D1, D2…). Later steps apply to all of them. If you can edit the sample."""
+    sample = await load_sample(db, sample_id, admin, "edit")
     when = _date(performed_at)
     names = _labels(sample, labels, count.strip())
     if not names:
@@ -218,9 +226,9 @@ async def make_devices(sample_id: int, labels: str = Form(""), count: str = Form
 
 @router.post("/samples/{sample_id}/devices/{device_id}/delete")
 async def delete_device(request: Request, sample_id: int, device_id: int, db: AsyncSession = Depends(get_db),
-                        admin: User = Depends(require_api_admin)):
+                        admin: User = Depends(scope("samples", "write", delete=True))):
     """Delete one device; its analyses stay on the sample, no longer tied to a device. Logged."""
-    sample = await _sample_or_404(db, sample_id)
+    sample = await load_sample(db, sample_id, admin, "edit")
     device = await db.get(Device, device_id)
     if device is None or device.sample_id != sample_id:
         raise HTTPException(status_code=404, detail="Device not found on this sample")
@@ -231,11 +239,11 @@ async def delete_device(request: Request, sample_id: int, device_id: int, db: As
     return {"ok": True, "deleted": label, "sample": await _reloaded(db, sample)}
 
 
-# ── Samples handed to the key's admin ────────────────────────────────────────
+# ── Samples handed to the key's owner ────────────────────────────────────────
 
 @router.get("/handovers")
-async def handovers(db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
-    """Samples someone (not an admin) gave the key's admin, waiting for them to confirm or decline."""
+async def handovers(db: AsyncSession = Depends(get_db), admin: User = Depends(scope("samples"))):
+    """Samples someone (not an admin) gave the key's owner, waiting for them to confirm or decline."""
     waiting = (await db.execute(select(Sample).where(Sample.owner_id == admin.id, Sample.requested_by_id.is_not(None))
                                 .order_by(Sample.code))).scalars().all()
     return {"samples": [_sample(s) | {"given_by": _person(s.requested_by)} for s in waiting]}
@@ -243,10 +251,10 @@ async def handovers(db: AsyncSession = Depends(get_db), admin: User = Depends(re
 
 @router.post("/samples/{sample_id}/confirm")
 async def confirm_handover(request: Request, sample_id: int, accept: bool = Form(...),
-                           db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
-    """Confirm (`accept=true`) a sample given to the key's admin, or decline it: it goes back to whoever
+                           db: AsyncSession = Depends(get_db), admin: User = Depends(scope("samples", "write"))):
+    """Confirm (`accept=true`) a sample given to the key's owner, or decline it: it goes back to whoever
     gave it (who is e-mailed; the decline is logged). Only the new owner answers, as on the page."""
-    sample = await _sample_or_404(db, sample_id)
+    sample = await load_sample(db, sample_id, admin, "summary")
     if sample.owner_id != admin.id or not sample.requested_by_id:
         raise HTTPException(status_code=409, detail=f"{sample.title} isn't waiting for you to confirm it.")
     giver = answer_hand_over(sample, accept)

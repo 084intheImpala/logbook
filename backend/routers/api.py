@@ -1,19 +1,21 @@
-"""The JSON API, for admins only: a program (an AI assistant preparing an import,
-a script) works with the logbook in an admin's name. Every route needs an admin's
-API key (backend/api_keys.py, made at /admin/api-keys), set once on the router
-so none can be left open. What the pages put in the activity log, the API logs
-too, with the key's name in the detail (`via_api`).
+"""The JSON API: a program (an AI assistant preparing an import, a script) works
+with the logbook in someone's name. Every route needs an API key (backend/api_keys.py,
+made at /profile/api-keys), set once on the router so none can be left open, and
+names the topic and level its key needs (`scope`). On top of that, each route checks
+its person's rights as its page does (load_sample, load_study, can_decide…): a key
+never does more than its owner could on the pages. What the pages put in the
+activity log, the API logs too, with the key's name in the detail (`via_api`).
 
 The routes are split by topic: this module, then api_entries (timeline entries),
 api_samples (creating, editing and cutting samples, devices), api_files (files,
 study references and files), api_catalogue (substrates, partners, equipment,
 bookings, procedures, suggestions) and api_people (users, teams, entry types,
-opportunity sources, CSV exports), all under /api/v1 and all behind an admin's key.
+opportunity sources, CSV exports), all under /api/v1 and all behind a key.
 
 Find samples, read one's whole record (its sample.json), check an import (a dry
 run, nothing saved) and then run it, answer the approvals inbox, review
 opportunities and turn their sources off or on, and get the link to a manifesto (sleeve sheet) of chosen samples.
-Manage as an admin does on the pages: list people and teams, hand samples to
+Manage as the pages allow (as an admin, everything): list people and teams, hand samples to
 another owner (a person or a team, with their pieces, with a new ID if wanted),
 change an ID, visibility and shares, read the activity log, and keep studies
 (samples, co-owners, notes).
@@ -33,7 +35,9 @@ from sqlalchemy.orm import selectinload
 from backend import approvals, list_values, recode
 from backend import opportunities as opps
 from backend.activity import log as log_activity
-from backend.api_keys import require_api_admin, via_api
+from backend.api_keys import need_admin, require_api_key, scope, via_api
+from backend.auth import (can_edit, can_edit_entry, can_view, coordinates_user, in_owner_team, is_coordinator_of,
+                          load_sample)
 from backend.config import settings
 from backend.database import get_db
 from backend.import_guide import guide
@@ -44,9 +48,9 @@ from backend.models import (OPPORTUNITY_AUDIENCES, OPPORTUNITY_FIELDS, OPPORTUNI
                             VISIBILITY, ActivityLog, Opportunity, OpportunitySource, Sample, Study, StudyNote, StudyOwner,
                             StudySample, Team, TeamMember, User)
 from backend.routers import studies as study_routes
-from backend.routers.samples import _hand_over, _set_share
+from backend.routers.samples import _ask_to_confirm, _hand_over, _set_share
 from backend.sample_ids import next_code
-from backend.studies import NOTE_FILES, place_note
+from backend.studies import NOTE_FILES, load_study, place_note, visible_studies
 from backend.routers import files as file_routes
 from backend.routers import opportunities as opportunity_routes
 from backend.routers import sample_import as import_routes
@@ -60,7 +64,7 @@ from backend.sample_update import run_import
 from backend.params import parse_date
 from backend.utils import chosen_files, link_pasted, save_upload
 
-router = APIRouter(prefix="/api/v1", tags=["api"], dependencies=[Depends(require_api_admin)])
+router = APIRouter(prefix="/api/v1", tags=["api"], dependencies=[Depends(require_api_key)])
 
 
 def _person(user: User | None) -> dict | None:
@@ -81,8 +85,11 @@ def _base() -> str:
 
 
 @router.get("/me")
-async def me(request: Request, user: User = Depends(require_api_admin)):
-    return {"user": _person(user), "is_admin": user.is_admin, "key": request.state.api_key}
+async def me(request: Request, user: User = Depends(scope(None))):
+    """Who the key belongs to, and what it may do: `scopes` (topic → read / write) and `can_delete`."""
+    key = request.state.api_key_obj
+    return {"user": _person(user), "is_admin": user.is_admin, "key": request.state.api_key,
+            "scopes": key.scopes or {}, "can_delete": key.can_delete}
 
 
 # ── Samples ──────────────────────────────────────────────────────────────────
@@ -90,7 +97,7 @@ async def me(request: Request, user: User = Depends(require_api_admin)):
 @router.get("/samples")
 async def find_samples(q: str = "", investigator: str = "", sample_type: str = "", material: str = "",
                        technique: str = "", tag: str = "", study: str = "",
-                       db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+                       db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples"))):
     """As the Search tab: `q` is words found anywhere (ID, label, materials, tags, notes,
     parameters…); the others are exact (any case). `study` is a study's id."""
     results, _, _ = await _search(db, user, q, investigator, sample_type, material, technique, tag, study)
@@ -99,7 +106,7 @@ async def find_samples(q: str = "", investigator: str = "", sample_type: str = "
 
 
 @router.get("/samples/options")
-async def search_options(db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+async def search_options(db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples"))):
     """The values the filters of /samples can take: researchers, materials, techniques, tags, studies."""
     _, options, _ = await _search(db, user, "", "", "", "", "", "")
     return {"investigators": options["investigators"], "materials": options["materials"],
@@ -108,8 +115,9 @@ async def search_options(db: AsyncSession = Depends(get_db), user: User = Depend
 
 
 @router.get("/samples/{sample_id}")
-async def sample_record(sample_id: int, db: AsyncSession = Depends(get_db)):
+async def sample_record(sample_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples"))):
     """The sample's whole record: the same document as its sample.json backup."""
+    await _one(db, sample_id, user)
     found = await documents(db, [sample_id])
     if not found:
         raise HTTPException(status_code=404, detail="Sample not found")
@@ -120,20 +128,18 @@ async def sample_record(sample_id: int, db: AsyncSession = Depends(get_db)):
 # Anything an import file can say is corrected with /import/check and /import/{token}
 # ("update", matched by "code"); these do what a file can't.
 
-async def _one(db: AsyncSession, sample_id: int) -> Sample:
-    sample = await db.get(Sample, sample_id)
-    if sample is None:
-        raise HTTPException(status_code=404, detail="Sample not found")
-    return sample
+async def _one(db: AsyncSession, sample_id: int, user: User, need: str = "view") -> Sample:
+    """The sample, 404 if there's none, 403 if `user` lacks `need` (view, edit, owner) on it, as on its page."""
+    return await load_sample(db, sample_id, user, need)
 
 
 @router.post("/samples/{sample_id}/condition")
 async def set_condition(request: Request, sample_id: int, condition: str = Form(""), condition_on: str = Form(""),
                         condition_note: str = Form(""), db: AsyncSession = Depends(get_db),
-                        user: User = Depends(require_api_admin)):
+                        user: User = Depends(scope("samples", "write"))):
     """Mark the sample missing or destroyed (since `condition_on`, YYYY-MM-DD, default today; why), or
-    there again (`condition` empty), as the sample page does."""
-    sample = await _one(db, sample_id)
+    there again (`condition` empty), as the sample page does (anyone who can edit it)."""
+    sample = await _one(db, sample_id, user, "edit")
     condition = condition.strip() or None
     if condition is not None and condition not in SAMPLE_CONDITIONS:
         raise HTTPException(status_code=400, detail=f"condition is one of {', '.join(SAMPLE_CONDITIONS)}, or empty")
@@ -158,11 +164,11 @@ async def set_condition(request: Request, sample_id: int, condition: str = Form(
 
 @router.post("/samples/{sample_id}/delete")
 async def delete_sample(request: Request, sample_id: int, confirm: str = Form(""), db: AsyncSession = Depends(get_db),
-                        user: User = Depends(require_api_admin)):
-    """Delete a sample, as its page does: its files go to the trash (unless shared); its ID is
-    free again (only recoded IDs stay reserved). Refused while pieces cut from it are left (delete
-    them first). `confirm` must be its ID."""
-    sample = await _one(db, sample_id)
+                        user: User = Depends(scope("samples", "write", delete=True))):
+    """Delete a sample, as its page does (its owner, a coordinator of the owner's team, an admin): its
+    files go to the trash (unless shared); its ID is free again (only recoded IDs stay reserved). Refused
+    while pieces cut from it are left (delete them first). `confirm` must be its ID."""
+    sample = await _one(db, sample_id, user, "owner")
     if confirm != (sample.code or ""):
         raise HTTPException(status_code=400, detail=f"Send confirm={sample.code} to delete {sample.code}.")
     pieces = await pieces_of(db, sample_id)
@@ -177,15 +183,19 @@ async def delete_sample(request: Request, sample_id: int, confirm: str = Form(""
 @router.post("/samples/{sample_id}/files")
 async def upload_files(sample_id: int, entity_type: str = Form("sample"), entity_id: int | None = Form(None),
                        photos: list[UploadFile | str] = File([]), files: list[UploadFile | str] = File([]),
-                       db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+                       db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples", "write"))):
     """Attach `files` (kept as they are) and `photos` (may be downscaled) to the sample, or to one of its
-    entries (`entity_type` step / analysis, `entity_id` its id, from the sample's record), as its page does."""
-    await _one(db, sample_id)
+    entries (`entity_type` step / analysis, `entity_id` its id, from the sample's record), as its page does:
+    if you can edit the sample, or (an entry's files) performed or proposed that entry."""
+    sample = await _one(db, sample_id, user, "summary")
     entity_id = sample_id if entity_type == "sample" else entity_id
     if entity_id is None:
         raise HTTPException(status_code=400, detail="entity_id is the step's or analysis' id")
     if await file_routes._entity_sample_id(db, entity_type, entity_id) != sample_id:
         raise HTTPException(status_code=400, detail="That entry isn't on this sample")
+    entry = await db.get(file_routes.ENTITY_MODELS[entity_type], entity_id) if entity_type != "sample" else None
+    if not (can_edit_entry(user, sample, entry) if entry is not None else can_edit(user, sample)):
+        raise HTTPException(status_code=403, detail="You can't add files here.")
     photos, files = chosen_files(photos), chosen_files(files)
     if not photos and not files:
         raise HTTPException(status_code=400, detail="Send the files as 'files' (or 'photos')")
@@ -207,13 +217,15 @@ async def upload_files(sample_id: int, entity_type: str = Form("sample"), entity
 # ── Manifesto (sleeve sheet) ─────────────────────────────────────────────────
 
 @router.get("/manifesto")
-async def manifesto(ids: list[int] = Query([]), title: str = "", db: AsyncSession = Depends(get_db)):
+async def manifesto(ids: list[int] = Query([]), title: str = "", db: AsyncSession = Depends(get_db),
+                    user: User = Depends(scope("samples"))):
     """The link to the manifesto of these samples, to open (logged in) and print or save as PDF.
     The sheet is laid out by the browser, so the API hands back the link."""
     ids = list(dict.fromkeys(ids))
     if not ids:
         raise HTTPException(status_code=400, detail="Give the samples as ids=1&ids=2…")
-    found = {s.id: s for s in (await db.execute(select(Sample).where(Sample.id.in_(ids)))).scalars()}
+    found = {s.id: s for s in (await db.execute(select(Sample).where(Sample.id.in_(ids)))).scalars()
+             if can_view(user, s)}
     missing = [i for i in ids if i not in found]
     if missing:
         raise HTTPException(status_code=404, detail=f"No sample with id {', '.join(map(str, missing))}")
@@ -227,7 +239,7 @@ async def manifesto(ids: list[int] = Query([]), title: str = "", db: AsyncSessio
 # ── Import ───────────────────────────────────────────────────────────────────
 
 @router.get("/import/guide", response_class=PlainTextResponse)
-async def import_guide(db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+async def import_guide(db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples"))):
     """How to write the import files, with this logbook's types, parameter keys and substrates."""
     return PlainTextResponse(await guide(db, user), media_type="text/markdown; charset=utf-8")
 
@@ -252,7 +264,7 @@ def _token_prefix(user: User) -> str:
 @router.post("/import/check")
 async def check_import(request: Request, files: list[UploadFile | str] = File([]), update: bool = Form(True),
                        new: list[str] = Form([]), db: AsyncSession = Depends(get_db),
-                       user: User = Depends(require_api_admin)):
+                       user: User = Depends(scope("samples", "write"))):
     """A dry run: what the files would create or change, nothing saved. Samples already here
     are compared (`update`, on by default); keys in `new` ("f0"…) are made as new samples
     instead. Returns a `token` to import with, if nothing is wrong. Keep the upload for a day."""
@@ -278,7 +290,7 @@ async def check_import(request: Request, files: list[UploadFile | str] = File([]
 @router.post("/import/{token}")
 async def do_import(request: Request, token: str, update: bool = Form(True), change: list[str] = Form([]),
                     new: list[str] = Form([]), db: AsyncSession = Depends(get_db),
-                    user: User = Depends(require_api_admin)):
+                    user: User = Depends(scope("samples", "write"))):
     """Import a checked upload. `change` lists the ids of the changes to make to samples
     already here (from the check; none ticked, none made); `new` as for the check."""
     folder = import_routes._folder(token)
@@ -302,7 +314,7 @@ async def do_import(request: Request, token: str, update: bool = Form(True), cha
 # ── Approvals ────────────────────────────────────────────────────────────────
 
 @router.get("/approvals")
-async def approvals_inbox(db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+async def approvals_inbox(db: AsyncSession = Depends(get_db), user: User = Depends(scope("approvals"))):
     """Entries proposed by teammates and requests for access, waiting for a decision."""
     entries, requests = await approvals.to_decide(db, user)
     out = []
@@ -323,7 +335,7 @@ async def approvals_inbox(db: AsyncSession = Depends(get_db), user: User = Depen
 
 @router.post("/approvals/entries/{kind}/{entry_id}/approve")
 async def approve_entry(request: Request, kind: str, entry_id: int, db: AsyncSession = Depends(get_db),
-                        user: User = Depends(require_api_admin)):
+                        user: User = Depends(scope("approvals", "write"))):
     name, sample, proposer = await approvals.approve_entry(db, user, kind, entry_id, note=via_api(request))
     await approvals.tell_decision(request, proposer, user, sample, name, True)
     return {"ok": True, "approved": name, "sample": sample.code}
@@ -331,7 +343,7 @@ async def approve_entry(request: Request, kind: str, entry_id: int, db: AsyncSes
 
 @router.post("/approvals/entries/{kind}/{entry_id}/reject")
 async def reject_entry(request: Request, kind: str, entry_id: int, db: AsyncSession = Depends(get_db),
-                       user: User = Depends(require_api_admin)):
+                       user: User = Depends(scope("approvals", "write"))):
     name, sample, proposer, is_author = await approvals.reject_entry(db, user, kind, entry_id, note=via_api(request))
     if not is_author:
         await approvals.tell_decision(request, proposer, user, sample, name, False)
@@ -340,7 +352,7 @@ async def reject_entry(request: Request, kind: str, entry_id: int, db: AsyncSess
 
 @router.post("/approvals/requests/{request_id}/approve")
 async def approve_request(request: Request, request_id: int, db: AsyncSession = Depends(get_db),
-                          user: User = Depends(require_api_admin)):
+                          user: User = Depends(scope("approvals", "write"))):
     req = await approvals.approve_request(db, user, request_id, note=via_api(request))
     what = "edit access" if req.level == "edit" else "view access"
     await approvals.tell_decision(request, req.user, user, req.sample, what, True)
@@ -349,7 +361,7 @@ async def approve_request(request: Request, request_id: int, db: AsyncSession = 
 
 @router.post("/approvals/requests/{request_id}/deny")
 async def deny_request(request: Request, request_id: int, db: AsyncSession = Depends(get_db),
-                       user: User = Depends(require_api_admin)):
+                       user: User = Depends(scope("approvals", "write"))):
     req, _ = await approvals.deny_request(db, user, request_id, note=via_api(request), allow_requester=False)
     what = "edit access" if req.level == "edit" else "view access"
     await approvals.tell_decision(request, req.user, user, req.sample, what, False)
@@ -368,12 +380,16 @@ def _opportunity(o: Opportunity) -> dict:
 
 
 @router.get("/opportunities")
-async def list_opportunities(status: str = "pending", db: AsyncSession = Depends(get_db)):
-    """Opportunities by status: pending (the review queue), published or dismissed."""
+async def list_opportunities(status: str = "pending", db: AsyncSession = Depends(get_db),
+                             user: User = Depends(scope("opportunities"))):
+    """Opportunities by status: pending (the review queue), published or dismissed. Someone who isn't
+    a reviewer sees the published ones, and of the others only those they added."""
     if status not in ("pending", "published", "dismissed"):
         raise HTTPException(status_code=400, detail="status is pending, published or dismissed")
-    found = (await db.execute(select(Opportunity).where(Opportunity.status == status)
-                              .order_by(Opportunity.id.desc()))).scalars()
+    query = select(Opportunity).where(Opportunity.status == status)
+    if status != "published" and not user.can_review_opportunities:
+        query = query.where(Opportunity.added_by_id == user.id)
+    found = (await db.execute(query.order_by(Opportunity.id.desc()))).scalars()
     return {"opportunities": [_opportunity(o) for o in found]}
 
 
@@ -389,11 +405,12 @@ OPPORTUNITY_TEXT = ("title", "organiser", "url", "location", "funding", "descrip
 
 
 @router.post("/opportunities")
-async def add_opportunity(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
-    """A new opportunity, as an admin adds one on the page: `title` (needed), `url`, `kind` (one of
+async def add_opportunity(request: Request, db: AsyncSession = Depends(get_db),
+                          user: User = Depends(scope("opportunities", "write"))):
+    """A new opportunity, as one is added on the page: `title` (needed), `url`, `kind` (one of
     OPPORTUNITY_KINDS; default other), `organiser`, `deadline`, `starts_on`, `ends_on` (YYYY-MM-DD),
     `location`, `funding`, `description` (Markdown), `audience` and `fields` (comma-separated keys), `tags`.
-    Published at once unless `publish=false` (then it waits for review). A link already here is refused
+    A reviewer's is published at once unless `publish=false`; anyone else's waits for review. A link already here is refused
     (409) unless `duplicate_ok=true`."""
     form = await request.form()
     kind = str(form.get("kind") or "other")
@@ -410,7 +427,7 @@ async def add_opportunity(request: Request, db: AsyncSession = Depends(get_db), 
     if str(form.get("duplicate_ok") or "").lower() != "true" and (taken := await opps.link_taken(db, o.url)):
         raise HTTPException(status_code=409, detail=f"This link is already here: {taken.title} (id {taken.id}).")
     db.add(o)
-    if str(form.get("publish") or "true").lower() != "false":
+    if user.can_review_opportunities and str(form.get("publish") or "true").lower() != "false":
         opportunity_routes._publish(db, user, o, note=via_api(request))
     await db.commit()
     await db.refresh(o)
@@ -418,14 +435,17 @@ async def add_opportunity(request: Request, db: AsyncSession = Depends(get_db), 
 
 
 @router.post("/opportunities/{opportunity_id}")
-async def edit_opportunity(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db)):
+async def edit_opportunity(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
+                           user: User = Depends(scope("opportunities", "write"))):
     """Change what is sent, as on the form: `title`, `url`, `kind` (one of OPPORTUNITY_KINDS),
     `organiser`, `deadline` / `starts_on` / `ends_on` (YYYY-MM-DD), `location`, `funding`,
     `description` (Markdown), `audience` and `fields` (comma-separated keys: several may apply),
     `tags` (comma-separated). Each one sent replaces what was there (empty clears it, but a title
     is needed); what isn't sent stays. A link another opportunity has is refused (409) unless
-    `duplicate_ok=true`."""
+    `duplicate_ok=true`. Reviewers can change any; others only their own while it waits for review."""
     o = await opportunity_routes._get(db, opportunity_id)
+    if not opportunity_routes.can_edit(user, o):
+        raise HTTPException(status_code=403, detail="Only the reviewers, or whoever added it while it waits, can change it.")
     form = await request.form()
     values = opportunity_routes._values(o)
     values.update({k: str(form[k]) for k in OPPORTUNITY_TEXT if k in form})
@@ -455,7 +475,9 @@ async def edit_opportunity(request: Request, opportunity_id: int, db: AsyncSessi
 
 @router.post("/opportunities/{opportunity_id}/publish")
 async def publish_opportunity(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
-                              user: User = Depends(require_api_admin)):
+                              user: User = Depends(scope("opportunities", "write"))):
+    """Publish it (reviewers only)."""
+    _reviewer(user)
     o = await opportunity_routes._get(db, opportunity_id)
     if o.from_newsletter:
         raise HTTPException(status_code=400, detail="A newsletter isn't published as it is: make opportunities from it.")
@@ -466,11 +488,18 @@ async def publish_opportunity(request: Request, opportunity_id: int, db: AsyncSe
 
 @router.post("/opportunities/{opportunity_id}/dismiss")
 async def dismiss_opportunity(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
-                              user: User = Depends(require_api_admin)):
+                              user: User = Depends(scope("opportunities", "write"))):
+    """Dismiss it (reviewers only)."""
+    _reviewer(user)
     o = await opportunity_routes._get(db, opportunity_id)
     opportunity_routes._dismiss(db, user, o, note=via_api(request))
     await db.commit()
     return {"ok": True, "dismissed": o.title}
+
+
+def _reviewer(user: User) -> None:
+    if not user.can_review_opportunities:
+        raise HTTPException(status_code=403, detail="Only the opportunity reviewers can do this.")
 
 
 def _opportunity_source(source: OpportunitySource, published: int = 0) -> dict:
@@ -480,7 +509,7 @@ def _opportunity_source(source: OpportunitySource, published: int = 0) -> dict:
 
 
 @router.get("/opportunity-sources")
-async def list_opportunity_sources(db: AsyncSession = Depends(get_db)):
+async def list_opportunity_sources(db: AsyncSession = Depends(get_db), user: User = Depends(scope("admin"))):
     """Where the logbook looks for opportunities, with each one's last error and how many it found were published."""
     sources = (await db.execute(select(OpportunitySource).order_by(OpportunitySource.name))).scalars().all()
     published = dict((await db.execute(select(Opportunity.source_id, func.count())
@@ -490,7 +519,7 @@ async def list_opportunity_sources(db: AsyncSession = Depends(get_db)):
 
 @router.post("/opportunity-sources/{source_id}")
 async def set_opportunity_source(request: Request, source_id: int, active: bool = Form(...),
-                                 db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+                                 db: AsyncSession = Depends(get_db), user: User = Depends(scope("admin", "write"))):
     """Turn a source off (`active=false`: no longer checked, what it found stays) or back on."""
     source = await opportunity_routes._source(db, source_id)
     if source.active != active:
@@ -528,17 +557,19 @@ def _team(team: Team | None) -> dict | None:
 
 
 @router.get("/users")
-async def list_users(db: AsyncSession = Depends(get_db)):
-    """Everyone with an account: initials (the start of their sample IDs; none: no samples of their own), teams."""
+async def list_users(db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples"))):
+    """Everyone with an account (to share with, hand over to, name as performer): initials (the start of
+    their sample IDs; none: no samples of their own), teams. Only admins also get e-mails and who is admin."""
     users = (await db.execute(select(User).options(selectinload(User.memberships).selectinload(TeamMember.team))
                               .order_by(User.username))).scalars().all()
-    return {"users": [_person(u) | {"initials": u.initials, "email": u.email, "is_admin": u.is_admin,
+    return {"users": [_person(u) | {"initials": u.initials,
                                     "teams": [_team(m.team) | {"coordinator": m.is_coordinator} for m in u.memberships]}
+                      | ({"email": u.email, "is_admin": u.is_admin} if user.is_admin else {})
                       for u in users]}
 
 
 @router.get("/teams")
-async def list_teams(db: AsyncSession = Depends(get_db)):
+async def list_teams(db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples"))):
     """The teams with their members and coordinators, and the ID prefix of samples the team owns."""
     teams = (await db.execute(select(Team).options(selectinload(Team.members)).order_by(Team.name))).scalars().all()
     return {"teams": [_team(t) | {"id_prefix": team_prefix(t),
@@ -547,13 +578,6 @@ async def list_teams(db: AsyncSession = Depends(get_db)):
 
 
 # ── Owner, ID, visibility and shares of a sample ─────────────────────────────
-
-async def _sample_or_404(db: AsyncSession, sample_id: int) -> Sample:
-    sample = await db.get(Sample, sample_id)
-    if sample is None:
-        raise HTTPException(status_code=404, detail="Sample not found")
-    return sample
-
 
 def _access(s: Sample) -> dict:
     return {"id": s.id, "code": s.code, "owner": _person(s.owner), "team": _team(s.owner_team),
@@ -596,24 +620,46 @@ def _year(code: str | None) -> int | None:
 
 
 @router.get("/samples/{sample_id}/access")
-async def sample_access(sample_id: int, db: AsyncSession = Depends(get_db)):
+async def sample_access(sample_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples"))):
     """Who owns the sample (a person or a team), its visibility and who it is shared with."""
-    return _access(await _sample_or_404(db, sample_id))
+    return _access(await _one(db, sample_id, user))
 
 
 @router.post("/samples/{sample_id}/owner")
 async def hand_over(request: Request, sample_id: int, user: str = Form(""), team: str = Form(""),
                     pieces: bool = Form(False), new_id: bool = Form(False, alias="recode"),
-                    db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
-    """Give the sample to `user` (id or username) or to `team` (id or name), at once, as an admin does
-    on the page (no confirmation asked); logged. `pieces=true`: the pieces cut from it too. `recode=true`:
-    also a new ID under the new owner's initials (or the team's prefix), same year; the old one stays
-    reserved, and the pieces follow (ABC-2026-004-A)."""
+                    db: AsyncSession = Depends(get_db), admin: User = Depends(scope("samples", "write"))):
+    """Give the sample to `user` (id or username) or to `team` (id or name), as the sample page does: an
+    admin's goes at once and is logged; an owner's (or a team member's, for a team's sample) waits for the
+    new owner to confirm, and they keep edit access meanwhile; a coordinator of the owner's team can give
+    it to someone in their team, at once. Only admins give samples to a team, hand over pieces with it
+    (`pieces=true`) or give it a new ID (`recode=true`: under the new owner's initials, or the team's
+    prefix, same year; the old one stays reserved, and the pieces follow, ABC-2026-004-A)."""
     if bool(user.strip()) == bool(team.strip()):
         raise HTTPException(status_code=400, detail="Give the new owner as user (an id or username) or as team (an id or name).")
-    sample = await _sample_or_404(db, sample_id)
+    sample = await _one(db, sample_id, admin, "owner")
     new_user = await _find_user(db, user) if user.strip() else None
     new_team = await _find_team(db, team) if team.strip() else None
+    if not admin.is_admin:
+        if new_team is not None or pieces or new_id:
+            need_admin(admin)
+        was_owner = sample.owner_id == admin.id or in_owner_team(admin, sample)
+        team_admin = is_coordinator_of(admin, sample)
+        if not (was_owner or (team_admin and coordinates_user(admin, new_user))):
+            raise HTTPException(status_code=403, detail="You can't give this sample to them.")
+        if new_user.id == sample.owner_id:
+            raise HTTPException(status_code=400, detail=f"{new_user.display_name} already owns {sample.title}.")
+        before = sample.researcher or "—"
+        direct = team_admin and not was_owner
+        pending = _hand_over(sample, new_user.id, admin.id, direct)
+        if direct:
+            log_activity(db, admin, "sample_owner", sample.title, new_user,
+                         via_api(request, f"{before} → {new_user.display_name}"))
+        await db.commit()
+        if pending:
+            await _ask_to_confirm(request, admin.display_name, new_user.display_name, new_user.email, [sample])
+        await db.refresh(sample)
+        return {"samples": [_access(sample)], "recoded": None, "waiting_for_confirmation": pending}
     name = new_user.display_name if new_user else f"the {new_team.name} team"
     new_code = None
     if new_id:
@@ -639,16 +685,16 @@ async def hand_over(request: Request, sample_id: int, user: str = Form(""), team
     recoded = await _recode(request, db, admin, sample, new_code) if new_code else None
     for s in moved:
         await db.refresh(s)
-    return {"samples": [_access(s) for s in moved], "recoded": recoded}
+    return {"samples": [_access(s) for s in moved], "recoded": recoded, "waiting_for_confirmation": False}
 
 
 @router.post("/samples/{sample_id}/recode")
 async def recode_sample(request: Request, sample_id: int, code: str = Form(""), prefix: str = Form(""),
-                        db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
+                        db: AsyncSession = Depends(get_db), admin: User = Depends(scope("admin", "write"))):
     """A new ID: `code` as given (ABC-2026-012), or the next free number under `prefix` (a person's
     initials, a project's code or a team's prefix) in the sample's year. Its pieces and folders follow;
     the old ID stays reserved. A piece can't be recoded on its own (recode the sample it was cut from)."""
-    sample = await _sample_or_404(db, sample_id)
+    sample = await _one(db, sample_id, admin)
     code, prefix = code.strip().upper(), prefix.strip().upper()
     if bool(code) == bool(prefix):
         raise HTTPException(status_code=400, detail="Give the new ID as code, or a prefix to number it under.")
@@ -659,11 +705,11 @@ async def recode_sample(request: Request, sample_id: int, code: str = Form(""), 
 
 @router.post("/samples/{sample_id}/visibility")
 async def set_visibility(request: Request, sample_id: int, visibility: str = Form(...),
-                         db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
-    """personal, team or public."""
+                         db: AsyncSession = Depends(get_db), admin: User = Depends(scope("samples", "write"))):
+    """personal, team or public (its owner, a coordinator of the owner's team, an admin)."""
     if visibility not in VISIBILITY:
         raise HTTPException(status_code=400, detail=f"visibility is one of: {', '.join(VISIBILITY)}")
-    sample = await _sample_or_404(db, sample_id)
+    sample = await _one(db, sample_id, admin, "owner")
     if sample.visibility != visibility:
         log_activity(db, admin, "sample_visibility", sample.title, sample.owner_id,
                      via_api(request, f"{sample.visibility} → {visibility}"))
@@ -674,11 +720,12 @@ async def set_visibility(request: Request, sample_id: int, visibility: str = For
 
 @router.post("/samples/{sample_id}/shares")
 async def share_sample(request: Request, sample_id: int, user: str = Form(...), access: str = Form("view"),
-                       db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
-    """Share it with `user` (id or username), `access` view or edit (replacing what they had)."""
+                       db: AsyncSession = Depends(get_db), admin: User = Depends(scope("samples", "write"))):
+    """Share it with `user` (id or username), `access` view or edit (replacing what they had); as its page,
+    for its owner, a coordinator of the owner's team, an admin."""
     if access not in ("view", "edit"):
         raise HTTPException(status_code=400, detail="access is view or edit")
-    sample = await _sample_or_404(db, sample_id)
+    sample = await _one(db, sample_id, admin, "owner")
     target = await _find_user(db, user)
     if target.id == sample.owner_id:
         raise HTTPException(status_code=400, detail=f"{target.display_name} owns {sample.title}.")
@@ -691,9 +738,9 @@ async def share_sample(request: Request, sample_id: int, user: str = Form(...), 
 
 @router.post("/samples/{sample_id}/shares/{user}/delete")
 async def unshare_sample(request: Request, sample_id: int, user: str, db: AsyncSession = Depends(get_db),
-                         admin: User = Depends(require_api_admin)):
+                         admin: User = Depends(scope("samples", "write"))):
     """Stop sharing it with `user` (id or username)."""
-    sample = await _sample_or_404(db, sample_id)
+    sample = await _one(db, sample_id, admin, "owner")
     target = await _find_user(db, user)
     share = next((sh for sh in sample.shares if sh.user_id == target.id), None)
     if share is None:
@@ -708,7 +755,8 @@ async def unshare_sample(request: Request, sample_id: int, user: str, db: AsyncS
 
 @router.get("/activity")
 async def activity(action: str = "", target: str = "", actor: str = "", since: str = "", until: str = "",
-                   limit: int = Query(100, ge=1, le=1000), db: AsyncSession = Depends(get_db)):
+                   limit: int = Query(100, ge=1, le=1000), db: AsyncSession = Depends(get_db),
+                   user: User = Depends(scope("admin"))):
     """The activity log, newest first: `action` (a key, e.g. sample_owner), `target` (text in it, e.g. a
     sample ID), `actor` (id or username), `since` / `until` (YYYY-MM-DD, both days included)."""
     query = select(ActivityLog)
@@ -735,11 +783,9 @@ async def activity(action: str = "", target: str = "", actor: str = "", since: s
 
 # ── Studies ──────────────────────────────────────────────────────────────────
 
-async def _study(db: AsyncSession, study_id: int) -> Study:
-    study = await db.get(Study, study_id)
-    if study is None:
-        raise HTTPException(status_code=404, detail="Study not found")
-    return study
+async def _study(db: AsyncSession, study_id: int, user: User, need: str = "view") -> Study:
+    """The study, 404 if there's none, 403 if `user` can't see it (need "view") or isn't a co-owner ("owner")."""
+    return await load_study(db, study_id, user, need)
 
 
 async def _study_record(db: AsyncSession, study_id: int) -> dict:
@@ -768,29 +814,34 @@ def _study_fields(study: Study, title, description, repo_url, visibility, status
 
 
 @router.get("/studies")
-async def list_studies(db: AsyncSession = Depends(get_db)):
-    """Every study: title, status, visibility, co-owners and samples (the whole record at /studies/{id})."""
-    studies = (await db.execute(select(Study).order_by(Study.title))).scalars().all()
+async def list_studies(db: AsyncSession = Depends(get_db), user: User = Depends(scope("studies"))):
+    """The studies you can see: title, status, visibility, co-owners and samples (those you can see; the
+    whole record at /studies/{id})."""
+    studies = await visible_studies(db, user)
     return {"studies": [{"id": st.id, "title": st.title, "status": st.status, "visibility": st.visibility,
                          "owners": [_person(o.user) for o in st.owners],
-                         "samples": [l.sample.code for l in st.sample_links if l.sample is not None]} for st in studies]}
+                         "samples": [l.sample.code for l in st.sample_links
+                                     if l.sample is not None and can_view(user, l.sample)]} for st in studies]}
 
 
 @router.get("/studies/{study_id}")
-async def get_study(study_id: int, db: AsyncSession = Depends(get_db)):
+async def get_study(study_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(scope("studies"))):
     """The study's whole record: the same document as its study.json."""
-    await _study(db, study_id)
+    await _study(db, study_id, user)
     return await _study_record(db, study_id)
 
 
 @router.post("/studies")
 async def create_study(title: str = Form(...), description: str = Form(""), repo_url: str = Form(""),
                        visibility: str = Form("team"), status: str = Form("ongoing"), owners: str = Form(""),
-                       db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
-    """A new study; `owners`: its co-owners, comma-separated ids or usernames (none: the key's admin)."""
+                       db: AsyncSession = Depends(get_db), admin: User = Depends(scope("studies", "write"))):
+    """A new study; `owners`: its co-owners, comma-separated ids or usernames (none: the key's owner).
+    Someone who isn't an admin is always one of them."""
     study = Study(created_by_id=admin.id)
     _study_fields(study, title, description, repo_url, visibility, status)
     people = [await _find_user(db, x) for x in owners.split(",") if x.strip()] or [admin]
+    if not admin.is_admin and admin.id not in {p.id for p in people}:
+        people.insert(0, admin)
     study.owners = [StudyOwner(user_id=uid) for uid in dict.fromkeys(p.id for p in people)]
     db.add(study)
     await db.commit()
@@ -800,9 +851,11 @@ async def create_study(title: str = Form(...), description: str = Form(""), repo
 @router.post("/studies/{study_id}")
 async def edit_study(study_id: int, title: str | None = Form(None), description: str | None = Form(None),
                      repo_url: str | None = Form(None), visibility: str | None = Form(None),
-                     status: str | None = Form(None), db: AsyncSession = Depends(get_db)):
-    """Change what is sent (title, description, repo_url, visibility, status: todo / ongoing / concluded)."""
-    study = await _study(db, study_id)
+                     status: str | None = Form(None), db: AsyncSession = Depends(get_db),
+                     user: User = Depends(scope("studies", "write"))):
+    """Change what is sent (title, description, repo_url, visibility, status: todo / ongoing / concluded).
+    Co-owners (and admins) only, as on the page."""
+    study = await _study(db, study_id, user, "owner")
     _study_fields(study, title, description, repo_url, visibility, status)
     await db.commit()
     return await _study_record(db, study_id)
@@ -810,9 +863,9 @@ async def edit_study(study_id: int, title: str | None = Form(None), description:
 
 @router.post("/studies/{study_id}/delete")
 async def delete_study(request: Request, study_id: int, confirm: str = Form(""), db: AsyncSession = Depends(get_db),
-                       admin: User = Depends(require_api_admin)):
+                       admin: User = Depends(scope("studies", "write", delete=True))):
     """Delete the study with its notes, references and files (its samples stay). Send confirm=<its id>."""
-    study = await _study(db, study_id)
+    study = await _study(db, study_id, admin, "owner")
     if confirm.strip() != str(study.id):
         raise HTTPException(status_code=400, detail=f"Send confirm={study.id} to delete the study '{study.title}'.")
     await study_routes.delete_study(request, study_id, db, admin)
@@ -821,16 +874,17 @@ async def delete_study(request: Request, study_id: int, confirm: str = Form(""),
 
 @router.post("/studies/{study_id}/samples")
 async def add_study_samples(study_id: int, samples: str = Form(...), db: AsyncSession = Depends(get_db),
-                            admin: User = Depends(require_api_admin)):
-    """Add samples, comma-separated ids or IDs (codes); those already in are skipped."""
-    study = await _study(db, study_id)
+                            admin: User = Depends(scope("studies", "write"))):
+    """Add samples, comma-separated ids or IDs (codes); those already in are skipped, those you can't see
+    are not found. Co-owners only."""
+    study = await _study(db, study_id, admin, "owner")
     taken = {l.sample_id for l in study.sample_links}
     added, already, missing = [], [], []
     for ref in (x.strip() for x in samples.split(",")):
         if not ref:
             continue
         sample = await db.get(Sample, int(ref)) if ref.isdigit() else await study_routes._sample_by_code(db, ref)
-        if sample is None:
+        if sample is None or not can_view(admin, sample):
             missing.append(ref)
         elif sample.id in taken:
             already.append(sample.title)
@@ -843,9 +897,10 @@ async def add_study_samples(study_id: int, samples: str = Form(...), db: AsyncSe
 
 
 @router.post("/studies/{study_id}/samples/{sample_id}/delete")
-async def remove_study_sample(study_id: int, sample_id: int, db: AsyncSession = Depends(get_db)):
-    """Take a sample out of the study (the sample stays)."""
-    study = await _study(db, study_id)
+async def remove_study_sample(study_id: int, sample_id: int, db: AsyncSession = Depends(get_db),
+                              user: User = Depends(scope("studies", "write"))):
+    """Take a sample out of the study (the sample stays). Co-owners only."""
+    study = await _study(db, study_id, user, "owner")
     link = next((l for l in study.sample_links if l.sample_id == sample_id), None)
     if link is None:
         raise HTTPException(status_code=404, detail="That sample isn't in this study.")
@@ -855,9 +910,10 @@ async def remove_study_sample(study_id: int, sample_id: int, db: AsyncSession = 
 
 
 @router.post("/studies/{study_id}/owners")
-async def add_study_owner(study_id: int, user: str = Form(...), db: AsyncSession = Depends(get_db)):
-    """Make `user` (id or username) a co-owner."""
-    study = await _study(db, study_id)
+async def add_study_owner(study_id: int, user: str = Form(...), db: AsyncSession = Depends(get_db),
+                          me: User = Depends(scope("studies", "write"))):
+    """Make `user` (id or username) a co-owner. Co-owners only."""
+    study = await _study(db, study_id, me, "owner")
     person = await _find_user(db, user)
     if all(o.user_id != person.id for o in study.owners):
         study.owners.append(StudyOwner(user_id=person.id))
@@ -866,9 +922,10 @@ async def add_study_owner(study_id: int, user: str = Form(...), db: AsyncSession
 
 
 @router.post("/studies/{study_id}/owners/{user}/delete")
-async def remove_study_owner(study_id: int, user: str, db: AsyncSession = Depends(get_db)):
-    """`user` (id or username) is no longer a co-owner; a study keeps at least one."""
-    study = await _study(db, study_id)
+async def remove_study_owner(study_id: int, user: str, db: AsyncSession = Depends(get_db),
+                             me: User = Depends(scope("studies", "write"))):
+    """`user` (id or username) is no longer a co-owner; a study keeps at least one. Co-owners only."""
+    study = await _study(db, study_id, me, "owner")
     person = await _find_user(db, user)
     owner = next((o for o in study.owners if o.user_id == person.id), None)
     if owner is None:
@@ -902,11 +959,11 @@ def _about(note: StudyNote) -> str:
 async def add_study_note(request: Request, study_id: int, noted_on: str = Form(""), title: str = Form(""),
                          text: str = Form(""), about: str = Form(""),
                          photos: list[UploadFile | str] = File([]), files: list[UploadFile | str] = File([]),
-                         db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
-    """A note: `noted_on` (YYYY-MM-DD; placed in date order), `title`, `text` (Markdown; a photo sent as
+                         db: AsyncSession = Depends(get_db), admin: User = Depends(scope("studies", "write"))):
+    """A note (co-owners only): `noted_on` (YYYY-MM-DD; placed in date order), `title`, `text` (Markdown; a photo sent as
     `photos` is shown where the text has ![alt](pasted:<its file name>)), `about`: sample:<id>, step:<id>,
     analysis:<id> (of the study's samples or their pieces) or reference:<id>; files as `photos` / `files`."""
-    study = await _study(db, study_id)
+    study = await _study(db, study_id, admin, "owner")
     if noted_on.strip() and parse_date(noted_on) is None:
         raise HTTPException(status_code=400, detail="noted_on is a date as YYYY-MM-DD")
     if not (title.strip() or text.strip() or chosen_files(photos) or chosen_files(files)):
@@ -926,9 +983,9 @@ async def add_study_note(request: Request, study_id: int, noted_on: str = Form("
 async def edit_study_note(request: Request, study_id: int, note_id: int, noted_on: str | None = Form(None),
                           title: str | None = Form(None), text: str | None = Form(None), about: str | None = Form(None),
                           photos: list[UploadFile | str] = File([]), files: list[UploadFile | str] = File([]),
-                          db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
-    """Change what is sent (as for a new note; empty clears it) and add any files sent."""
-    study = await _study(db, study_id)
+                          db: AsyncSession = Depends(get_db), admin: User = Depends(scope("studies", "write"))):
+    """Change what is sent (as for a new note; empty clears it) and add any files sent. Co-owners only."""
+    study = await _study(db, study_id, admin, "owner")
     note = await _note_or_404(db, study, note_id)
     if noted_on and noted_on.strip() and parse_date(noted_on) is None:
         raise HTTPException(status_code=400, detail="noted_on is a date as YYYY-MM-DD")
@@ -942,9 +999,9 @@ async def edit_study_note(request: Request, study_id: int, note_id: int, noted_o
 
 @router.post("/studies/{study_id}/notes/{note_id}/delete")
 async def delete_study_note(study_id: int, note_id: int, db: AsyncSession = Depends(get_db),
-                            admin: User = Depends(require_api_admin)):
-    """Delete the note and its files."""
-    study = await _study(db, study_id)
+                            admin: User = Depends(scope("studies", "write", delete=True))):
+    """Delete the note and its files. Co-owners only."""
+    study = await _study(db, study_id, admin, "owner")
     await _note_or_404(db, study, note_id)
     await study_routes.delete_note(study_id, note_id, db, admin)
     return {"ok": True}
@@ -953,7 +1010,7 @@ async def delete_study_note(study_id: int, note_id: int, db: AsyncSession = Depe
 # ── Dropdown lists ───────────────────────────────────────────────────────────
 
 @router.get("/lists")
-async def dropdown_lists(db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+async def dropdown_lists(db: AsyncSession = Depends(get_db), user: User = Depends(scope("catalogue"))):
     """Every shared dropdown list (machines, targets, ions, places…): its fields and its values, with how many
     entries (or samples, for film material) use each."""
     return {"lists": [{"name": info.name,
@@ -965,7 +1022,7 @@ async def dropdown_lists(db: AsyncSession = Depends(get_db), user: User = Depend
 
 @router.post("/lists/{list_name}/rename")
 async def rename_list_value(request: Request, list_name: str, value: str = Form(...), new: str = Form(...),
-                            db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+                            db: AsyncSession = Depends(get_db), user: User = Depends(scope("admin", "write"))):
     """Rename `value` to `new` everywhere it is used; to another value of the list (any case), merge into it."""
     try:
         done = await list_values.rename(db, list_name, value, new)
@@ -980,7 +1037,7 @@ async def rename_list_value(request: Request, list_name: str, value: str = Form(
 
 @router.post("/lists/{list_name}/remove")
 async def remove_list_value(request: Request, list_name: str, value: str = Form(...),
-                            db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+                            db: AsyncSession = Depends(get_db), user: User = Depends(scope("admin", "write", delete=True))):
     """Take an unused value off its list (a used one must be renamed into another instead)."""
     try:
         await list_values.remove(db, list_name, value)

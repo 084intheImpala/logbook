@@ -1,4 +1,4 @@
-"""The admin API (see backend/routers/api.py for the rules every route follows): people.
+"""The API (see backend/routers/api.py for the rules every route follows): people.
 
 Accounts (create, profile, admin rights, password reset, delete, the admins'
 e-mail to everyone or a team), teams and their members, step and analysis types,
@@ -19,7 +19,7 @@ from starlette.datastructures import MultiDict
 from backend import accounts
 from backend import opportunities as opps
 from backend.activity import log as log_activity
-from backend.api_keys import require_api_admin, via_api
+from backend.api_keys import forbid, require_api_key, scope, via_api
 from backend.config import settings
 from backend.database import get_db
 from backend.inbox import forward_to
@@ -32,7 +32,7 @@ from backend.routers.search import search_csv
 from backend.sample_ids import normalize_initials
 from backend.sample_import import team_prefix
 
-router = APIRouter(prefix="/api/v1", tags=["api"], dependencies=[Depends(require_api_admin)])
+router = APIRouter(prefix="/api/v1", tags=["api"], dependencies=[Depends(require_api_key)])
 
 
 def _english() -> SimpleNamespace:
@@ -70,16 +70,16 @@ async def _account(db: AsyncSession, user_id: int) -> dict:
                          "teams": [_team(m.team) | {"coordinator": m.is_coordinator} for m in u.memberships]}
 
 
-@router.get("/users/{user}")
+@router.get("/users/{user}", dependencies=[Depends(scope("admin", "read"))])
 async def get_user(user: str, db: AsyncSession = Depends(get_db)):
     """One account, by id or username."""
     return await _account(db, (await _find_user(db, user)).id)
 
 
-@router.post("/users")
+@router.post("/users", dependencies=[Depends(scope("admin", "write"))])
 async def create_user(request: Request, username: str = Form(""), name: str = Form(""), email: str = Form(""),
                       initials: str = Form(""), is_admin: str = Form("false"), team: str = Form(""),
-                      db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
+                      db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_key)):
     """A new account, as Configurations → Users & teams makes it: a temporary password emailed with a
     login link, or (email not configured) returned here as `temporary_password`. Without `email`, an
     account nobody logs in to, for someone who has left: it needs `name` and `initials`. `team`: an id
@@ -96,10 +96,10 @@ async def create_user(request: Request, username: str = Form(""), name: str = Fo
             "message": en.session.get("flash"), "warning": en.session.get("flash_error")}
 
 
-@router.post("/users/{user}/profile")
+@router.post("/users/{user}/profile", dependencies=[Depends(scope("admin", "write"))])
 async def edit_user(request: Request, user: str, name: str | None = Form(None), initials: str | None = Form(None),
                     email: str | None = Form(None), db: AsyncSession = Depends(get_db),
-                    admin: User = Depends(require_api_admin)):
+                    admin: User = Depends(require_api_key)):
     """Change someone's `name`, `initials` (checked as on the page; existing sample IDs keep the old
     ones) or `email` (empty: none; not an admin's, nor someone else's). Only what is sent changes."""
     target = await _find_user(db, user)
@@ -127,18 +127,18 @@ async def edit_user(request: Request, user: str, name: str | None = Form(None), 
     return await _account(db, target.id)
 
 
-@router.post("/users/{user}/admin")
+@router.post("/users/{user}/admin", dependencies=[Depends(scope("admin", "write"))])
 async def set_admin(request: Request, user: str, admin: str = Form(...), db: AsyncSession = Depends(get_db),
-                    actor: User = Depends(require_api_admin)):
+                    actor: User = Depends(require_api_key)):
     """Make someone an admin (`admin=true`) or not; not oneself."""
     target = await _find_user(db, user)
     await admin_routes.set_admin(db, actor, target, bool(_yes(admin)), note=via_api(request))
     return await _account(db, target.id)
 
 
-@router.post("/users/{user}/reset-password")
+@router.post("/users/{user}/reset-password", dependencies=[Depends(scope("admin", "write"))])
 async def reset_password(request: Request, user: str, db: AsyncSession = Depends(get_db),
-                         admin: User = Depends(require_api_admin)):
+                         admin: User = Depends(require_api_key)):
     """A new temporary password, emailed with a login link, or (email not configured, or no address)
     returned as `temporary_password`."""
     target = await _find_user(db, user)
@@ -148,9 +148,9 @@ async def reset_password(request: Request, user: str, db: AsyncSession = Depends
             "message": en.session.get("flash"), "warning": en.session.get("flash_error")}
 
 
-@router.post("/users/{user}/delete")
+@router.post("/users/{user}/delete", dependencies=[Depends(scope("admin", "write", delete=True))])
 async def delete_user(request: Request, user: str, confirm: str = Form(""), db: AsyncSession = Depends(get_db),
-                      admin: User = Depends(require_api_admin)):
+                      admin: User = Depends(require_api_key)):
     """Delete an account, as the page does: their samples stay, without an owner (hand them to
     someone with /samples/{id}/owner first if they should have one). `confirm` must be the username."""
     target = await _find_user(db, user)
@@ -161,7 +161,7 @@ async def delete_user(request: Request, user: str, confirm: str = Form(""), db: 
     return {"ok": True, "deleted": confirm, "samples_left_without_owner": owned}
 
 
-@router.post("/messages")
+@router.post("/messages", dependencies=[Depends(scope("admin", "write"))])
 async def send_message(to: str = Form(...), subject: str = Form(""), body: str = Form(""),
                        db: AsyncSession = Depends(get_db)):
     """The admins' e-mail: `to` is "all", "team:<id or name>" or one user (id or username). Each
@@ -194,18 +194,18 @@ async def _team_record(db: AsyncSession, team_id: int) -> dict:
                        "members": [_person(m.user) | {"coordinator": m.is_coordinator} for m in t.members]}
 
 
-@router.post("/teams")
+@router.post("/teams", dependencies=[Depends(scope("admin", "write"))])
 async def create_team(request: Request, name: str = Form(""), db: AsyncSession = Depends(get_db),
-                      admin: User = Depends(require_api_admin)):
+                      admin: User = Depends(require_api_key)):
     team, error = await team_routes.new_team(_english(), db, admin, name, note=via_api(request))
     if error:
         raise HTTPException(status_code=_status(error), detail=error)
     return await _team_record(db, team.id)
 
 
-@router.post("/teams/{team}/rename")
+@router.post("/teams/{team}/rename", dependencies=[Depends(scope("admin", "write"))])
 async def rename_team(request: Request, team: str, name: str = Form(""), db: AsyncSession = Depends(get_db),
-                      admin: User = Depends(require_api_admin)):
+                      admin: User = Depends(require_api_key)):
     found = await _find_team(db, team)
     error = await team_routes.rename(_english(), db, admin, found, name, note=via_api(request))
     if error:
@@ -213,9 +213,9 @@ async def rename_team(request: Request, team: str, name: str = Form(""), db: Asy
     return await _team_record(db, found.id)
 
 
-@router.post("/teams/{team}/delete")
+@router.post("/teams/{team}/delete", dependencies=[Depends(scope("admin", "write", delete=True))])
 async def delete_team(request: Request, team: str, db: AsyncSession = Depends(get_db),
-                      admin: User = Depends(require_api_admin)):
+                      admin: User = Depends(require_api_key)):
     """Members stay users; samples shown to "team" are then seen by their owners' other teams, if any."""
     found = await _find_team(db, team)
     name = found.name
@@ -223,9 +223,9 @@ async def delete_team(request: Request, team: str, db: AsyncSession = Depends(ge
     return {"ok": True, "deleted": name}
 
 
-@router.post("/teams/{team}/members")
+@router.post("/teams/{team}/members", dependencies=[Depends(scope("admin", "write"))])
 async def add_member(request: Request, team: str, user: str = Form(...), coordinator: str | None = Form(None),
-                     db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
+                     db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_key)):
     """Put someone in the team (`coordinator=true` to appoint them too). For a member already in it,
     `coordinator` appoints or removes them as coordinator; not sent, nothing changes."""
     found, person = await _find_team(db, team), await _find_user(db, user)
@@ -233,9 +233,9 @@ async def add_member(request: Request, team: str, user: str = Form(...), coordin
     return await _team_record(db, found.id)
 
 
-@router.post("/teams/{team}/members/{user}/coordinator")
+@router.post("/teams/{team}/members/{user}/coordinator", dependencies=[Depends(scope("admin", "write"))])
 async def set_coordinator(request: Request, team: str, user: str, coordinator: str = Form(...),
-                          db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_admin)):
+                          db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_key)):
     """Appoint a member coordinator (`coordinator=true`) or remove them as one."""
     found, person = await _find_team(db, team), await _find_user(db, user)
     member = await team_routes._member(db, found.id, person.id)
@@ -243,9 +243,9 @@ async def set_coordinator(request: Request, team: str, user: str, coordinator: s
     return await _team_record(db, found.id)
 
 
-@router.post("/teams/{team}/members/{user}/delete")
+@router.post("/teams/{team}/members/{user}/delete", dependencies=[Depends(scope("admin", "write", delete=True))])
 async def remove_member(request: Request, team: str, user: str, db: AsyncSession = Depends(get_db),
-                        admin: User = Depends(require_api_admin)):
+                        admin: User = Depends(require_api_key)):
     found, person = await _find_team(db, team), await _find_user(db, user)
     member = await team_routes._member(db, found.id, person.id)
     await team_routes.drop_member(db, admin, found, member, note=via_api(request))
@@ -268,7 +268,7 @@ def _type(obj, used: int) -> dict:
             "parameter_schema": obj.parameter_schema or [], "used_by": used}
 
 
-@router.get("/types")
+@router.get("/types", dependencies=[Depends(scope("catalogue"))])
 async def list_types(db: AsyncSession = Depends(get_db)):
     """Step and analysis types with their parameter schemas (the fields' types: backend/params.py)
     and how many entries use each."""
@@ -281,7 +281,7 @@ async def list_types(db: AsyncSession = Depends(get_db)):
     return found
 
 
-@router.post("/types/{kind}")
+@router.post("/types/{kind}", dependencies=[Depends(scope("admin", "write"))])
 async def create_type(kind: str, name: str = Form(""), description: str = Form(""), parameter_schema: str = Form("[]"),
                       default_location: str = Form(""), db: AsyncSession = Depends(get_db)):
     """A new step or analysis type: `parameter_schema` is a JSON list of fields, checked as on the page;
@@ -296,11 +296,11 @@ async def create_type(kind: str, name: str = Form(""), description: str = Form("
     return _type(obj, 0)
 
 
-@router.post("/types/{kind}/{type_id}")
+@router.post("/types/{kind}/{type_id}", dependencies=[Depends(scope("admin", "write"))])
 async def edit_type(request: Request, kind: str, type_id: int, name: str | None = Form(None),
                     description: str | None = Form(None), parameter_schema: str | None = Form(None),
                     default_location: str | None = Form(None), db: AsyncSession = Depends(get_db),
-                    admin: User = Depends(require_api_admin)):
+                    admin: User = Depends(require_api_key)):
     """Change a type: only what is sent changes. Entries already made keep the values they have."""
     web_kind = _kind(kind)
     obj = await admin_routes.get_type(db, web_kind, type_id)
@@ -320,9 +320,9 @@ async def edit_type(request: Request, kind: str, type_id: int, name: str | None 
     return _type(obj, await admin_routes.type_usage(db, web_kind, obj.id))
 
 
-@router.post("/types/{kind}/{type_id}/delete")
+@router.post("/types/{kind}/{type_id}/delete", dependencies=[Depends(scope("admin", "write", delete=True))])
 async def delete_type(request: Request, kind: str, type_id: int, db: AsyncSession = Depends(get_db),
-                      admin: User = Depends(require_api_admin)):
+                      admin: User = Depends(require_api_key)):
     """Delete a type no entry uses (409 otherwise)."""
     web_kind = _kind(kind)
     obj = await admin_routes.get_type(db, web_kind, type_id)
@@ -337,12 +337,14 @@ async def delete_type(request: Request, kind: str, type_id: int, db: AsyncSessio
 
 # ── Opportunities ────────────────────────────────────────────────────────────
 
-@router.post("/opportunities/{opportunity_id}/delete")
+@router.post("/opportunities/{opportunity_id}/delete", dependencies=[Depends(scope("opportunities", "write", delete=True))])
 async def delete_opportunity(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
-                             admin: User = Depends(require_api_admin)):
+                             admin: User = Depends(require_api_key)):
     """Delete one; one a source or the mailbox found is kept as dismissed instead (`deleted` false),
-    so it isn't found again."""
+    so it isn't found again. Reviewers, or whoever added it while it waits for review."""
     o = await opportunity_routes._get(db, opportunity_id)
+    if not opportunity_routes.can_edit(admin, o):
+        forbid("Only a reviewer, or whoever added it, can delete it.")
     title = o.title
     deleted = await opportunity_routes.remove(db, o)
     log_activity(db, admin, "opportunity_deleted", title[:200],
@@ -351,24 +353,29 @@ async def delete_opportunity(request: Request, opportunity_id: int, db: AsyncSes
     return {"ok": True, "deleted": deleted, "title": title}
 
 
-@router.post("/opportunities/{opportunity_id}/restore")
-async def restore_opportunity(opportunity_id: int, db: AsyncSession = Depends(get_db)):
-    """Back to the review queue (a dismissed one), or off the page (a published one)."""
+@router.post("/opportunities/{opportunity_id}/restore", dependencies=[Depends(scope("opportunities", "write"))])
+async def restore_opportunity(opportunity_id: int, db: AsyncSession = Depends(get_db),
+                              user: User = Depends(require_api_key)):
+    """Back to the review queue (a dismissed one), or off the page (a published one). Reviewers only."""
+    if not user.can_review_opportunities:
+        forbid("Only the opportunity reviewers can do this.")
     o = await opportunity_routes._get(db, opportunity_id)
     o.status = "pending"
     await db.commit()
     return _opportunity(o)
 
 
-@router.post("/opportunity-sources/all/check")
-async def check_everything(db: AsyncSession = Depends(get_db)):
-    """Read the mailbox and every active source now, as "Check now" does."""
+@router.post("/opportunity-sources/all/check", dependencies=[Depends(scope("opportunities", "write"))])
+async def check_everything(db: AsyncSession = Depends(get_db), user: User = Depends(require_api_key)):
+    """Read the mailbox and every active source now, as "Check now" does (reviewers only)."""
+    if not user.can_review_opportunities:
+        forbid("Only the opportunity reviewers can do this.")
     mail, added = await opportunity_routes.check_everything(db)
     return {"added": added, "newsletters": mail["newsletters"], "forwarded": mail["forwarded"],
             "mail_error": mail["error"]}
 
 
-@router.post("/opportunity-sources/{source_id}/check")
+@router.post("/opportunity-sources/{source_id}/check", dependencies=[Depends(scope("admin", "write"))])
 async def check_source(source_id: int, db: AsyncSession = Depends(get_db)):
     """Read one source now (even one turned off): `added` new ones wait for review."""
     source = await opportunity_routes._source(db, source_id)
@@ -386,7 +393,7 @@ def _source_form(form, source: OpportunitySource | None) -> MultiDict:
     return MultiDict(values)
 
 
-@router.post("/opportunity-sources")
+@router.post("/opportunity-sources", dependencies=[Depends(scope("admin", "write"))])
 async def add_source(request: Request, db: AsyncSession = Depends(get_db)):
     """A new source: `name`, `url`, `kind` (one of SOURCE_KINDS: feed, ical, indico, eu, page),
     `keywords` (comma-separated: only entries with one are kept), `active` (default true)."""
@@ -399,9 +406,9 @@ async def add_source(request: Request, db: AsyncSession = Depends(get_db)):
     return _opportunity_source(source)
 
 
-@router.post("/opportunity-sources/{source_id}/edit")
+@router.post("/opportunity-sources/{source_id}/edit", dependencies=[Depends(scope("admin", "write"))])
 async def edit_source(request: Request, source_id: int, db: AsyncSession = Depends(get_db),
-                      admin: User = Depends(require_api_admin)):
+                      admin: User = Depends(require_api_key)):
     """Change a source's `name`, `url`, `kind`, `keywords` or `active`: only what is sent changes."""
     source = await opportunity_routes._source(db, source_id)
     was_active = source.active
@@ -416,9 +423,9 @@ async def edit_source(request: Request, source_id: int, db: AsyncSession = Depen
     return _opportunity_source(source)
 
 
-@router.post("/opportunity-sources/{source_id}/delete")
+@router.post("/opportunity-sources/{source_id}/delete", dependencies=[Depends(scope("admin", "write", delete=True))])
 async def delete_source(request: Request, source_id: int, db: AsyncSession = Depends(get_db),
-                        admin: User = Depends(require_api_admin)):
+                        admin: User = Depends(require_api_key)):
     """What it found stays (published ones on the page); only the source goes."""
     source = await opportunity_routes._source(db, source_id)
     name = source.name
@@ -436,17 +443,17 @@ async def _people(db: AsyncSession) -> dict:
             "forward_to": await forward_to(db)}
 
 
-@router.get("/opportunity-people")
+@router.get("/opportunity-people", dependencies=[Depends(scope("admin", "read"))])
 async def opportunity_people(db: AsyncSession = Depends(get_db)):
     """Who reviews opportunities (`reviewers`; none chosen: every admin, `responsible`) and which
     admins get the mailbox's other e-mail (`forward_mail`; none: every admin, `forward_to`)."""
     return await _people(db)
 
 
-@router.post("/opportunity-people")
+@router.post("/opportunity-people", dependencies=[Depends(scope("admin", "write"))])
 async def set_opportunity_people(request: Request, reviewers: str | None = Form(None),
                                  forward_mail: str | None = Form(None), db: AsyncSession = Depends(get_db),
-                                 admin: User = Depends(require_api_admin)):
+                                 admin: User = Depends(require_api_key)):
     """`reviewers` and `forward_mail`: comma-separated users (id or username), each replacing who
     is chosen now (empty: nobody, so all admins). Only admins get forwarded mail. What isn't sent stays."""
     async def users(text: str | None) -> list[User] | None:
@@ -466,15 +473,15 @@ async def set_opportunity_people(request: Request, reviewers: str | None = Form(
 
 # ── CSV exports ──────────────────────────────────────────────────────────────
 
-@router.get("/export/full.csv")
+@router.get("/export/full.csv", dependencies=[Depends(scope("admin", "read"))])
 async def export_everything(db: AsyncSession = Depends(get_db)):
     """Every sample with its whole timeline, one row per entry (Configurations' full export)."""
     return await admin_routes.full_export(db)
 
 
-@router.get("/export/search.csv")
+@router.get("/export/search.csv", dependencies=[Depends(scope("samples"))])
 async def export_search(request: Request, q: str = "", investigator: str = "", sample_type: str = "",
                         material: str = "", technique: str = "", tag: str = "", study: str = "",
-                        db: AsyncSession = Depends(get_db), user: User = Depends(require_api_admin)):
+                        db: AsyncSession = Depends(get_db), user: User = Depends(require_api_key)):
     """The samples /samples finds with the same filters, as the Samples page's CSV export."""
     return await search_csv(request, db, user, q, investigator, sample_type, material, technique, tag, study)

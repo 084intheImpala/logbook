@@ -114,7 +114,7 @@ e-mailed login links (`/magic`), and the static files (CSS, JavaScript, icons).
 Every other page sends you to the login page, and `/api/v1` needs an API key.
 FastAPI's automatic `/docs`, `/redoc` and `/openapi.json`, which would list every
 route, are turned off (`backend/main.py`); the API is described under
-[The API](#the-api-admins-only) instead. Postgres is published on `127.0.0.1` only.
+[The API](#the-api) instead. Postgres is published on `127.0.0.1` only.
 
 ---
 
@@ -163,10 +163,13 @@ uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 
 ```
 Substrate         (shared library: material, orientation, thickness, polishing, spec files)
+BulkSet           (a box of bulk pieces: code, material, orientation, thickness, polishing, size, supplier, batch,
+                   how many pieces it came with, the team whose box it is, spec files)
 Project           (collaboration or commercial supplier: name, institution or company, code used in its samples' IDs, contact)
 Sample            (generated ID, type, optional label and tags; belongs to a researcher, or to a team;
-                   can be marked missing or destroyed)
+                   can be marked missing or destroyed; a bulk piece names its BulkSet, number, and in_box)
  ├── ProcessStep  (can repeat types, e.g. two annealings; planned or done)
+ │    ├── MembraneSource (Add membranes: the bulk piece the membranes came from, how many)
  │    └── Attachment (uploaded files)
  ├── Device       (D1, D2, …; made by a "Devices made" step)
  └── Analysis     (XRD, RBS, SEM, …; optionally on one Device; planned or done)
@@ -185,7 +188,8 @@ OpportunitySource (where the logbook looks for opportunities: a feed, iCal, Indi
  └── Opportunity  (a school, fellowship, call or access programme: deadline, dates, place, funding;
                    who it's for and its fields (fixed lists, several of each), free tags;
                    pending / published / dismissed; also from newsletters or added by people)
-ApiKey            (an admin's key for the JSON API: name, start of the key, its SHA-256, last used, expiry, revoked)
+ApiKey            (someone's key for the JSON API: name, start of the key, its SHA-256, scopes (topic → read/write),
+                   can_delete, last used, expiry, revoked)
 ```
 
 ### Sample IDs
@@ -274,6 +278,43 @@ The **Substrates** tab of the **Catalogue** lists the substrates samples are mad
 thickness, orientation, polishing, size, supplier, batch number, notes and spec files
 (PDF or photos). Anyone can add one; whoever added it and admins can edit
 it. A substrate used by any sample can't be deleted.
+
+### Bulk sets (Catalogue → Bulk sets)
+
+The **Bulk sets** tab of the **Catalogue** keeps the boxes of bulk pieces (e.g. a set of LiNbO₃
+crystals cut into 40 pieces). Each set has a **code**, typed as written on the box (e.g. `LN-24-03`),
+the same specs as a substrate (material, orientation, thickness, polishing, size of a piece,
+supplier, batch number, notes, spec files), when it arrived, **how many pieces it came with**,
+and the **team** whose box it is (WBS by default). The code can't be someone's initials, a
+project's or team's prefix, or look like a generated sample ID; it is fixed once a piece is taken out.
+
+The pieces still in the box are just a count: they belong to the team, ready to use. The
+set's page shows **"12 of 40 in the box"**, then the pieces taken out with their owner and a
+short history (their implantations, where their membranes went).
+
+- **Take out of the box** (members of the set's team, and admins): how many, and for whom
+  (yourself, someone else, or kept by the team). Each piece becomes a **bulk sample** with its own
+  timeline, its ID the set's code and a number (`LN-24-03-1`, `-2`, …, the lowest free numbers).
+  It is logged.
+- **Put back in the box** (on the piece's page; its owner, if in the set's team, or an admin):
+  a piece with nothing recorded on it (no entries, files, studies, or membranes taken from it) is
+  **deleted**, and its number is free again. A **used** piece stays in the logbook with its history,
+  owned by the team and marked "back in the box"; it counts as in the box again and can be taken out
+  again by name. A piece that was cut can't go back.
+
+In the box = pieces it came with − pieces out. A set with pieces in the logbook can't be deleted.
+Its record is written to `uploads/bulk-sets/<code>/bulk_set.json` with its files (details, in the
+box, and each piece's ID, number, owner and `in_box`).
+
+### Membranes: the Add membranes step
+
+Ion implanting a bulk piece lets membranes be lifted off it and put on other samples. **🧩 Add
+membranes**, on the receiving sample's page (next to Cut and Make devices), records that as a step:
+the bulk pieces they came from (bulk samples you can see, implanted ones first with their
+implantation), **how many from each**, the method and membrane thickness, date, who, notes. Edit it
+from the step's pencil (same form); delete it as any step. The receiving sample's [film
+stack](#layers) gets a **membrane layer** of the pieces' material (the typed thickness, if any),
+and each source piece's page has a **Membranes** row listing where its membranes went.
 
 ### Projects (Catalogue → Partners)
 
@@ -406,6 +447,8 @@ uploads/
       scan 01 (final) (2).raw             ← same name taken: (2), (3), …
   substrates/
     Si-100-wafer/datasheet.pdf
+  bulk-sets/
+    LN-24-03/bulk_set.json               ← a bulk set's record, next to its files
   studies/
     3-Contacts-on-Ga2O3/                   ← a study (<id>-<title>, kept if it's renamed)
       study.json                           ← the study's record (see below)
@@ -482,7 +525,7 @@ indented, so it can be read without the app. Top level:
 
 | Key | Meaning |
 |---|---|
-| `format` | Version of this layout (currently 11: adds `visibility`, `previous_codes`, per-entry `status`/`proposed_by` and `devices`; older files lack them. 4 replaces the types `commercial` and `collaboration` with `project`; 5 adds `planned` on entries; 6 adds `on_step_id`, `on_substrate` and `partial` on steps; 7: a Deposition's `base_pressure` is in 10⁻⁶ Torr, not mTorr; 8 adds `studies`; 9 adds `procedure` on entries; 10 adds `owner_team`; 11 adds `condition`, `condition_on`, `condition_note`). |
+| `format` | Version of this layout (2 adds `visibility`, `previous_codes`, per-entry `status`/`proposed_by` and `devices`; older files lack them. 4 replaces the types `commercial` and `collaboration` with `project`; 5 adds `planned` on entries; 6 adds `on_step_id`, `on_substrate` and `partial` on steps; 7: a Deposition's `base_pressure` is in 10⁻⁶ Torr, not mTorr; 8 adds `studies`; 9 adds `procedure` on entries; 10 adds `owner_team`; 11 adds `condition`, `condition_on`, `condition_note`; 12 adds `bulk_set`, and `membranes_from` on Add membranes steps). Currently 12. |
 | `written_at` | When the file was last written. |
 | `id`, `code`, `previous_codes` | Database id, the sample ID, and any IDs it had before an admin changed it. |
 | `label`, `sample_type`, `is_reference`, `visibility`, `tags`, `description`, `film_material`, `substrate_dimensions`, `external_id`, `supplier`, `created_at` | The sample's own details. `sample_type` is `thin_film`, `bulk` or `project`; `visibility` is `personal`, `team` or `public`. |
@@ -494,6 +537,7 @@ indented, so it can be read without the app. Top level:
 | `cut_from` | For a piece: `{sample, cut_step_id, cut_position}`: the parent's ID and where on its timeline the Cut step is. The piece inherits everything before that position; those entries are in the parent's file, not repeated here. |
 | `files` | Files attached to the sample itself (e.g. a spec sheet). |
 | `devices` | The devices made on the sample: list of `{label, notes}`. |
+| `bulk_set` | For a piece of a bulk set: `{code, piece, in_box}` (the set's code, its number, and whether it was put back in the box after being used), else `null`. |
 | `studies` | The studies it is in: list of `{id, title}` (their notes and references are in each study's `study.json`). |
 | `timeline` | The sample's own steps and analyses, in order. |
 
@@ -511,7 +555,8 @@ everything so far; `partial` when it covers only part of it, see
 [Layers](#layers)),
 `files` (`file` is the path under `uploads/`, plus `original_name`, `size`,
 `mime_type`, `uploaded_by`, `uploaded_at`) and **`parameters`**. An analysis
-also has `device`: the label of the device it was measured on, or `null`.
+also has `device`: the label of the device it was measured on, or `null`. An Add membranes step
+has `membranes_from`: list of `{sample, sample_id, count}`, the bulk pieces the membranes came from.
 
 `parameters` is an object keyed by the field keys of the entry's type (see
 [Steps and analyses: parameters](#steps-and-analyses-parameters)): numbers as
@@ -592,7 +637,10 @@ boxes as the [manifesto](#manifesto-several-samples-on-one-page):
 ticking a sample ticks its pieces) and click **Delete selected** (it shows once samples are ticked, at the left of
 the header buttons, away from **Manifesto**). A page
 lists what will be deleted, and which of the ticked samples stay and why;
-nothing is deleted until you confirm there (`routers/samples.py`,
+nothing is deleted until you confirm there by **typing the number of samples
+that will go** (the button stays greyed out until it matches; the server checks
+it too, against the list worked out again as you confirm, so if it changed in
+between nothing is deleted and the page asks again; `routers/samples.py`,
 `delete_selected`). The rules are a single delete's: you need the owner's
 rights on each sample, and a sample goes only together with all the pieces
 cut from it (they're deleted first), so a sample whose pieces aren't ticked,
@@ -625,9 +673,10 @@ says it's saving. If the server stops answering (a file too big for its
 memory, for instance) the page says so: split the zip, e.g. one sample per zip.
 A zip may unpack to at most 2 GB.
 
-**With an AI assistant.** **Download a CLAUDE.md** at the top of the page
-(`GET /samples/import/CLAUDE.md`, `backend/import_guide.py`) gives an
-instruction file for an assistant such as Claude Code: put it in the folder
+**With an AI assistant.** **Download an AGENTS.md** at the top of the page
+(`GET /samples/import/AGENTS.md`, `backend/import_guide.py`; the old
+`/samples/import/CLAUDE.md` redirects there) gives an
+instruction file for an assistant such as Claude Code or Codex (name it `CLAUDE.md` for Claude Code): put it in the folder
 with the old records (typed-up notebooks, spreadsheets, photos, data files)
 and ask it to prepare the zip. The fixed part (`backend/import_guide.md`)
 explains the logbook, the format below (people are not listed: it
@@ -668,6 +717,7 @@ Unknown fields are errors, so typos don't get lost.
 | `year` | The year in its ID. If left out: the year of its first dated entry, or else this year. Samples in one import are numbered in date order. |
 | `sample_type` | `thin_film` (default), `bulk` or `project`. |
 | `substrate` | A thin film or bulk sample's substrate, by its name under Catalogue → Substrates (add missing ones there first; the Import page links to the forms). |
+| `bulk_set` | A bulk sample that is a piece out of a [bulk set](#bulk-sets-catalogue--bulk-sets)'s box: `{"code": "LN-24-03", "piece": 4}`, or just the code for the lowest free number. Its ID is the set's code and number, it needs no `substrate`, and only the set's team (and admins) can import it; no more than are left in the box. |
 | `project` | A project sample's project, by code or name; a project sample also needs a `description`. |
 | `label`, `film_material`, `substrate_dimensions`, `external_id`, `description`, `tags`, `visibility`, `is_reference` | As on the sample form. `visibility` is `personal`, `team` (default) or `public`. |
 | `condition`, `condition_on`, `condition_note` | Only for a sample that is no longer there: `missing` or `destroyed`, the date (default today) and what happened. |
@@ -680,6 +730,7 @@ Unknown fields are errors, so typos don't get lost.
 |---|---|
 | `kind` | `step`, `analysis` or `cut`. |
 | `type` | The step or analysis type, as named in the logbook (e.g. `Deposition`, `XRD / HRXRD`). `Devices made` can't be imported. |
+| `membranes_from` | Only, and needed, on an `Add membranes` step: `[{"sample": "LN-24-03-4", "count": 3}]`, the bulk samples the membranes came from (already in the logbook and visible to you, or pieces in the same import with their `piece` number) and how many from each. |
 | `performed_at` | `YYYY-MM-DD`; leave it out if the day isn't known (say what is known in the notes). |
 | `performed_by` | A username (the entry is then linked to them), or any name for someone without an account. |
 | `location`, `notes` | As on the form. |
@@ -919,9 +970,11 @@ The **Calendar** tab (`/calendar`, `routers/calendar.py`, rules in
 `backend/bookings.py`) is where people book time on the lab's equipment. It
 shows a week (Monday to Sunday, 08:00–20:00), each booking a block in its
 equipment's colour with who booked it and what for; bookings at the same time
-on different equipment sit side by side, and your own are outlined. Tick
-pieces of equipment above it to see only those; **‹ Today ›** and the date
-box move between weeks.
+on different equipment sit side by side, and your own are outlined. The
+pieces of equipment above it are all ticked at first; untick one to hide its
+bookings (what is ticked is what is shown, and unticking them all shows
+nothing; **Show all** ticks them all again). **‹ Today ›** and the date box
+move between weeks and keep the choice.
 
 **Booking.** **+ New booking**, or a click on a free hour (with the
 equipment filled in if only one is ticked), opens the form: equipment, from,
@@ -1254,54 +1307,99 @@ has to confirm it:
 - On Approvals or the sample's page they can **Accept** it, or **Decline** it, which
   gives it back to whoever assigned it, by email too. The ID never changes.
 
-## The API (admins only)
+## The API
 
 A JSON API at `/api/v1` (`routers/api.py`) lets a program (an AI assistant
-preparing an import, a script) work with the logbook in an admin's name.
-**Only admins can use it**: nobody else can make API requests at all.
+preparing an import, a script) work with the logbook in someone's name.
+Anyone with an account can have keys; what a key may do is **the smaller of
+two things**, as with GitHub's fine-grained tokens: the **scopes** ticked when
+it was made, and what its owner can do on the pages right now.
 
-**Keys.** An admin makes a key under **Configurations → API keys** (`/admin/api-keys`,
-`routers/api_keys.py`): a name (what it is for) and, if wanted, an expiry
-date. The key (`lbk_…`) is shown **once**; only its SHA-256 is stored
-(`api_keys` table, migration `0033`). The page lists each key's start, when
-it was made and last used, and its expiry. Each admin sees their own keys;
-any admin can **Revoke** anyone's. Making and revoking a key are in the
-activity log.
+**Keys are personal.** Each person makes their own under **Your profile → API keys**
+(`/profile/api-keys`, `routers/api_keys.py`, `profile/api_keys.html`): a name
+(what it is for), an expiry date if wanted, **what it may touch** (per topic:
+None / Read / Write, with "Read everything" and "Everything I can do" to fill
+the table in) and **This key can delete** (off by default). The key (`lbk_…`)
+is shown **once**; only its SHA-256 is stored (`api_keys` table, migration
+`0033`; scopes and `can_delete` since `0038`, which gave every key made before
+all topics and deleting, as admins' keys could do everything). Nobody else sees
+a person's keys, their names or starts. Making and revoking a key are in the
+activity log. The page also offers **Download an AGENTS.md** (below).
 
-**How a request is let in** (`backend/api_keys.py`, `require_api_admin`, set on
-the whole router so no route can be left open): the key is sent with each
-request as `Authorization: Bearer lbk_…`. Without a key, or with one that is
-unknown, revoked or expired, the answer is `401`; if the key's owner is no
-longer an admin, `403`: a key works only as long as its owner is an admin,
-and goes with the account. The browser session counts for nothing on the API,
+**Admins** see under **Configurations → API keys** (`/admin/api-keys`) who
+has working keys: how many, whether any can write, reach Administration or
+delete, and when one was last used, but not the keys' names or starts. **Revoke
+all** takes all of one person's keys away (someone leaving, a key that may have
+leaked); logged.
+
+**Scopes** (`backend/api_keys.TOPICS`). Write includes read; deleting also
+needs the delete tick.
+
+| Topic | |
+|---|---|
+| `samples` | samples, their steps, analyses, devices and files, import and update, manifestos, shares and hand-overs, as the pages allow |
+| `approvals` | the entries and access requests waiting for you |
+| `studies` | studies, their samples, notes, references and files |
+| `procedures` | procedures and their files |
+| `calendar` | equipment bookings (the equipment list to read) |
+| `catalogue` | substrates, bulk sets, partners, step and analysis types and dropdown lists to read |
+| `opportunities` | read, add; publish, dismiss and restore for reviewers |
+| `suggestions` | your suggestions (an admin: the inbox) |
+| `admin` | **admins only**: people and teams, types, dropdown lists, equipment, opportunity sources and people, the activity log, CSV exports, new IDs, any sample's owner, a suggestion's status |
+
+**How a request is let in** (`backend/api_keys.py`): `require_api_key` is set
+on every API router, so no route can be left open: the key is sent with each
+request as `Authorization: Bearer lbk_…`; without a key, or with one that is
+unknown, revoked or expired, the answer is `401`. Then each route names the
+scope it needs, `scope(topic, level, delete)` (exactly one per route;
+`tests/test_api.py` checks): `403` if the key lacks it, and the `admin` topic
+also answers `403` as soon as the owner is no longer an admin (their key's
+other topics go on, with their own rights). Last, each route checks the
+owner's rights as its page does (`auth.load_sample` with view / edit / owner,
+`can_edit_entry`, `can_decide`, `studies.load_study`, `procedures.load_procedure`,
+`bookings.can_change`, reviewers for opportunities…): `403` again if the page
+would refuse. Admins pass every one of those, so an admin's key with every
+topic does everything an admin does. A file's routes (`/files/{id}…`) need the
+topic of what the file hangs off. `GET /api/v1/me` says whose key it is, its
+`scopes` and `can_delete`. The browser session counts for nothing on the API,
 and a key never logs anyone into the pages. Serve the site over HTTPS if the
 API is used from outside the lab network: the key travels in a header.
 
-**What it does.** Everything an admin does on the pages, split by topic
+**AGENTS.md** (`GET /profile/api-keys/AGENTS.md`, `backend/api_guide.py`):
+instructions for an AI assistant using the API with the person's key: keep it
+in `LOGBOOK_API_KEY` and never in a file, how requests and errors work, ask
+before deleting, use the import for many samples, then **every route** the
+person could give a key, by topic, with its level and the first paragraph of
+its docstring. It is read off the routers themselves, so it never falls behind.
+
+**What it does.** What the pages do, split by topic
 (`routers/api.py` and `api_entries`, `api_samples`, `api_files`,
-`api_catalogue`, `api_people`, each sharing the pages' own code). Actions the
+`api_catalogue`, `api_people`, each sharing the pages' own code), within the
+key's scopes and its owner's rights. Actions the
 pages log go in the activity log, with "API key “name”" in the details; so do
 deletions, renames and changes to people or permissions that the pages don't
 log (files, entries, devices, substrates, partners, procedures and their
 co-owners, types, opportunity sources); e-mails are sent as from the pages.
 Inputs are form fields, people are given by id or username, and errors are
-`400` (bad input), `404`, or `409` (a clash, a duplicate, something in use).
+`400` (bad input), `401` (no working key), `403` (not this key, or not this
+person), `404`, or `409` (a clash, a duplicate, something in use). The table
+lists the routes; which scope each needs is in the AGENTS.md.
 
 | Request | |
 |---|---|
-| `GET /api/v1/me` | whose key it is |
-| `GET /api/v1/samples?q=&material=&investigator=&sample_type=&technique=&tag=&study=` | samples found as when searching on the Samples page, among all samples (`q`: words anywhere; the rest exact, any case; `study`: its id) |
+| `GET /api/v1/me` | whose key it is, its `scopes` and `can_delete` |
+| `GET /api/v1/samples?q=&material=&investigator=&sample_type=&technique=&tag=&study=` | samples found as when searching on the Samples page, among all samples (as there, what is inside a sample you can't see isn't searched; `q`: words anywhere; the rest exact, any case; `study`: its id) |
 | `GET /api/v1/samples/options` | the values those filters can take (researchers, materials, techniques, tags, studies) |
 | `GET /api/v1/samples/{id}` | the sample's whole record: the same document as its `sample.json` |
 | `GET /api/v1/manifesto?ids=1&ids=2&title=` | the link to the manifesto of those samples, to open and print (the browser lays it out) |
-| `GET /api/v1/import/guide` | the import `CLAUDE.md` (the format, with this logbook's names) |
+| `GET /api/v1/import/guide` | the import `AGENTS.md` (the format, with this logbook's names) |
 | `POST /api/v1/import/check` | files as `files` (multipart; `.json` or `.zip`), `update` (default true), `new`: a dry run, nothing saved; the report (samples and IDs, changes with their ids, errors, warnings) and a `token` |
-| `POST /api/v1/import/{token}` | imports a checked upload; `change` = ids of the changes to make to samples already here; the token works only for the admin who checked it, once, for a day |
+| `POST /api/v1/import/{token}` | imports a checked upload; `change` = ids of the changes to make to samples already here; the token works only for the person who checked it, once, for a day |
 | `GET /api/v1/approvals` | proposed entries and access requests waiting |
 | `POST /api/v1/approvals/entries/{step\|analysis}/{id}/approve` · `/reject` | |
 | `POST /api/v1/approvals/requests/{id}/approve` · `/deny` | |
 | `GET /api/v1/opportunities?status=pending` | the review queue (or `published`, `dismissed`) |
-| `POST /api/v1/opportunities` | add one, as an admin on the page: `title` (needed), `url`, `kind`, `organiser`, `deadline` / `starts_on` / `ends_on` (YYYY-MM-DD), `location`, `funding`, `description` (Markdown), `audience` and `fields` (comma-separated keys), `tags`; published at once unless `publish=false`; a link already here is refused (409) unless `duplicate_ok=true` |
+| `POST /api/v1/opportunities` | add one, as on the page: `title` (needed), `url`, `kind`, `organiser`, `deadline` / `starts_on` / `ends_on` (YYYY-MM-DD), `location`, `funding`, `description` (Markdown), `audience` and `fields` (comma-separated keys), `tags`; a reviewer's is published at once unless `publish=false`, anyone else's waits for review; a link already here is refused (409) unless `duplicate_ok=true` |
 | `POST /api/v1/opportunities/{id}/publish` · `/dismiss` | a newsletter isn't published as it is |
 | `POST /api/v1/opportunities/{id}` | change what is sent, as on the form: `title`, `url`, `kind`, `organiser`, `deadline` / `starts_on` / `ends_on`, `location`, `funding`, `description`, `audience` / `fields` (comma-separated keys, e.g. `students` / `medical_physics,fission`; an unknown key is refused), `tags`; each one sent replaces what was there (empty clears), what isn't sent stays; a link another one has is refused (409) unless `duplicate_ok=true` |
 | `GET /api/v1/opportunity-sources` | where the logbook looks for opportunities: each source's kind, address, keywords, `active`, last check and error, and how many it found were published |
@@ -1311,13 +1409,13 @@ Inputs are form fields, people are given by id or username, and errors are
 | `POST /api/v1/lists/{list}/remove` | `value`: taken off the list, only if nothing uses it (400 otherwise); logged |
 | `GET /api/v1/users` · `/teams` | everyone with their initials and teams; the teams with members, coordinators and the ID prefix of samples they own. Elsewhere a person is given by id or username, a team by id or name |
 | `GET /api/v1/samples/{id}/access` | owner (person or team), visibility, shares |
-| `POST /api/v1/samples/{id}/owner` | `user` or `team`: hands the sample over at once (as an admin on the page, no confirmation); `pieces=true` the pieces cut from it too; `recode=true` also a new ID under the new owner's initials or the team's prefix, same year (pieces follow; the old ID stays reserved); logged |
+| `POST /api/v1/samples/{id}/owner` | `user` or `team`: hands the sample over as the page does: an admin's at once, an owner's waits for the new owner to confirm (`waiting_for_confirmation`), a coordinator's (to someone in their team) at once; admins only: to a team, `pieces=true` the pieces cut from it too, `recode=true` also a new ID under the new owner's initials or the team's prefix, same year (pieces follow; the old ID stays reserved); logged |
 | `POST /api/v1/samples/{id}/recode` | `code` (ABC-2026-012) or `prefix` (the next free number under it, in the sample's year); not a piece on its own; the owner is e-mailed as from the page |
 | `POST /api/v1/samples/{id}/visibility` | `personal`, `team` or `public` |
 | `POST /api/v1/samples/{id}/shares` · `/shares/{user}/delete` | share with `user`, `access` view or edit; stop sharing |
 | `GET /api/v1/activity?action=&target=&actor=&since=&until=&limit=` | the activity log, newest first (`target`: text in it, e.g. a sample ID; dates YYYY-MM-DD; at most 1000) |
 | `GET /api/v1/studies` · `/studies/{id}` | every study in short; one study's whole record (its `study.json`) |
-| `POST /api/v1/studies` · `/studies/{id}` · `/studies/{id}/delete` | create (`title`, `description`, `repo_url`, `visibility`, `status`, `owners`: none = the key's admin); change what is sent; delete with `confirm=<its id>` |
+| `POST /api/v1/studies` · `/studies/{id}` · `/studies/{id}/delete` | create (`title`, `description`, `repo_url`, `visibility`, `status`, `owners`: none = the key's owner, who is always one unless an admin); change what is sent; delete with `confirm=<its id>` |
 | `POST /api/v1/studies/{id}/samples` · `/samples/{sample id}/delete` | add samples (`samples`: ids or IDs, comma-separated; reports those already in or not found); take one out |
 | `POST /api/v1/studies/{id}/owners` · `/owners/{user}/delete` | add a co-owner; remove one (never the last) |
 | `POST /api/v1/studies/{id}/notes` · `/notes/{note id}` · `/notes/{note id}/delete` | a note (`noted_on`, `title`, `text` in Markdown, `about`: `sample:<id>` / `step:<id>` / `analysis:<id>` / `reference:<id>`, files as `photos` / `files`, a photo shown where the text has `![alt](pasted:<file name>)`); change what is sent and add files; delete |
@@ -1339,13 +1437,13 @@ Inputs are form fields, people are given by id or username, and errors are
 
 | Request | |
 |---|---|
-| `POST /api/v1/samples` | a new sample, as the New Sample form, with the next ID (the owner's initials; a project's code; a team's prefix): `sample_type` (thin_film / bulk / project), `label`, `description`, `film_material` (spelled as in its list), `substrate` (library id or name), `substrate_dimensions`, `project` (id or code; project samples need a `description`), `external_id`, `tags` (comma-separated), `is_reference`, `owner` (id or username; default the key's admin) or `team`, `visibility` |
+| `POST /api/v1/samples` | a new sample, as the New Sample form, with the next ID (the owner's initials; a project's code; a team's prefix): `sample_type` (thin_film / bulk / project), `label`, `description`, `film_material` (spelled as in its list), `substrate` (library id or name), `substrate_dimensions`, `project` (id or code; project samples need a `description`), `external_id`, `tags` (comma-separated), `is_reference`, `owner` (id or username; default the key's owner; someone else's waits for them to confirm unless an admin makes it) or `team` (admins, and the team's members), `visibility` |
 | `POST /api/v1/samples/{id}` | edit, only the fields sent (empty clears; not owner/team, see `/owner`): `tags` replaces the list, `add_tags` / `remove_tags` (any case); checked as the Edit page, except when only `visibility` / `is_reference` are sent; a visibility change is logged; a `note` if a type change leaves the ID's prefix out of step (see `/recode`) |
 | `POST /api/v1/samples/{id}/cut` | a Cut step and its pieces: `piece_labels`, `piece_dimensions`, `piece_owners` (repeated, in step), or `count` unlabelled pieces (≤ 50); `keep_reference` with `reference_label` / `_dimensions` / `_owner`; `method`, `location`, `notes`, `performed_at`, `cut_by`. Codes go on from the parent's (-A, -B…, -1, -2… under a piece, -REF) |
 | `POST /api/v1/samples/{id}/devices` | "Process done: make devices": a Devices made step and `labels` (comma-separated; ones it has are skipped) or `count` (D-numbers on from the highest); `performed_at`, `notes` |
 | `POST /api/v1/samples/{id}/devices/{device_id}/delete` | delete a device (its analyses stay, untied); logged |
-| `GET /api/v1/handovers` | samples given to the key's admin and waiting for them to confirm, with who gave them |
-| `POST /api/v1/samples/{id}/confirm` | `accept=true` keeps it; `false` sends it back to the giver (e-mailed; logged); 409 unless it's waiting for the key's admin |
+| `GET /api/v1/handovers` | samples given to the key's owner and waiting for them to confirm, with who gave them |
+| `POST /api/v1/samples/{id}/confirm` | `accept=true` keeps it; `false` sends it back to the giver (e-mailed; logged); 409 unless it's waiting for the key's owner |
 
 **Files and studies.** `routers/api_files.py`. Uploading to a sample or entry is `POST /api/v1/samples/{id}/files`, above.
 
@@ -1367,6 +1465,20 @@ Inputs are form fields, people are given by id or username, and errors are
 | `POST /api/v1/studies/{id}/references/{ref_id}/delete` | delete it and its files (notes about it stay); logged |
 | `POST /api/v1/studies/{id}/notes/{note_id}/move` | `direction` `up` / `down`; returns the notes' new order |
 
+**Bulk sets and membranes.** `routers/api_bulk_sets.py`, with `backend/bulk_sets.py` and `backend/membranes.py` as the pages.
+
+| Request | |
+|---|---|
+| `GET /api/v1/bulk-sets` | the sets: code, material, team, pieces it came with, in the box (catalogue) |
+| `GET /api/v1/bulk-sets/{id}` | one set as its `bulk_set.json`: details, files, its pieces and their owners (catalogue) |
+| `POST /api/v1/bulk-sets` | `code`, `material`, `initial_count` (needed), `team` (name or id), `orientation`, `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `received_on`, `notes`, `files` (catalogue write) |
+| `POST /api/v1/bulk-sets/{id}` | change what's sent; its team, whoever added it, or an admin (catalogue write) |
+| `POST /api/v1/bulk-sets/{id}/delete` | with its files; 409 while a piece is in the logbook (catalogue write + delete) |
+| `POST /api/v1/bulk-sets/{id}/take` | `count` unused pieces and/or `returned` (IDs of used pieces back in the box), for `owner` (id, username, or `team`; default you); the set's team and admins (samples write) |
+| `POST /api/v1/samples/{id}/put-back` | put a piece back in its box: `result` `deleted` (nothing recorded on it; the key needs delete) or `kept` (samples write) |
+| `POST /api/v1/samples/{id}/membranes` | an Add membranes step: `sources` `"ID:count, …"`, `parameters` JSON (`method`, `thickness` nm), `performed_at`, `notes`, `location`, `performer` (samples write) |
+| `POST /api/v1/samples/{id}/membranes/{step_id}` | change one (all fields replaced); delete it as any step (samples write) |
+
 **Catalogue, calendar, procedures, suggestions.** `routers/api_catalogue.py`.
 
 | Request | |
@@ -1387,12 +1499,12 @@ Inputs are form fields, people are given by id or username, and errors are
 | `POST /api/v1/equipment/{id}/delete` | only if never booked (else 409: retire it); logged |
 | `GET /api/v1/bookings` | bookings overlapping `start`–`end` (YYYY-MM-DD[THH:MM]; default a week from today), by `equipment` (repeat; id or name) and `user` |
 | `GET /api/v1/bookings/{id}` | one booking |
-| `POST /api/v1/bookings` | `equipment`, `start` + `end` or `day` (all day, 08–20), `purpose`, `samples`, `user` (default the key's admin); clash 409, weekends 400; for someone else: logged and e-mailed |
+| `POST /api/v1/bookings` | `equipment`, `start` + `end` or `day` (all day, 08–20), `purpose`, `samples`, `user` (admins only; default the key's owner); clash 409, weekends 400; for someone else: logged and e-mailed |
 | `POST /api/v1/bookings/{id}` | change what's sent (`user` gives it to someone else); logged and e-mailed as on the page |
 | `POST /api/v1/bookings/{id}/delete` | cancel; logged and e-mailed if someone else's |
 | `GET /api/v1/procedures` | all procedures: technique, visibility, co-owners |
 | `GET /api/v1/procedures/{id}` | its text (Markdown), files and the entries that followed it |
-| `POST /api/v1/procedures` | `title`, `summary`, `text` (`pasted:<photo name>` links), `technique` (`step:` / `analysis:<type id>`), `visibility`, `owners` (default the key's admin), `photos`, `files` |
+| `POST /api/v1/procedures` | `title`, `summary`, `text` (`pasted:<photo name>` links), `technique` (`step:` / `analysis:<type id>`), `visibility`, `owners` (default the key's owner, always one unless an admin), `photos`, `files` |
 | `POST /api/v1/procedures/{id}` | change what's sent, add files; a visibility change is logged |
 | `POST /api/v1/procedures/{id}/delete` | needs `confirm=<id>`; entries keep everything but the link; logged |
 | `POST /api/v1/procedures/{id}/owners` | add a co-owner `user`; logged |
@@ -1403,7 +1515,7 @@ Inputs are form fields, people are given by id or username, and errors are
 | `GET /api/v1/suggestions` | the inbox: `status` open (default) / solved / all, with counts |
 | `GET /api/v1/suggestions/{id}` | one with its replies |
 | `POST /api/v1/suggestions` | `text`, `kind` (idea / problem / question), `page` |
-| `POST /api/v1/suggestions/{id}/reply` | `text`, as the key's admin |
+| `POST /api/v1/suggestions/{id}/reply` | `text`, as the key's owner (an admin, or the suggestion's author) |
 | `POST /api/v1/suggestions/{id}/status` | `solved` true / false |
 
 **People, teams, entry types, opportunities and exports.** `routers/api_people.py`.
@@ -1678,6 +1790,9 @@ very thin ones are drawn at a minimum height, and the caption says so.
   Duration, the Target thickness. The label says which.
 - **CMP** with a Thickness removed takes that much off the top films (a film
   polished away goes); planned CMPs are left out.
+- An **Add membranes** step adds a membrane layer too: the material of the bulk
+  pieces the membranes came from, its Membrane thickness if typed. Any sample
+  with membranes gets the drawing, not only thin films.
 - Beside each film: the **process steps it went through** after it was
   deposited (annealing, implantation, CMP, …; not Cut or Devices made), with
   their first few parameter values and date. So with *deposit 100 nm, anneal

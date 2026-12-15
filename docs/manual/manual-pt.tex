@@ -106,7 +106,7 @@ A barra lateral à esquerda está arrumada por temas:
 \multicolumn{2}{@{}l}{\textbf{Amostras}} \\
 \menu{Amostras}       & As suas amostras (ou todas as do laboratório), das mais recentes para as mais antigas, com os pedaços agrupados sob a amostra de que foram cortados; também onde se pesquisa, agrupa, partilha e exporta (Secção~\ref{sec:search}). No topo: \ui{Importar}, \ui{Adicionar ficheiros} (as mesmas fotografias ou ficheiros em várias entradas de uma vez, Secção~\ref{sec:files}) e \ui{Nova amostra}. \\
 \menu{Estudos}        & Estudos que reúnem várias amostras, referências e notas (Secção~\ref{sec:studies}). \\
-\menu{Catálogo}       & As listas partilhadas, um separador cada: \ui{Substratos} (a biblioteca de substratos a partir dos quais se fazem as amostras) e \ui{Parceiros} (projetos e colaborações com outras instituições, e fornecedores de amostras comerciais). \\
+\menu{Catálogo}       & As listas partilhadas, um separador cada: \ui{Substratos} (a biblioteca de substratos a partir dos quais se fazem as amostras), \ui{Conjuntos bulk} (caixas de peças bulk e o seu inventário, Secção~\ref{sec:bulk}) e \ui{Parceiros} (projetos e colaborações com outras instituições, e fornecedores de amostras comerciais). \\
 \midrule
 \multicolumn{2}{@{}l}{\textbf{Laboratório}} \\
 \menu{Calendário}     & Reservar tempo nos equipamentos (Secção~\ref{sec:calendar}). \\
@@ -378,7 +378,9 @@ mesmas caixas do manifesto: marcar uma amostra marca os seus pedaços) e
 carregue em \ui{Eliminar as selecionadas} (aparece quando há amostras marcadas, à
 esquerda dos botões do topo, longe de \ui{Manifesto}). Uma página mostra o que vai ser
 eliminado e quais das amostras marcadas ficam, e porquê; nada é eliminado
-até confirmar. As regras são as de eliminar uma amostra: precisa dos direitos
+até confirmar, 	extbf{escrevendo o número de amostras que vão ser eliminadas}
+(o botão só fica ativo quando o número está certo; se entretanto a lista mudar,
+nada é eliminado e a página pergunta outra vez). As regras são as de eliminar uma amostra: precisa dos direitos
 do responsável sobre cada uma, e uma amostra só sai juntamente com todos os
 pedaços cortados dela (que são eliminados primeiro); se algum pedaço não
 estiver marcado, ou não puder ser eliminado, a amostra fica. Cada amostra
@@ -548,7 +550,10 @@ O material é o alvo da deposição (ou o material do filme da amostra), com uma
 cor por material. A espessura é, por esta ordem: a média das medidas de
 espessura, a espessura escrita no passo, a taxa de deposição × a duração, ou
 a espessura pretendida; a legenda diz de onde vem. Um CMP com espessura
-removida tira essa espessura às camadas de cima.
+removida tira essa espessura às camadas de cima. Um passo \ui{Add membranes}
+acrescenta uma camada de membrana, do material das peças bulk de onde vieram
+(com a espessura da membrana, se foi escrita); qualquer amostra com membranas
+tem este desenho, mesmo que não seja um filme fino.
 
 Ao lado de cada camada aparecem os passos de processo por que passou depois
 de depositada (recozimentos, implantação, CMP, \ldots), com os primeiros
@@ -873,8 +878,8 @@ exemplo, um ficheiro grande demais para a memória dele), a página avisa: divid
 zip, por exemplo uma amostra por zip. Um zip pode ter no máximo 2~GB descomprimido.
 
 \textbf{Com a ajuda de um assistente de IA.} No topo da página, \ui{Descarregar um
-CLAUDE.md} dá um ficheiro de instruções para um assistente como o Claude Code:
-ponha-o na pasta com os registos antigos (cadernos passados a computador, folhas de
+AGENTS.md} dá um ficheiro de instruções para um assistente como o Claude Code ou o
+Codex (para o Claude Code, chame-lhe \texttt{CLAUDE.md}): ponha-o na pasta com os registos antigos (cadernos passados a computador, folhas de
 cálculo, fotografias, ficheiros de medidas) e peça-lhe que prepare o zip. O ficheiro
 explica o logbook, o formato e como organizar o zip, e diz ao assistente para
 perguntar o que não souber em vez de inventar. Termina com os nomes deste logbook,
@@ -933,6 +938,14 @@ inglês; um campo desconhecido é um erro, para que nenhum engano passe.
         amostra-mãe) e a sua própria \texttt{timeline} depois do corte, que pode
         ter mais cortes. Os pedaços recebem os IDs habituais (\sid{-A},
         \sid{-B}, \sid{-REF}) e herdam a cronologia até ao corte.
+  \item \textbf{Conjuntos bulk:} uma amostra \texttt{bulk} que é uma peça de um
+        conjunto tem \texttt{"bulk\_set": \{"code": "LN-24-03", "piece": 4\}} (ou só o
+        código, para o primeiro número livre) e não precisa de \texttt{substrate}; o ID
+        é o código do conjunto e o número. Só a equipa do conjunto (e os
+        administradores) a pode importar, e não mais do que restam na caixa.
+  \item \textbf{Membranas:} um passo \texttt{Add membranes} precisa de
+        \texttt{"membranes\_from": [\{"sample": "LN-24-03-4", "count": 3\}]}: as amostras
+        bulk de onde vieram (já no logbook, ou peças da mesma importação com o número).
   \item \textbf{Camadas:} uma Deposição pode ter \texttt{ref}, e uma posterior
         (nesta amostra ou num pedaço) \texttt{"on": "<ref>"} ou
         \texttt{"on": "substrate"}, e \texttt{"partial": true}.
@@ -1052,6 +1065,52 @@ orientação, polimento, tamanho, fornecedor, n.º de lote, notas e fichas técn
 Qualquer pessoa pode acrescentar um; quem o acrescentou e os
 administradores podem editá-lo. Um substrato usado por alguma amostra não
 pode ser eliminado.
+
+\subsection{Conjuntos bulk}\label{sec:bulk}
+
+Em \menu{Catálogo}, o separador \ui{Conjuntos bulk} guarda as caixas de peças bulk
+(por exemplo, um conjunto de cristais de LiNbO$_3$ cortado em 40 peças). Cada
+conjunto tem um \textbf{código}, escrito tal como está na caixa (\sid{LN-24-03}),
+as mesmas características de um substrato (material, orientação, espessura,
+polimento, tamanho de cada peça, fornecedor, lote, notas, fichas técnicas), a
+data em que chegou, \textbf{quantas peças trazia} e a \textbf{equipa} a que a caixa
+pertence (por omissão, a WBS). O código não pode ser as iniciais de alguém, o
+prefixo de um projeto ou equipa, nem parecer um ID de amostra; fica fixo assim
+que se retira uma peça.
+
+As peças que estão na caixa são apenas uma contagem: pertencem à equipa, prontas
+a usar. A página do conjunto mostra ``12 de 40 na caixa'' e, por baixo, as peças
+retiradas, com o dono e um pequeno historial (implantações e para onde foram as
+suas membranas).
+
+\begin{itemize}
+  \item \ui{Retirar da caixa} (membros da equipa do conjunto e administradores):
+        quantas, e para quem (para si, para outra pessoa, ou ficam na equipa).
+        Cada peça passa a ser uma \textbf{amostra bulk} com a sua cronologia, com o
+        ID do conjunto e um número (\sid{LN-24-03-1}, \sid{-2}, \ldots, os
+        primeiros números livres). Fica no registo de atividade.
+  \item \ui{Devolver à caixa} (na página da peça; o seu dono, se for da equipa, ou
+        um administrador): uma peça onde nada foi registado (sem entradas,
+        ficheiros, estudos ou membranas tiradas dela) é \textbf{apagada} e o seu
+        número fica livre. Uma peça \textbf{usada} fica no logbook com o seu
+        historial, da equipa, marcada ``de volta à caixa''; conta outra vez como
+        estando na caixa e pode ser retirada de novo. Uma peça cortada em pedaços
+        não pode voltar à caixa.
+\end{itemize}
+
+Na caixa = peças com que veio $-$ peças retiradas. Um conjunto com peças no
+logbook não pode ser apagado. O seu registo fica em
+\texttt{uploads/bulk-sets/<código>/bulk\_set.json}, junto dos seus ficheiros.
+
+\textbf{Membranas.} Implantar uma peça bulk permite destacar-lhe membranas e
+colocá-las noutras amostras. O botão \ui{Adicionar membranas}, na página da
+amostra que as recebe (ao lado de \ui{Cortar em pedaços}), regista isso como um
+passo: as peças de onde vieram (as amostras bulk que pode ver, primeiro as
+implantadas, com a implantação), \textbf{quantas de cada}, o método, a
+espessura da membrana, a data, quem e notas. Edita-se no lápis do passo (o
+mesmo formulário) e apaga-se como qualquer passo. A pilha de filmes da amostra
+ganha uma camada de membrana, e a página de cada peça de origem tem uma linha
+\ui{Membranas} com o sítio para onde foram.
 
 \subsection{Parceiros (projetos)}
 
@@ -1227,8 +1286,11 @@ O separador \menu{Calendário} serve para reservar tempo nos equipamentos do
 laboratório. Mostra uma semana (de segunda a domingo, das 8h às 20h); cada
 reserva é um bloco com a cor do equipamento, quem o reservou e para quê. As
 reservas à mesma hora em equipamentos diferentes ficam lado a lado, e as suas
-têm um contorno. Marque equipamentos por cima do calendário para ver só
-esses; \ui{‹}, \ui{Hoje}, \ui{›} e a caixa de data mudam de semana.
+têm um contorno. Os equipamentos por cima do calendário começam todos
+marcados; desmarque um para esconder as suas reservas (o que está marcado é
+o que aparece; com todos desmarcados não aparece nenhuma, e \ui{Mostrar
+todas} volta a marcá-los todos). \ui{‹}, \ui{Hoje}, \ui{›} e a caixa de
+data mudam de semana e mantêm a escolha.
 
 \paragraph{Reservar.} \ui{+ Nova reserva}, ou um clique numa hora livre
 (com o equipamento já escolhido se só estiver um marcado), abre o
@@ -1483,8 +1545,9 @@ As \menu{Configurações} têm um separador por parte, e no fim
     reserva dele pode apanhar um sábado ou um domingo (é o caso do Agilent
     B1500A). Um equipamento com reservas não se elimina: \ui{Retirado} deixa de
     poder ser reservado, mas as reservas ficam.
-  \item[Chaves da API] Chaves para um programa usar a API do logbook em seu
-    nome (Secção~\ref{sec:api}).
+  \item[Chaves da API] Quem tem chaves da API válidas, quantas, e se alguma
+    pode escrever, chegar à administração ou apagar; sem os nomes das chaves.
+    \ui{Revogar todas} tira todas as chaves de uma pessoa (Secção~\ref{sec:api}).
 \end{description}
 
 Para os administradores, \menu{Sugestões} abre a \ui{Caixa de entrada}, com as
@@ -1499,10 +1562,10 @@ pessoa recebe a sua própria cópia, por isso os endereços não são mostrados
 aos outros. Requer o email configurado e só chega a utilizadores com
 endereço de email; o envio a todos pede confirmação antes.
 
-\subsection{A API (só administradores)}\label{sec:api}
+\subsection{A API e as chaves}\label{sec:api}
 
 A API deixa um programa (um assistente de IA que prepara uma importação, um
-script) trabalhar no logbook em nome de um administrador: procurar amostras e
+script) trabalhar no logbook em nome de alguém: procurar amostras e
 ler o registo completo de uma, verificar uma importação sem guardar nada e
 depois fazê-la, responder às aprovações, rever oportunidades (acrescentá-las, publicá-las ou
 dispensá-las, alterar qualquer campo, como o financiamento, o prazo ou para quem são), ver as
@@ -1516,27 +1579,43 @@ administrador faz nas páginas: criar, editar e cortar amostras, fazer
 dispositivos, acrescentar, editar, apagar e reordenar passos e análises
 (também planeados, \ui{Marcar como feito} e corridas em várias amostras),
 gerir os ficheiros (listar, descarregar, mudar o nome, mover, apagar,
-juntar aos mesmos registos), o catálogo (substratos, parceiros), o
+juntar aos mesmos registos), o catálogo (substratos, conjuntos bulk, parceiros),
+retirar peças de um conjunto bulk e devolvê-las, acrescentar membranas, o
 equipamento e as reservas do calendário, os procedimentos, as sugestões, os
 utilizadores e as equipas, os tipos de passo e de análise, as listas de
 escolha, as fontes de oportunidades e as exportações em CSV.
-\textbf{Só os administradores a podem
-usar}; mais ninguém consegue fazer pedidos à API.
 
-Em \menu{Configurações} $\rightarrow$ \ui{Chaves da API}, dê um nome à chave
-(para que serve, por exemplo ``Claude no meu portátil''), escolha, se quiser,
-quando expira, e clique em \ui{Criar uma chave}. A chave (começa por
+\textbf{Qualquer pessoa pode ter chaves}, mas uma chave \textbf{nunca faz mais
+do que o seu dono pode fazer nas páginas}, e só faz o que lhe foi permitido
+quando foi criada (como os \emph{tokens} do GitHub). No seu perfil (clique no
+seu nome, no fundo da barra lateral) $\rightarrow$ \ui{Chaves da API} dê um nome à chave (para que serve, por exemplo
+``Claude no meu portátil''), escolha, se quiser, quando expira, e escolha
+\ui{O que pode tocar}: para cada tema (Amostras, Aprovações, Estudos,
+Procedimentos, Calendário, Catálogo, Oportunidades, Sugestões e, só para
+administradores, Administração), \ui{Nada}, \ui{Ler} ou \ui{Escrever}.
+\ui{Ler tudo} e \ui{Tudo o que eu posso fazer} preenchem a tabela. Para apagar
+(amostras, entradas, ficheiros, estudos\ldots) é preciso também marcar
+\ui{Esta chave pode apagar}; deixe desligado se o programa não tiver de apagar.
+Clique em \ui{Criar uma chave}. A chave (começa por
 \texttt{lbk\_}) aparece \textbf{uma só vez}: copie-a e guarde-a como uma
 palavra-passe; o logbook guarda apenas uma impressão dela. A lista mostra o
-início de cada chave, quando foi criada e usada pela última vez, e quando
-expira; \ui{Revogar} desliga-a de imediato. Cada administrador vê as suas
-chaves e pode revogar as de qualquer outro.
+início de cada chave, o que pode fazer, quando foi criada e usada pela última
+vez, e quando expira; \ui{Revogar} desliga-a de imediato. \textbf{As chaves são
+pessoais}: ninguém mais as vê. Os administradores veem em \menu{Configurações}
+$\rightarrow$ \ui{Chaves da API} só quem tem chaves e quantas, e podem
+\ui{Revogar todas} as de uma pessoa.
 
-Uma chave só funciona enquanto o seu dono for administrador, e nunca serve
-para entrar nas páginas do logbook. O que as páginas registam na atividade
+Uma chave nunca serve para entrar nas páginas do logbook. O tema Administração
+deixa de funcionar assim que o dono deixa de ser administrador (o resto
+continua, com os direitos que tem). O que as páginas registam na atividade
 também fica registado quando feito com a chave, com o nome dela; e ainda o que
-se apaga, muda de nome ou mexe em pessoas e permissões. Os
-pedidos e um exemplo estão no README, em \emph{The API (admins only)}.
+se apaga, muda de nome ou mexe em pessoas e permissões.
+
+\ui{Descarregar um AGENTS.md}, na mesma página, dá um ficheiro de instruções
+para um assistente de IA que use a API com a sua chave: como enviar a chave
+(numa variável de ambiente, nunca num ficheiro), as regras, e todas as rotas
+que pode usar, por tema. Os pedidos e um exemplo estão também no README, em
+\emph{The API}.
 
 \subsection{Esquemas de parâmetros}
 
@@ -1699,7 +1778,7 @@ sobre que amostra, passo ou análise é cada uma, e os seus ficheiros).
 \subsubsection*{Estrutura do \texttt{sample.json}}
 
 O ficheiro é JSON simples (UTF-8), legível sem a aplicação. No topo:
-\texttt{format} (versão do formato, atualmente 9), \texttt{written\_at},
+\texttt{format} (versão do formato, atualmente 12), \texttt{written\_at},
 \texttt{code} (o ID) e \texttt{previous\_codes} (IDs anteriores), os dados da
 amostra (\texttt{label}, \texttt{sample\_type}, \texttt{visibility},
 \texttt{tags}, \texttt{description}, \texttt{film\_material}, \ldots),
@@ -1707,6 +1786,8 @@ amostra (\texttt{label}, \texttt{sample\_type}, \texttt{visibility},
 \texttt{substrate} e \texttt{project} (copiados por inteiro),
 \texttt{devices} (os dispositivos: \texttt{label} e \texttt{notes}),
 \texttt{studies} (os estudos em que está: \texttt{id} e \texttt{title}),
+\texttt{bulk\_set} (numa peça de um conjunto bulk: \texttt{code}, \texttt{piece} e
+\texttt{in\_box}),
 \texttt{cut\_from} (nas peças: a amostra de origem e a posição do corte; o que
 vem antes do corte está no ficheiro dessa amostra), \texttt{files} (ficheiros
 da própria amostra) e \texttt{timeline}, a lista ordenada dos passos e
@@ -1719,7 +1800,9 @@ Cada entrada de \texttt{timeline} tem \texttt{kind} (\texttt{step} ou
 \texttt{null}), \texttt{status} (\texttt{approved}, ou \texttt{pending} se foi
 proposta por um colega e ainda não aprovada), \texttt{planned}
 (\texttt{true} se está planeada e ainda não foi feita), \texttt{procedure}
-(o procedimento seguido: \texttt{id} e \texttt{title}, ou \texttt{null}), \texttt{files} (o caminho em
+(o procedimento seguido: \texttt{id} e \texttt{title}, ou \texttt{null}), num passo
+\texttt{Add membranes} \texttt{membranes\_from} (as peças de onde vieram as membranas e
+quantas), \texttt{files} (o caminho em
 \texttt{uploads/}, o nome original, etc.) e \texttt{parameters}: um objeto com
 uma chave por campo do tipo de entrada, com números como números e texto como
 texto. Num campo de escolha entre variantes (por exemplo Forno/RTA em

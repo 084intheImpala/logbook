@@ -1,15 +1,15 @@
-"""A CLAUDE.md for preparing an import: the fixed instructions in import_guide.md (the format,
+"""An AGENTS.md for preparing an import: the fixed instructions in import_guide.md (the format,
 how to lay out the zip, what to ask) followed by this logbook's names, so an AI assistant writes
 types, parameter keys and substrates exactly as the import expects them. The names are
 those the import itself looks up (sample_import.Lookups), as the downloading user sees them.
-Downloaded from the Import page (GET /samples/import/CLAUDE.md).
+Downloaded from the Import page (GET /samples/import/AGENTS.md; the old CLAUDE.md redirects there).
 """
 from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.lineage import SPECIAL_STEP_TYPES
+from backend.lineage import MEMBRANES_TYPE_NAME, SPECIAL_STEP_TYPES
 from backend.models import User
 from backend.sample_import import Lookups, team_prefix
 
@@ -65,7 +65,8 @@ def _types(title: str, types: dict, skip=()) -> list[str]:
 
 async def guide(db: AsyncSession, user: User) -> str:
     look = await Lookups().load(db, user)
-    out = ["", *_types("Step types (`\"kind\": \"step\"`)", look.step_types, skip=SPECIAL_STEP_TYPES),
+    out = ["", *_types("Step types (`\"kind\": \"step\"`)", look.step_types,
+                   skip=SPECIAL_STEP_TYPES - {MEMBRANES_TYPE_NAME}),
            *_types("Analysis types (`\"kind\": \"analysis\"`)", look.analysis_types)]
 
     out += ["### Substrates (`substrate`)", ""]
@@ -73,6 +74,12 @@ async def guide(db: AsyncSession, user: User) -> str:
         details = ", ".join(x for x in (s.material, s.orientation, s.size, s.supplier) if x)
         out.append(f"- `{s.name}`" + (f" ({details})" if details else ""))
     out += ["" if look.substrates else "- (none yet)", ""]
+
+    out += ["### Bulk sets (`bulk_set`, for `\"sample_type\": \"bulk\"`)", ""]
+    for s in sorted(look.bulk_sets.values(), key=lambda s: s.code):
+        details = ", ".join(x for x in (s.material, s.orientation, s.size, s.team.name if s.team else None) if x)
+        out.append(f"- `{s.code}`" + (f" ({details})" if details else ""))
+    out += ["" if look.bulk_sets else "- (none yet)", ""]
 
     teams = [t for t in look.teams if team_prefix(t)]
     out += ["### Teams (`team`)", ""]

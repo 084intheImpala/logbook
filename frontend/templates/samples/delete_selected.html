@@ -6,6 +6,10 @@
   <h1 class="text-2xl font-bold text-gray-900 mt-1">{{ _("Delete samples") }}</h1>
 </div>
 
+{% if error %}
+<div class="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{{ error }}</div>
+{% endif %}
+
 {% if deletable %}
 <div class="mb-6 bg-white rounded-xl border border-red-200 shadow-sm p-4">
   <p class="text-sm text-gray-700 mb-3">
@@ -19,7 +23,11 @@
   </ul>
   <form method="post" action="/samples/delete-selected" class="flex flex-wrap items-center gap-3" id="delete-form">
     {% for s in deletable %}<input type="hidden" name="ids" value="{{ s.id }}">{% endfor %}
-    <button class="bg-red-600 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-red-700 disabled:opacity-50">
+    {# Typed, not clicked: deleting many samples at once is easy to do by mistake #}
+    <label class="text-sm text-gray-700 w-full">{{ _("To confirm, type the number of samples to delete ({n}):", n=deletable|length) }}
+      <input name="confirm" inputmode="numeric" autocomplete="off" required
+             class="ml-2 w-20 border border-gray-300 rounded px-2 py-1 text-sm" id="delete-confirm"></label>
+    <button disabled class="bg-red-600 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-red-700 disabled:opacity-50">
       {{ _("Delete 1 sample") if deletable|length == 1 else _("Delete {n} samples", n=deletable|length) }}</button>
     <a href="/samples/" class="text-sm text-gray-500 hover:underline">{{ _("Cancel") }}</a>
     <div class="delete-progress hidden w-full flex items-center gap-3 text-sm text-gray-600">
@@ -31,6 +39,8 @@
   <script>
   (function () {
     const form = document.getElementById("delete-form");
+    const typed = document.getElementById("delete-confirm"), button = form.querySelector("button");
+    typed.addEventListener("input", () => button.disabled = typed.value.trim() !== "{{ deletable|length }}");
     const message = {{ (_("Deleting 1 sample and its files…") if deletable|length == 1
                         else _("Deleting {n} samples and their files…", n=deletable|length))|tojson }};
     form.addEventListener("submit", () => {

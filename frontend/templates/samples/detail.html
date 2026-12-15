@@ -65,6 +65,31 @@
           {%- if sample.substrate.thickness_um %}, {{ '%g'|format(sample.substrate.thickness_um) }} µm{% endif %}</span>
       </dd>
       {% endif %}
+      {% if sample.bulk_set %}
+      {% set bs = sample.bulk_set %}
+      <dt class="text-gray-400">{{ _("Bulk set") }}</dt>
+      <dd id="bulk-set" class="text-gray-700">
+        <a href="/bulk-sets/{{ bs.id }}" class="font-mono text-blue-600 hover:underline">{{ bs.code }}</a>{% if sample.bulk_piece_no %}, {{ _("piece {n}", n=sample.bulk_piece_no) }}{% endif %}
+        <span class="text-gray-500">— {{ bs.material }}
+          {%- if bs.orientation %} ({{ bs.orientation }}){% endif %}
+          {%- if bs.thickness_um %}, {{ '%g'|format(bs.thickness_um) }} µm{% endif %}</span>
+        {% if sample.in_box %}<span class="ml-1 text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded">{{ _("back in the box") }}</span>{% endif %}
+        {% if can_put_back %}
+        <form method="post" action="/bulk-sets/pieces/{{ sample.id }}/put-back" class="inline"
+              onsubmit='return confirm({{ (_("Put {sample} back in the box? It was used, so it stays in the logbook, owned by {team}, and can be taken out again.", sample=sample.title, team=bs.team.name if bs.team else "—") if piece_used else _("Put {sample} back in the box? Nothing was recorded on it, so it is deleted and its number is free again.", sample=sample.title))|tojson }})'>
+          <button class="ml-2 text-xs text-blue-600 hover:underline">{{ _("Put back in the box") }}</button>
+        </form>
+        {% endif %}
+      </dd>
+      {% endif %}
+      {% if membranes_given %}
+      <dt class="text-gray-400">{{ _("Membranes") }}</dt>
+      <dd id="membranes" class="text-gray-700">
+        {% for m in membranes_given %}<a href="/samples/{{ m.sample.id }}#step-{{ m.step.id }}" class="font-mono text-blue-600 hover:underline">{{ m.sample.title }}</a>
+          <span class="text-gray-500">× {{ m.count }}{% if m.step.performed_at %}, {{ m.step.performed_at.strftime('%Y-%m-%d') }}{% endif %}</span>{{ "," if not loop.last }}
+        {% endfor %}
+      </dd>
+      {% endif %}
       {% if sample.substrate_dimensions %}
       <dt class="text-gray-400">{{ _("Dimensions") }}</dt><dd class="text-gray-700">{{ sample.substrate_dimensions }}</dd>
       {% endif %}
@@ -435,6 +460,11 @@
      class="sm:ml-auto inline-flex items-center gap-1.5 text-sm bg-amber-600 text-white px-4 py-2 rounded-lg hover:bg-amber-700 shadow-sm">
     ✂ {{ _("Cut into pieces") }}
   </a>
+  <a href="/samples/{{ sample.id }}/membranes/new"
+     title="{{ _("Membranes from implanted bulk pieces put on this sample") }}"
+     class="inline-flex items-center gap-1.5 text-sm bg-violet-600 text-white px-4 py-2 rounded-lg hover:bg-violet-700 shadow-sm">
+    🧩 {{ _("Add membranes") }}
+  </a>
   <button type="button" onclick="document.getElementById('devices-dialog').showModal()"
           title="{{ _("Process done: make devices") }}"
           class="inline-flex items-center gap-1.5 text-sm bg-teal-600 text-white px-4 py-2 rounded-lg hover:bg-teal-700 shadow-sm">
@@ -611,8 +641,10 @@
 
         {% if entry.visible %}
         <!-- Other samples in the same run, parameters -->
-        {% if entry.run or entry.procedure %}
+        {% if entry.run or entry.procedure or entry.membranes_from %}
         <div class="px-5 pt-3 text-xs text-gray-500 flex flex-wrap gap-x-4 gap-y-1">
+          {% if entry.membranes_from %}<span>🧩 {{ _("Membranes from:") }}
+            {% for m in entry.membranes_from %}{% if m.source %}<a href="/samples/{{ m.source.id }}" class="font-mono text-blue-600 hover:underline">{{ m.source.title }}</a>{% else %}<span class="text-gray-400">{{ _("a deleted sample") }}</span>{% endif %} × {{ m.count }}{{ ", " if not loop.last }}{% endfor %}</span>{% endif %}
           {% if entry.procedure %}<span>📋 {{ _("Procedure") }}:
             <a href="/procedures/{{ entry.procedure.id }}" class="text-blue-600 hover:underline">{{ entry.procedure.title }}</a></span>{% endif %}
           {% if entry.run %}<span>🔗 {{ _("Also on:") }}
@@ -775,6 +807,8 @@
        class="text-sm bg-amber-600 text-white px-4 py-2 rounded-lg hover:bg-amber-700">
       ✂ {{ _("Cut into pieces") }}
     </a>
+    <a href="/samples/{{ sample.id }}/membranes/new"
+       class="text-sm bg-violet-600 text-white px-4 py-2 rounded-lg hover:bg-violet-700">🧩 {{ _("Add membranes") }}</a>
     <button type="button" onclick="document.getElementById('devices-dialog').showModal()"
             class="text-sm bg-teal-600 text-white px-4 py-2 rounded-lg hover:bg-teal-700">{{ _("Make devices") }}</button>
   </div>
