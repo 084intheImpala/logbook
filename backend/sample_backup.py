@@ -36,7 +36,7 @@ from backend.utils import _safe, procedure_folder, study_folder
 log = logging.getLogger("uvicorn.error")
 
 FILE_NAME = "sample.json"
-FORMAT = 12   # 2: adds visibility, previous_codes, and status / proposed_by on entries; 3: devices; 4: sample_type "project" replaces "commercial" and "collaboration"; 5: planned on entries; 6: on_step_id / on_substrate / partial on steps; 7: a Deposition's base_pressure is in 10⁻⁶ Torr, not mTorr; 8: studies; 9: procedure on entries; 10: owner_team; 11: condition, condition_on, condition_note (missing / destroyed); 12: bulk_set (a piece of a bulk set), membranes_from on Add membranes steps
+FORMAT = 13   # 2: adds visibility, previous_codes, and status / proposed_by on entries; 3: devices; 4: sample_type "project" replaces "commercial" and "collaboration"; 5: planned on entries; 6: on_step_id / on_substrate / partial on steps; 7: a Deposition's base_pressure is in 10⁻⁶ Torr, not mTorr; 8: studies; 9: procedure on entries; 10: owner_team; 11: condition, condition_on, condition_note (missing / destroyed); 12: bulk_set (a piece of a bulk set), membranes_from on Add membranes steps; 13: bulk_set.storage (where its box is)
 
 STUDY_FILE_NAME = "study.json"
 STUDY_FORMAT = 5   # 2: references have an id; a note can be about one; 3: status, and files on references;
@@ -45,7 +45,7 @@ STUDY_FORMAT = 5   # 2: references have an id; a note can be about one; 3: statu
 PROCEDURE_FILE_NAME = "procedure.json"
 PROCEDURE_FORMAT = 1
 BULK_SET_FILE_NAME = "bulk_set.json"   # in uploads/bulk-sets/<code>/, with the set's files
-BULK_SET_FORMAT = 1
+BULK_SET_FORMAT = 2   # 2: storage (where the box is)
 
 # What changed since the last write: ("sample" | "step" | "analysis" | "study" |
 # "study_note", id); ("study_title", id) for a study whose own details changed
@@ -173,7 +173,8 @@ def _document(sample: Sample, parent: tuple | None, attachments: dict, studies: 
         "devices": [{"label": d.label, "notes": d.notes} for d in sample.devices],
         # A piece taken out of a bulk set's box (its own file: uploads/bulk-sets/<code>/bulk_set.json)
         "bulk_set": None if sample.bulk_set is None else {
-            "code": sample.bulk_set.code, "piece": sample.bulk_piece_no, "in_box": sample.in_box},
+            "code": sample.bulk_set.code, "piece": sample.bulk_piece_no, "in_box": sample.in_box,
+            "storage": sample.bulk_set.storage},
         "studies": list(studies),   # the studies it is in (their notes and references aren't copied here)
         "timeline": entries,
     }
@@ -378,7 +379,7 @@ async def bulk_set_documents(db, set_ids: list[int] | None) -> list[tuple[BulkSe
             "format": BULK_SET_FORMAT, "written_at": datetime.now().replace(microsecond=0),
             "id": s.id, "code": s.code, "material": s.material, "orientation": s.orientation,
             "thickness_um": s.thickness_um, "polishing": s.polishing, "size": s.size, "supplier": s.supplier,
-            "batch_no": s.batch_no, "notes": s.notes, "received_on": s.received_on,
+            "batch_no": s.batch_no, "storage": s.storage, "notes": s.notes, "received_on": s.received_on,
             "team": s.team.name if s.team else None, "created_by": _person(s.created_by), "created_at": s.created_at,
             # In the box = initial_count − the pieces out (in_box false)
             "initial_count": s.initial_count, "in_box": max(s.initial_count - sum(not p.in_box for p in mine), 0),

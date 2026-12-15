@@ -614,7 +614,7 @@ async def _page(request: Request, db: AsyncSession, sample_id: int, current_user
         "membranes_given": await membranes.given(db, sample.id) if sample.sample_type == "bulk" else [],
         "can_put_back": bool(sample.bulk_set and not sample.in_box and bulk_sets.can_use(current_user, sample.bulk_set)
                              and (owner or in_owner_team(current_user, sample))),
-        "piece_used": await bulk_sets.used(db, sample) if sample.bulk_set and not sample.in_box else None,
+        "piece_used": (bulk_sets.linked(sample) or await bulk_sets.used(db, sample)) if sample.bulk_set and not sample.in_box else None,
     }
 
 

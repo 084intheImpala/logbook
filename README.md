@@ -284,8 +284,9 @@ it. A substrate used by any sample can't be deleted.
 The **Bulk sets** tab of the **Catalogue** keeps the boxes of bulk pieces (e.g. a set of LiNbO₃
 crystals cut into 40 pieces). Each set has a **code**, typed as written on the box (e.g. `LN-24-03`),
 the same specs as a substrate (material, orientation, thickness, polishing, size of a piece,
-supplier, batch number, notes, spec files), when it arrived, **how many pieces it came with**,
-and the **team** whose box it is (WBS by default). The code can't be someone's initials, a
+supplier, batch number, notes, spec files), when it arrived, **where it is stored** (free text, e.g.
+"Box A, sleeve 010": shown on the set's page, the list and every piece's page, so pieces are easy to
+find), **how many pieces it came with**, and the **team** whose box it is (WBS by default). The code can't be someone's initials, a
 project's or team's prefix, or look like a generated sample ID; it is fixed once a piece is taken out.
 
 The pieces still in the box are just a count: they belong to the team, ready to use. The
@@ -301,6 +302,10 @@ short history (their implantations, where their membranes went).
   **deleted**, and its number is free again. A **used** piece stays in the logbook with its history,
   owned by the team and marked "back in the box"; it counts as in the box again and can be taken out
   again by name. A piece that was cut can't go back.
+- **A piece already in the logbook?** (on the set's page; the set's team and admins, who can edit the
+  sample): a bulk sample recorded before the set was added is **linked** to it as one of its pieces.
+  It keeps its own ID, owner and history, gets the lowest free number (or the one typed), and uses up
+  one unused piece. Put back in the box, a linked sample is always kept. **Unlink** undoes it. Logged.
 
 In the box = pieces it came with − pieces out. A set with pieces in the logbook can't be deleted.
 Its record is written to `uploads/bulk-sets/<code>/bulk_set.json` with its files (details, in the
@@ -308,8 +313,9 @@ box, and each piece's ID, number, owner and `in_box`).
 
 ### Membranes: the Add membranes step
 
-Ion implanting a bulk piece lets membranes be lifted off it and put on other samples. **🧩 Add
-membranes**, on the receiving sample's page (next to Cut and Make devices), records that as a step:
+Ion implanting a bulk piece lets membranes be lifted off it and put on other samples. They are a
+layer like a deposited one, so **Add membranes** is a step type in **Add Process Step** on the
+receiving sample's page; choosing it opens its own form, which records the step:
 the bulk pieces they came from (bulk samples you can see, implanted ones first with their
 implantation), **how many from each**, the method and membrane thickness, date, who, notes. Edit it
 from the step's pencil (same form); delete it as any step. The receiving sample's [film
@@ -537,7 +543,7 @@ indented, so it can be read without the app. Top level:
 | `cut_from` | For a piece: `{sample, cut_step_id, cut_position}`: the parent's ID and where on its timeline the Cut step is. The piece inherits everything before that position; those entries are in the parent's file, not repeated here. |
 | `files` | Files attached to the sample itself (e.g. a spec sheet). |
 | `devices` | The devices made on the sample: list of `{label, notes}`. |
-| `bulk_set` | For a piece of a bulk set: `{code, piece, in_box}` (the set's code, its number, and whether it was put back in the box after being used), else `null`. |
+| `bulk_set` | For a piece of a bulk set: `{code, piece, in_box, storage}` (the set's code, its number, whether it was put back in the box after being used, and where the set is stored), else `null`. |
 | `studies` | The studies it is in: list of `{id, title}` (their notes and references are in each study's `study.json`). |
 | `timeline` | The sample's own steps and analyses, in order. |
 
@@ -1471,10 +1477,12 @@ lists the routes; which scope each needs is in the AGENTS.md.
 |---|---|
 | `GET /api/v1/bulk-sets` | the sets: code, material, team, pieces it came with, in the box (catalogue) |
 | `GET /api/v1/bulk-sets/{id}` | one set as its `bulk_set.json`: details, files, its pieces and their owners (catalogue) |
-| `POST /api/v1/bulk-sets` | `code`, `material`, `initial_count` (needed), `team` (name or id), `orientation`, `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `received_on`, `notes`, `files` (catalogue write) |
+| `POST /api/v1/bulk-sets` | `code`, `material`, `initial_count` (needed), `team` (name or id), `orientation`, `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `storage` (where the box is), `received_on`, `notes`, `files` (catalogue write) |
 | `POST /api/v1/bulk-sets/{id}` | change what's sent; its team, whoever added it, or an admin (catalogue write) |
 | `POST /api/v1/bulk-sets/{id}/delete` | with its files; 409 while a piece is in the logbook (catalogue write + delete) |
 | `POST /api/v1/bulk-sets/{id}/take` | `count` unused pieces and/or `returned` (IDs of used pieces back in the box), for `owner` (id, username, or `team`; default you); the set's team and admins (samples write) |
+| `POST /api/v1/bulk-sets/{id}/link` | link a bulk sample already in the logbook as one of the set's pieces, keeping its ID: `sample` (ID or id), `piece` (default the lowest free); the set's team and admins, who can edit the sample (samples write) |
+| `POST /api/v1/samples/{id}/unlink` | undo a link (only linked samples, not pieces taken out of the box) (samples write) |
 | `POST /api/v1/samples/{id}/put-back` | put a piece back in its box: `result` `deleted` (nothing recorded on it; the key needs delete) or `kept` (samples write) |
 | `POST /api/v1/samples/{id}/membranes` | an Add membranes step: `sources` `"ID:count, …"`, `parameters` JSON (`method`, `thickness` nm), `performed_at`, `notes`, `location`, `performer` (samples write) |
 | `POST /api/v1/samples/{id}/membranes/{step_id}` | change one (all fields replaced); delete it as any step (samples write) |

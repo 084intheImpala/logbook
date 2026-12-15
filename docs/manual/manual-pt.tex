@@ -1073,7 +1073,9 @@ Em \menu{Catálogo}, o separador \ui{Conjuntos bulk} guarda as caixas de peças 
 conjunto tem um \textbf{código}, escrito tal como está na caixa (\sid{LN-24-03}),
 as mesmas características de um substrato (material, orientação, espessura,
 polimento, tamanho de cada peça, fornecedor, lote, notas, fichas técnicas), a
-data em que chegou, \textbf{quantas peças trazia} e a \textbf{equipa} a que a caixa
+data em que chegou, \textbf{onde está guardado} (texto livre, p.\ ex.\ ``Caixa A,
+bolsa 010'', mostrado na página do conjunto, na lista e na página de cada peça,
+para as encontrar facilmente), \textbf{quantas peças trazia} e a \textbf{equipa} a que a caixa
 pertence (por omissão, a WBS). O código não pode ser as iniciais de alguém, o
 prefixo de um projeto ou equipa, nem parecer um ID de amostra; fica fixo assim
 que se retira uma peça.
@@ -1096,6 +1098,12 @@ suas membranas).
         historial, da equipa, marcada ``de volta à caixa''; conta outra vez como
         estando na caixa e pode ser retirada de novo. Uma peça cortada em pedaços
         não pode voltar à caixa.
+  \item \ui{Uma peça que já está no logbook?} (na página do conjunto; a equipa do
+        conjunto e os administradores, que possam editar a amostra): uma amostra
+        bulk registada antes de o conjunto ser adicionado fica \textbf{ligada} a ele
+        como uma das suas peças. Mantém o seu ID, dono e historial, recebe o primeiro
+        número livre (ou o que se escrever) e gasta uma peça por usar. Devolvida à
+        caixa, uma amostra ligada nunca é apagada. \ui{Desligar} desfaz a ligação.
 \end{itemize}
 
 Na caixa = peças com que veio $-$ peças retiradas. Um conjunto com peças no
@@ -1103,8 +1111,9 @@ logbook não pode ser apagado. O seu registo fica em
 \texttt{uploads/bulk-sets/<código>/bulk\_set.json}, junto dos seus ficheiros.
 
 \textbf{Membranas.} Implantar uma peça bulk permite destacar-lhe membranas e
-colocá-las noutras amostras. O botão \ui{Adicionar membranas}, na página da
-amostra que as recebe (ao lado de \ui{Cortar em pedaços}), regista isso como um
+colocá-las noutras amostras. As membranas são uma camada, como uma deposição:
+em \ui{Adicionar passo de processo}, na amostra que as recebe, escolha o tipo
+\ui{Add membranes}, que abre o seu próprio formulário e regista o
 passo: as peças de onde vieram (as amostras bulk que pode ver, primeiro as
 implantadas, com a implantação), \textbf{quantas de cada}, o método, a
 espessura da membrana, a data, quem e notas. Edita-se no lápis do passo (o

@@ -143,6 +143,7 @@ class BulkSet(Base):
     size: Mapped[str | None] = mapped_column(String(100))       # of each piece, e.g. 10 × 10 mm
     supplier: Mapped[str | None] = mapped_column(String(120))
     batch_no: Mapped[str | None] = mapped_column(String(100))
+    storage: Mapped[str | None] = mapped_column(String(200))    # where the box is, e.g. Box A, sleeve 010
     notes: Mapped[str | None] = mapped_column(Text)
     initial_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     received_on: Mapped[date | None] = mapped_column(Date)

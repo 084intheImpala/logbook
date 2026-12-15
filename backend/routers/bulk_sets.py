@@ -14,7 +14,7 @@ from backend.utils import chosen_files, save_upload
 
 router = APIRouter(prefix="/bulk-sets", tags=["bulk sets"])
 
-FIELDS = ("code", "material", "orientation", "thickness_um", "polishing", "size", "supplier", "batch_no", "notes",
+FIELDS = ("code", "material", "orientation", "thickness_um", "polishing", "size", "supplier", "batch_no", "storage", "notes",
           "initial_count", "received_on", "team_id")
 
 
@@ -60,6 +60,7 @@ async def _page(request: Request, db: AsyncSession, user: User, bulk_set: BulkSe
         "fresh": bulk_sets.fresh(bulk_set, len(pieces)) if bulk_set else 0,
         "history": await bulk_sets.history(db, [p.id for p in pieces]),
         "viewable": {p.id for p in pieces if can_view(user, p)},
+        "linked": {p.id for p in pieces if bulk_sets.linked(p)},
         "users": list((await db.execute(select(User).order_by(User.username))).scalars()),
         "flash": request.session.pop("flash", None), "flash_error": request.session.pop("flash_error", None),
     }, status_code=status_code)
@@ -156,6 +157,56 @@ async def take(request: Request, set_id: int, count: str = Form("0"), owner: str
         return RedirectResponse(f"/bulk-sets/{set_id}#inventory", status_code=303)
     await db.commit()
     request.session["flash"] = t(request, "Taken out of the box: {codes}.", codes=", ".join(p.code for p in made))
+    return RedirectResponse(f"/bulk-sets/{set_id}#inventory", status_code=303)
+
+
+async def find_sample(db: AsyncSession, ref: str) -> Sample | None:
+    """A sample by its ID (code), or by its number in the logbook."""
+    ref = (ref or "").strip()
+    found = (await db.execute(select(Sample).where(func.upper(Sample.code) == ref.upper()))).scalar_one_or_none()
+    if found is None and ref.isdigit():
+        found = await db.get(Sample, int(ref))
+    return found
+
+
+@router.post("/{set_id}/link")
+async def link(request: Request, set_id: int, sample: str = Form(""), piece: str = Form(""),
+               db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
+    """Link a bulk sample already in the logbook to the set as one of its pieces (it keeps its ID):
+    `sample` (its ID), `piece` (a number; default the lowest free). Needs edit rights on the sample."""
+    bulk_set = await get_set(db, set_id)
+    found = await find_sample(db, sample)
+    if found is None or not can_view(current_user, found):
+        request.session["flash_error"] = t(request, "No sample {sample}.", sample=sample.strip())
+        return RedirectResponse(f"/bulk-sets/{set_id}#inventory", status_code=303)
+    found = await load_sample(db, found.id, current_user, "edit")
+    try:
+        n = await bulk_sets.link(db, current_user, bulk_set, found,
+                                 int(piece) if piece.strip().isdigit() else None)
+    except bulk_sets.BulkError as e:
+        await db.rollback()
+        request.session["flash_error"] = t(request, e.text, **e.values)
+        return RedirectResponse(f"/bulk-sets/{set_id}#inventory", status_code=303)
+    await db.commit()
+    request.session["flash"] = t(request, "{sample} is now piece {n} of {code}.", sample=found.code, n=n,
+                                 code=bulk_set.code)
+    return RedirectResponse(f"/bulk-sets/{set_id}#inventory", status_code=303)
+
+
+@router.post("/pieces/{sample_id}/unlink")
+async def unlink(request: Request, sample_id: int, db: AsyncSession = Depends(get_db),
+                 current_user: User = Depends(require_login)):
+    """Undo a link: the sample is no longer a piece of its set; nothing else changes."""
+    piece = await load_sample(db, sample_id, current_user, "edit")
+    set_id = piece.bulk_set_id
+    try:
+        bulk_set = await bulk_sets.unlink(db, current_user, piece)
+    except bulk_sets.BulkError as e:
+        await db.rollback()
+        request.session["flash_error"] = t(request, e.text, **e.values)
+        return RedirectResponse(f"/bulk-sets/{set_id}#inventory" if set_id else f"/samples/{sample_id}", status_code=303)
+    await db.commit()
+    request.session["flash"] = t(request, "{sample} is no longer a piece of {code}.", sample=piece.code, code=bulk_set.code)
     return RedirectResponse(f"/bulk-sets/{set_id}#inventory", status_code=303)
 
 

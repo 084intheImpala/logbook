@@ -30,6 +30,7 @@
         <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Orientation") }}</th>
         <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Thickness") }}</th>
         <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Size") }}</th>
+        <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Stored in") }}</th>
         <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Team") }}</th>
         <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("In the box") }}</th>
         <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Taken out") }}</th>
@@ -44,6 +45,7 @@
         <td class="px-4 py-2 text-gray-600">{{ s.orientation or '—' }}</td>
         <td class="px-4 py-2 text-gray-600">{% if s.thickness_um %}{{ '%g'|format(s.thickness_um) }} µm{% else %}—{% endif %}</td>
         <td class="px-4 py-2 text-gray-600">{{ s.size or '—' }}</td>
+        <td class="px-4 py-2 text-gray-600">{{ s.storage or '—' }}</td>
         <td class="px-4 py-2 text-gray-600">{{ s.team.name if s.team else '—' }}</td>
         <td class="px-4 py-2 text-gray-700"><span class="font-semibold">{{ in_box[s.id] }}</span> <span class="text-gray-400">{{ _("of {n}", n=s.initial_count) }}</span></td>
         <td class="px-4 py-2 text-gray-600">{{ out[s.id] }}</td>

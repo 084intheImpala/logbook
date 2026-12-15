@@ -43,10 +43,11 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   devices D1, D2… (numbered on from the highest). Later steps apply to all devices; an analysis can name a device.
   `Cut`, `Devices made` and `Add membranes` are special step types (`lineage.SPECIAL_STEP_TYPES`) with their own forms.
 - **Bulk sets** (Catalogue tab `/bulk-sets/`, `routers/bulk_sets.py`, rules in `bulk_sets.py`, `models.BulkSet`): a box of
-  bulk pieces with a typed code, substrate-like specs, `initial_count`, owning team (WBS). Pieces in the box are a
+  bulk pieces with a typed code, substrate-like specs, `initial_count`, `storage` (where the box is), owning team (WBS). Pieces in the box are a
   count; "Take out" makes bulk samples `<code>-<n>` (`Sample.bulk_set_id`/`bulk_piece_no`, lowest free numbers) for a
   person or the team; "Put back in the box" deletes an unused piece (frees its number) or keeps a used one
-  (`in_box`, team-owned). Take/put back: the set's team and admins (`bulk_sets.can_use`). Files `bulk_set`;
+  (`in_box`, team-owned). Take/put back: the set's team and admins (`bulk_sets.can_use`). A bulk sample already
+  in the logbook can be linked as a piece (`bulk_sets.link`/`unlink`, `linked`: keeps its ID, never deleted on put back). Files `bulk_set`;
   `uploads/bulk-sets/<code>/bulk_set.json`. In Import (`bulk_set`), the API (`routers/api_bulk_sets.py`), `sample.json`.
 - **Membranes** (`membranes.py`, `routers/membranes.py`, `samples/membranes.html`, `models.MembraneSource`): the
   `Add membranes` step on the receiving sample names the bulk pieces (and counts) its membranes came from; draws a

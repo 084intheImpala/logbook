@@ -305,6 +305,12 @@
     });
   }
   typeSelect.addEventListener('change', sync);
+  {% if membranes_type_id %}
+  // Add membranes has its own form: the bulk pieces the membranes came from
+  typeSelect.addEventListener('change', () => {
+    if (typeSelect.value === '{{ membranes_type_id }}') location.href = '/samples/{{ sample.id }}/membranes/new';
+  });
+  {% endif %}
   form.addEventListener('change', e => {
     if (e.target.classList.contains('variant-select') || e.target.classList.contains('check-toggle')) sync();
   });

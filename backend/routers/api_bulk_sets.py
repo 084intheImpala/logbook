@@ -44,7 +44,7 @@ async def list_sets(db: AsyncSession = Depends(get_db), user: User = Depends(sco
     counts = await bulk_sets.counts(db)
     sets = (await db.execute(select(BulkSet).order_by(BulkSet.code))).scalars().all()
     return {"bulk_sets": [{
-        "id": s.id, "code": s.code, "material": s.material, "orientation": s.orientation, "size": s.size,
+        "id": s.id, "code": s.code, "material": s.material, "orientation": s.orientation, "size": s.size, "storage": s.storage,
         "team": s.team.name if s.team else None, "initial_count": s.initial_count,
         "in_box": bulk_sets.in_box(s, counts.get(s.id, {}).get("out", 0)),
         "url": f"{_base()}/bulk-sets/{s.id}"} for s in sets]}
@@ -78,7 +78,7 @@ async def create_set(request: Request, team: str | None = Form(None), files: lis
                      db: AsyncSession = Depends(get_db), user: User = Depends(scope("catalogue", "write"))):
     """A new bulk set: `code` (as on the box; its pieces are <code>-1, -2…), `material`, `initial_count`
     (pieces it came with), `team` (name or id: the box is theirs), and optionally `orientation`,
-    `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `received_on` (YYYY-MM-DD), `notes`, `files`."""
+    `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `storage` (where the box is, e.g. "Box A, sleeve 010"), `received_on` (YYYY-MM-DD), `notes`, `files`."""
     data = await _fields(request)
     await _team(db, team, data)
     bulk_set = BulkSet(created_by_id=user.id)
@@ -147,6 +147,42 @@ async def take(set_id: int, count: int = Form(0), owner: str = Form(""), returne
     return {"pieces": [{"id": p.id, "code": p.code, "owner": _person(p.owner),
                         "owner_team": bulk_set.team.name if p.owner_id is None and bulk_set.team else None,
                         "url": f"{_base()}/samples/{p.id}"} for p in made]}
+
+
+@router.post("/bulk-sets/{set_id}/link")
+async def link(set_id: int, sample: str = Form(...), piece: str = Form(""), db: AsyncSession = Depends(get_db),
+               user: User = Depends(scope("samples", "write"))):
+    """Link a bulk sample already in the logbook (recorded before the set was added) to the set as one of its
+    pieces: `sample` (its ID or id), `piece` (a number; default the lowest free). It keeps its ID, owner and
+    history, and uses up one unused piece. Members of the set's team and admins, who can edit the sample."""
+    bulk_set = await bulk_set_routes.get_set(db, set_id)
+    found = await bulk_set_routes.find_sample(db, sample)
+    if found is None:
+        raise HTTPException(status_code=404, detail=f"No sample {sample.strip()}")
+    found = await _one(db, found.id, user, "edit")
+    try:
+        n = await bulk_sets.link(db, user, bulk_set, found, int(piece) if piece.strip().isdigit() else None)
+    except bulk_sets.BulkError as e:
+        if not bulk_sets.can_use(user, bulk_set):
+            forbid(_tr(e.text, **e.values))
+        raise _error(e)
+    await db.commit()
+    return {"sample": found.code, "bulk_set": bulk_set.code, "piece": n, "url": f"{_base()}/samples/{found.id}"}
+
+
+@router.post("/samples/{sample_id}/unlink")
+async def unlink(sample_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples", "write"))):
+    """Undo a link: the sample is no longer a piece of its bulk set (only linked samples, not pieces taken out
+    of the box). Nothing else about it changes."""
+    piece = await _one(db, sample_id, user, "edit")
+    try:
+        bulk_set = await bulk_sets.unlink(db, user, piece)
+    except bulk_sets.BulkError as e:
+        if piece.bulk_set and not bulk_sets.can_use(user, piece.bulk_set):
+            forbid(_tr(e.text, **e.values))
+        raise _error(e)
+    await db.commit()
+    return {"sample": piece.code, "unlinked_from": bulk_set.code}
 
 
 @router.post("/samples/{sample_id}/put-back")
