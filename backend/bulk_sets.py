@@ -1,0 +1,277 @@
+"""Bulk sets: boxes of bulk pieces (Catalogue → Bulk sets, routers/bulk_sets.py; models.BulkSet).
+
+A set has its code, as written on the box, the material's specs and how many pieces it came with,
+and belongs to a team (e.g. WBS): the pieces in the box are the team's, ready to use. They are a
+count, not samples. Taking pieces out makes each one a bulk sample <code>-<n> (the lowest numbers
+free), owned by a person or kept by the team, with a timeline of its own (an implantation, the
+membranes taken from it…). A piece can go back in the box: an unused one is deleted, which frees
+its number; a used one stays a sample, owned by the team, marked in_box, and can be taken out again.
+
+In the box = the set's initial count − the pieces out (in_box false). Taking and putting back is for
+the set's team and admins; whoever added the set, its team and admins change its details.
+"""
+import re
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.activity import log as log_activity
+from backend.models import (Analysis, Attachment, BulkSet, MembraneSource, ProcessStep, Project, Sample, StudySample,
+                            Team, User)
+from backend.sample_ids import retired_codes
+
+CODE_RE = re.compile(r"^[A-Z0-9](?:[A-Z0-9-]{0,18}[A-Z0-9])?$")
+SAMPLE_PREFIX_RE = re.compile(r"^[A-Z0-9]{2,6}-\d{4}(-|$)")   # looks like a generated sample ID, or its start
+MAX_TAKE = 200
+FILES = "bulk_set"   # Attachment.entity_type of a set's own files (spec sheets, photos of the box)
+
+
+class BulkError(Exception):
+    """A message (English, with {placeholders}) and its values, for t() on the pages."""
+
+    def __init__(self, text: str, **values):
+        super().__init__(text)
+        self.text, self.values = text, values
+
+
+def normalize_code(text: str) -> str:
+    return re.sub(r"\s+", "-", (text or "").strip().upper())
+
+
+def piece_code(bulk_set: BulkSet, n: int) -> str:
+    return f"{bulk_set.code}-{n}"
+
+
+def _teams(user: User) -> set[int]:
+    return {m.team_id for m in user.memberships}
+
+
+def can_use(user: User | None, bulk_set: BulkSet) -> bool:
+    """Take pieces out of the box and put them back: the set's team, and admins
+    (a set without a team: whoever added it)."""
+    if user is None:
+        return False
+    if user.is_admin:
+        return True
+    if bulk_set.team_id is not None:
+        return bulk_set.team_id in _teams(user)
+    return bulk_set.created_by_id == user.id
+
+
+def can_edit(user: User | None, bulk_set: BulkSet) -> bool:
+    """Change the set's details: whoever added it, its team, admins."""
+    return user is not None and (can_use(user, bulk_set) or bulk_set.created_by_id == user.id)
+
+
+async def code_error(db: AsyncSession, code: str, set_id: int | None = None) -> BulkError | None:
+    """Why `code` can't be a set's code, or None. Its pieces are <code>-<n>, so it mustn't be
+    taken by another set, be someone's initials or a project's or team's prefix, look like the
+    start of a sample ID, or start any sample ID already given (other than this set's pieces)."""
+    if not CODE_RE.match(code):
+        return BulkError("The code must be 1 to 20 capital letters, digits or dashes (e.g. LN-24-03).")
+    if SAMPLE_PREFIX_RE.match(code):
+        return BulkError("{code} looks like the start of a sample ID; choose another code.", code=code)
+    other = (await db.execute(select(BulkSet).where(BulkSet.code == code, BulkSet.id != (set_id or 0)))).scalar_one_or_none()
+    if other:
+        return BulkError("The code {code} is already another bulk set's.", code=code)
+    user = (await db.execute(select(User).where(User.initials == code))).scalar_one_or_none()
+    if user:
+        return BulkError("{code} are {name}'s initials; choose another code.", code=code, name=user.display_name)
+    if (await db.execute(select(Project).where(Project.code == code))).scalar_one_or_none():
+        return BulkError("The code {code} is a partner project's code; choose another.", code=code)
+    from backend.sample_import import team_prefix
+    if any(team_prefix(t) == code for t in (await db.execute(select(Team))).scalars()):
+        return BulkError("The code {code} is a team's prefix; choose another.", code=code)
+    clash = (await db.execute(select(Sample.code).where(
+        or_(Sample.code == code, Sample.code.like(f"{code}-%")),
+        or_(Sample.bulk_set_id.is_(None), Sample.bulk_set_id != (set_id or 0))).limit(1))).scalar()
+    if clash or any(c == code or c.startswith(f"{code}-") for c in await retired_codes(db)):
+        return BulkError("Sample {sample} already starts with {code}; choose another code.",
+                         code=code, sample=clash or code)
+    return None
+
+
+async def pieces(db: AsyncSession, set_id: int) -> list[Sample]:
+    """The set's pieces that are samples (out, or used and put back), by number."""
+    return list((await db.execute(select(Sample).where(Sample.bulk_set_id == set_id)
+                                  .order_by(Sample.bulk_piece_no, Sample.id))).scalars())
+
+
+async def counts(db: AsyncSession) -> dict[int, dict]:
+    """Set id → {"out": pieces out, "back": used pieces put back}, for the list."""
+    out: dict[int, dict] = {}
+    for set_id, in_box, n in (await db.execute(select(Sample.bulk_set_id, Sample.in_box, func.count())
+                                               .where(Sample.bulk_set_id.is_not(None))
+                                               .group_by(Sample.bulk_set_id, Sample.in_box))).all():
+        row = out.setdefault(set_id, {"out": 0, "back": 0})
+        row["back" if in_box else "out"] += n
+    return out
+
+
+def in_box(bulk_set: BulkSet, out: int) -> int:
+    """How many are in the box: those never taken out and the used ones put back."""
+    return max(bulk_set.initial_count - out, 0)
+
+
+def fresh(bulk_set: BulkSet, made: int) -> int:
+    """How many never-used pieces are in the box (`made`: the set's pieces that are samples)."""
+    return max(bulk_set.initial_count - made, 0)
+
+
+async def used(db: AsyncSession, sample: Sample) -> bool:
+    """Has anything happened to the piece: an entry of its own, a file, a study, membranes taken from it?"""
+    checks = (
+        select(ProcessStep.id).where(ProcessStep.sample_id == sample.id),
+        select(Analysis.id).where(Analysis.sample_id == sample.id),
+        select(Attachment.id).where(Attachment.entity_type == "sample", Attachment.entity_id == sample.id),
+        select(StudySample.id).where(StudySample.sample_id == sample.id),
+        select(MembraneSource.id).where(MembraneSource.source_sample_id == sample.id),
+    )
+    for query in checks:
+        if (await db.execute(query.limit(1))).first():
+            return True
+    return False
+
+
+async def take(db: AsyncSession, user: User, bulk_set: BulkSet, count: int, owner: User | None,
+               keep_in_team: bool = False, returned: list[Sample] = ()) -> list[Sample]:
+    """Take `count` new pieces out of the box, and the used pieces in `returned` (put back earlier), for
+    `owner` (default `user`) or, `keep_in_team`, for the set's team. New pieces get the lowest free
+    numbers. Logged. Flushed, not committed. Raises BulkError."""
+    if not can_use(user, bulk_set):
+        raise BulkError("Only the {team} team can take pieces out of this box.",
+                        team=bulk_set.team.name if bulk_set.team else "?")
+    if count < 0 or count > MAX_TAKE:
+        raise BulkError("Take between 1 and {n} pieces at a time.", n=MAX_TAKE)
+    existing = await pieces(db, bulk_set.id)
+    available = fresh(bulk_set, len(existing))
+    if count > available:
+        raise BulkError("Only {n} unused pieces are in the box.", n=available)
+    returned = [s for s in returned if s.bulk_set_id == bulk_set.id and s.in_box]
+    if not count and not returned:
+        raise BulkError("Say how many pieces to take out, or which ones.")
+    if keep_in_team and bulk_set.team_id is None:
+        raise BulkError("This set has no team to keep the pieces.")
+    owner = None if keep_in_team else (owner or user)
+    taken_numbers = {s.bulk_piece_no for s in existing}
+    taken_codes = set((await db.execute(select(Sample.code).where(Sample.code.like(f"{bulk_set.code}-%")))).scalars())
+    taken_codes |= await retired_codes(db)
+    made, n = [], 0
+    while len(made) < count:
+        n += 1
+        if n in taken_numbers or piece_code(bulk_set, n) in taken_codes:
+            continue
+        piece = Sample(code=piece_code(bulk_set, n), sample_type="bulk", bulk_set_id=bulk_set.id, bulk_piece_no=n,
+                       substrate_dimensions=bulk_set.size, visibility="team")
+        db.add(piece)
+        made.append(piece)
+    for piece in made + list(returned):
+        piece.in_box = False
+        piece.owner_id, piece.owner_team_id = (owner.id, None) if owner else (None, bulk_set.team_id)
+        piece.requested_by_id = None
+    await db.flush()
+    whom = owner.display_name if owner else (bulk_set.team.name if bulk_set.team else "—")
+    codes = [p.code for p in made + list(returned)]
+    log_activity(db, user, "bulk_taken", ", ".join(codes), owner, f"{bulk_set.code} → {whom}")
+    return made + list(returned)
+
+
+async def put_back(db: AsyncSession, user: User, piece: Sample) -> str:
+    """Put a piece back in its box: "deleted" if it was never used (its number is free again),
+    "kept" otherwise (it stays a sample, the team's, in_box). Logged. Flushed, not committed."""
+    bulk_set = piece.bulk_set
+    if bulk_set is None or piece.in_box:
+        raise BulkError("{sample} isn't a piece out of a bulk set's box.", sample=piece.code)
+    if not can_use(user, bulk_set):
+        raise BulkError("Only the {team} team can put pieces back in this box.",
+                        team=bulk_set.team.name if bulk_set.team else "?")
+    if (await db.execute(select(Sample.id).join(ProcessStep, Sample.cut_step_id == ProcessStep.id)
+                         .where(ProcessStep.sample_id == piece.id).limit(1))).first():
+        raise BulkError("{sample} was cut into pieces: it can't go back in the box.", sample=piece.code)
+    if not await used(db, piece):
+        log_activity(db, user, "bulk_returned", piece.code, piece.owner_id, f"{bulk_set.code} (unused, deleted)")
+        from backend.routers.samples import delete_one
+        await delete_one(db, piece, user, f"{bulk_set.code}: back in the box, unused")
+        return "deleted"
+    log_activity(db, user, "bulk_returned", piece.code, piece.owner_id, f"{bulk_set.code} (used, kept)")
+    piece.in_box = True
+    piece.owner_id, piece.owner_team_id, piece.requested_by_id = None, bulk_set.team_id, None
+    await db.flush()
+    return "kept"
+
+
+def _float(text) -> float | None:
+    text = str(text or "").strip().replace(",", ".")
+    try:
+        return float(text) if text else None
+    except ValueError:
+        return None
+
+
+async def apply(db: AsyncSession, bulk_set: BulkSet, data: dict) -> BulkError | None:
+    """Set the set's details from `data` (the form's or the API's fields, as text). Returns why they
+    can't be saved, or None. The initial count can't go below the pieces already taken out of it."""
+    from backend.models import POLISHING
+    from backend.params import parse_date
+    code = normalize_code(data.get("code", bulk_set.code or ""))
+    if (error := await code_error(db, code, bulk_set.id)) is not None:
+        return error
+    if bulk_set.id and code != bulk_set.code and await pieces(db, bulk_set.id):
+        return BulkError("Pieces were taken out of this set already: its code can't change.")
+    material = str(data.get("material", bulk_set.material or "")).strip()
+    if not material:
+        return BulkError("Say what the material is.")
+    raw = str(data.get("initial_count", bulk_set.initial_count if bulk_set.initial_count is not None else "")).strip()
+    if not raw.isdigit() or int(raw) > 100000:
+        return BulkError("Say how many pieces the set came with.")
+    made = len(await pieces(db, bulk_set.id)) if bulk_set.id else 0
+    if int(raw) < made:
+        return BulkError("{n} pieces are already out of the box (or were used): the set had at least that many.", n=made)
+    team_id = str(data.get("team_id", bulk_set.team_id or "")).strip()
+    team = await db.get(Team, int(team_id)) if team_id.isdigit() else None
+    bulk_set.code, bulk_set.material, bulk_set.initial_count = code, material[:100], int(raw)
+    bulk_set.team_id = team.id if team else None
+    for key, size in (("orientation", 50), ("size", 100), ("supplier", 120), ("batch_no", 100)):
+        if key in data:
+            setattr(bulk_set, key, str(data[key] or "").strip()[:size] or None)
+    if "notes" in data:
+        bulk_set.notes = str(data["notes"] or "").strip() or None
+    if "thickness_um" in data:
+        bulk_set.thickness_um = _float(data["thickness_um"])
+    if "polishing" in data:
+        bulk_set.polishing = data["polishing"] if data["polishing"] in POLISHING else None
+    if "received_on" in data:
+        bulk_set.received_on = parse_date(str(data["received_on"] or ""))
+    return None
+
+
+async def remove(db: AsyncSession, user: User, bulk_set: BulkSet) -> BulkError | None:
+    """Delete the set and its files, unless pieces of it are samples. Logged."""
+    from backend.utils import delete_attachment
+    if n := len(await pieces(db, bulk_set.id)):
+        return BulkError("Can't delete {code}: {n} of its pieces are in the logbook.", code=bulk_set.code, n=n)
+    for att in (await db.execute(select(Attachment).where(Attachment.entity_type == FILES,
+                                                          Attachment.entity_id == bulk_set.id))).scalars():
+        await delete_attachment(att, db)
+    log_activity(db, user, "bulk_set_deleted", bulk_set.code)
+    await db.delete(bulk_set)
+    await db.flush()
+    return None
+
+
+async def history(db: AsyncSession, piece_ids) -> dict[int, dict]:
+    """Piece id → {"implants": [summary], "membranes": [{sample, count}]}, for the set's page."""
+    from backend.layers import summary
+    from backend.membranes import implantations
+    piece_ids = list(piece_ids)
+    out = {pid: {"implants": [], "membranes": []} for pid in piece_ids}
+    for pid, steps in (await implantations(db, piece_ids)).items():
+        out[pid]["implants"] = [summary(s) for s in steps]
+    if piece_ids:
+        rows = await db.execute(select(MembraneSource.source_sample_id, MembraneSource.count, Sample)
+                                .join(ProcessStep, ProcessStep.id == MembraneSource.step_id)
+                                .join(Sample, Sample.id == ProcessStep.sample_id)
+                                .where(MembraneSource.source_sample_id.in_(piece_ids)))
+        for pid, n, target in rows.all():
+            out[pid]["membranes"].append({"sample": target, "count": n})
+    return out

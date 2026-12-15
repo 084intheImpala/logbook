@@ -8,7 +8,7 @@
   changes also go in the README's data model / `sample.json` table (bump `FORMAT` in `backend/sample_backup.py`).
 - Every user-visible string is translated: English in the code/templates, Portuguese in `backend/translations/`.
   In templates, don't put `"` inside a `_("...")` string.
-- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0039`).
+- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0040`).
 - Add tests in `tests/` for new behaviour. They run on a throwaway SQLite DB; never touch the real DB or `uploads/`.
   This machine isn't the DB host: say what needs running there (e.g. migrations).
 - Each new feature gets its own branch, always branched from `main`; commit on that branch. Only commit when asked.
@@ -41,7 +41,16 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   inherit the parent's timeline up to the cut; entries are never copied.
 - **Devices** (`routers/devices.py`, `models.Device`): "Process done: make devices" adds a `Devices made` step and
   devices D1, D2… (numbered on from the highest). Later steps apply to all devices; an analysis can name a device.
-  `Cut` and `Devices made` are special step types (`lineage.SPECIAL_STEP_TYPES`) with their own forms.
+  `Cut`, `Devices made` and `Add membranes` are special step types (`lineage.SPECIAL_STEP_TYPES`) with their own forms.
+- **Bulk sets** (Catalogue tab `/bulk-sets/`, `routers/bulk_sets.py`, rules in `bulk_sets.py`, `models.BulkSet`): a box of
+  bulk pieces with a typed code, substrate-like specs, `initial_count`, owning team (WBS). Pieces in the box are a
+  count; "Take out" makes bulk samples `<code>-<n>` (`Sample.bulk_set_id`/`bulk_piece_no`, lowest free numbers) for a
+  person or the team; "Put back in the box" deletes an unused piece (frees its number) or keeps a used one
+  (`in_box`, team-owned). Take/put back: the set's team and admins (`bulk_sets.can_use`). Files `bulk_set`;
+  `uploads/bulk-sets/<code>/bulk_set.json`. In Import (`bulk_set`), the API (`routers/api_bulk_sets.py`), `sample.json`.
+- **Membranes** (`membranes.py`, `routers/membranes.py`, `samples/membranes.html`, `models.MembraneSource`): the
+  `Add membranes` step on the receiving sample names the bulk pieces (and counts) its membranes came from; draws a
+  membrane layer (`layers.stack(..., membranes)`), the source shows a Membranes row. Import `membranes_from`.
 - **Access**: visibility personal/team/public, shares (view/edit), teams with coordinators who have owner rights
   over members' samples (`auth.py`, `routers/team*.py`), proposed entries awaiting owner approval, access requests,
   hand-over of a sample to another owner with confirmation (`approvals.py`; listed on Approvals for both sides,

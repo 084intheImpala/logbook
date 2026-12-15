@@ -13,6 +13,9 @@ from backend.config import settings
 from backend.auth import require_login, load_sample, can_view, can_edit, can_edit_entry
 from backend.lineage import can_view_entry
 from backend.routers.substrates import can_edit_substrate
+from backend import bulk_sets
+from backend.bulk_sets import FILES as BULK_SET_FILES
+from backend.models import BulkSet
 from backend.studies import NOTE_FILES, REFERENCE_FILES, STUDY_FILES, is_study_owner, load_study
 from backend.procedures import FILES as PROCEDURE_FILES, load_procedure
 from backend.images import INLINE_TYPES
@@ -55,6 +58,13 @@ async def _reference(db: AsyncSession, reference_id: int) -> StudyReference:
     if ref is None:
         raise HTTPException(status_code=404, detail="Reference not found")
     return ref
+
+
+async def _bulk_set(db: AsyncSession, set_id: int) -> BulkSet:
+    bulk_set = await db.get(BulkSet, set_id)
+    if not bulk_set:
+        raise HTTPException(status_code=404, detail="Bulk set not found")
+    return bulk_set
 
 
 async def _substrate(db: AsyncSession, substrate_id: int) -> Substrate:
@@ -100,6 +110,9 @@ async def _readable_attachment(db: AsyncSession, attachment_id: int, user: User)
     attachment = await _attachment(db, attachment_id)
     if attachment.entity_type == "substrate":
         await _substrate(db, attachment.entity_id)   # library specs are visible to everyone
+        return attachment
+    if attachment.entity_type == BULK_SET_FILES:
+        await _bulk_set(db, attachment.entity_id)    # as are a bulk set's
         return attachment
     if attachment.entity_type == STUDY_FILES:
         await load_study(db, attachment.entity_id, user)
@@ -185,6 +198,11 @@ async def writable_attachment(db: AsyncSession, attachment_id: int, current_user
         if not can_edit_substrate(current_user, substrate):
             raise HTTPException(status_code=403, detail="You can't change this substrate's files.")
         back = f"/substrates/{substrate.id}"
+    elif attachment.entity_type == BULK_SET_FILES:
+        bulk_set = await _bulk_set(db, attachment.entity_id)
+        if not bulk_sets.can_edit(current_user, bulk_set):
+            raise HTTPException(status_code=403, detail="You can't change this bulk set's files.")
+        back = f"/bulk-sets/{bulk_set.id}"
     elif attachment.entity_type == STUDY_FILES:
         study = await load_study(db, attachment.entity_id, current_user, "owner")
         back = f"/studies/{study.id}#files"

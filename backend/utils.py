@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend import images
-from backend.models import Attachment, Analysis, AnalysisType, ProcessStep, ProcessStepType, Procedure, Sample, Study, StudyNote, StudyReference, Substrate
+from backend.models import Attachment, Analysis, BulkSet, AnalysisType, ProcessStep, ProcessStepType, Procedure, Sample, Study, StudyNote, StudyReference, Substrate
 from backend.config import settings
 from backend.trash import move_to_trash
 
@@ -154,12 +154,15 @@ async def upload_folder(db: AsyncSession, entity_type: str, entity_id: int, fall
     """The folder (relative to UPLOAD_DIR) for a file of this sample, step,
     analysis or substrate: the sample's ID, plus <date>_<technique> for a step
     or analysis (the entry's date, or `fallback_day` if it has none), e.g.
-    ASS-2026-001/2026-10-22_XRD-HRXRD. Substrates: substrates/<name>; a
+    ASS-2026-001/2026-10-22_XRD-HRXRD. Substrates: substrates/<name>; bulk sets: bulk-sets/<code>; a
     study's own files, notes and references: studies/<id>-<title>; a procedure: procedures/<id>-<title>
     (see record_folder)."""
     if entity_type == "substrate":
         name = (await db.execute(select(Substrate.name).where(Substrate.id == entity_id))).scalar_one_or_none()
         return f"substrates/{_safe(name or str(entity_id))}"
+    if entity_type == "bulk_set":
+        code = (await db.execute(select(BulkSet.code).where(BulkSet.id == entity_id))).scalar_one_or_none()
+        return f"bulk-sets/{_safe(code or str(entity_id))}"
     if entity_type == "procedure":
         title = (await db.execute(select(Procedure.title).where(Procedure.id == entity_id))).scalar_one_or_none()
         return procedure_folder(entity_id, title or "")

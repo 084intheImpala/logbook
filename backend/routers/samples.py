@@ -3,13 +3,13 @@ from datetime import date, datetime
 from fastapi import APIRouter, Depends, HTTPException, Request, Form, Query, UploadFile, File
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import delete as sa_delete, func, select
+from sqlalchemy import delete as sa_delete, func, select, update as sa_update
 from sqlalchemy.exc import IntegrityError
 
 from backend.images import is_photo
 from backend.database import get_db
 from backend.models import (DEFAULT_VISIBILITY, SAMPLE_CONDITIONS, Sample, SampleShare, ProcessStep, ProcessStepType, Analysis, Attachment,
-                            Substrate, Project, StudySample, BookingSample, Team, User, Suggestion, SAMPLE_TYPES, SAMPLE_TYPE_HELP, VISIBILITY, AccessRequest)
+                            Substrate, Project, StudySample, BookingSample, MembraneSource, Team, User, Suggestion, SAMPLE_TYPES, SAMPLE_TYPE_HELP, VISIBILITY, AccessRequest)
 from backend.sample_ids import next_code, piece_codes
 from backend.sample_import import team_prefix
 from backend import recode
@@ -21,7 +21,8 @@ from backend.auth import (require_login, load_sample, can_view, can_edit, can_ed
                           SAMPLE_LISTS, in_list, samples_worked_on,
                           is_proposer)
 from backend import timeline as tl
-from backend.lineage import CUT_TYPE_NAME, load_sample_full, load_samples_full, load_family, pieces_of
+from backend import bulk_sets, membranes
+from backend.lineage import CUT_TYPE_NAME, MEMBRANES_TYPE_NAME, load_sample_full, load_samples_full, load_family, pieces_of
 from backend import layers as layer_stack
 from backend.deposition_rate import DEPOSITION_TYPE_NAME, average, rate_points
 from backend.params import parse_date, describe
@@ -521,6 +522,8 @@ async def _page(request: Request, db: AsyncSession, sample_id: int, current_user
     analysis_attachments = await _attachments_for(db, "analysis", [i.entry.id for i in shown if i.kind == "analysis"])
 
     runs = await _run_samples(db, [i.entry for i in items if i.entry.run_id], sample.id)
+    membrane_sources = await membranes.sources_of(
+        db, [i.entry.id for i in items if i.kind == "process" and i.technique == MEMBRANES_TYPE_NAME])
 
     own_count = sum(1 for i in items if i.source is sample)
     timeline, own_index = [], 0
@@ -551,15 +554,20 @@ async def _page(request: Request, db: AsyncSession, sample_id: int, current_user
             "files": [a for a in attachments.get(e.id, []) if not is_photo(a)],
             "planned": e.planned,
             "procedure": e.procedure,   # the procedure followed, if recorded
-            "edit_url": f"/samples/{sample_id}/{path}/{e.id}/edit",
+            "edit_url": (f"/samples/{sample_id}/membranes/{e.id}"
+                         if item.kind == "process" and item.technique == MEMBRANES_TYPE_NAME
+                         else f"/samples/{sample_id}/{path}/{e.id}/edit"),
+            # Add membranes: the pieces they came from
+            "membranes_from": membrane_sources.get(e.id, []) if item.kind == "process" else [],
             "delete_url": f"/samples/{sample_id}/{path}/{e.id}/delete",
             # Analyses can be duplicated onto other samples (from the sample they're on)
             "duplicate_url": f"/samples/{item.source.id}/analyses/{e.id}/duplicate" if item.kind == "analysis" else None,
         })
         own_index += not inherited
     points = await _add_deposition_rates(db, current_user, timeline)
-    layers = (layer_stack.diagram(layer_stack.stack(sample, shown, points))
-              if sample.sample_type == "thin_film" else None)
+    has_membranes = any(i.kind == "process" and i.technique == MEMBRANES_TYPE_NAME for i in shown)
+    layers = (layer_stack.diagram(layer_stack.stack(sample, shown, points, membrane_sources))
+              if sample.sample_type == "thin_film" or has_membranes else None)
 
     owner = is_owner(current_user, sample)
     pending = []
@@ -602,6 +610,11 @@ async def _page(request: Request, db: AsyncSession, sample_id: int, current_user
         "owner_user": (await db.get(User, sample.owner_id)) if sample.owner_id else None,
         **await _studies(db, current_user, sample, viewable),
         "bookings": await bookings_of_sample(db, sample.id) if viewable else [], "now": datetime.now(),
+        # A piece of a bulk set: where its membranes went, and whether this user may put it back in the box
+        "membranes_given": await membranes.given(db, sample.id) if sample.sample_type == "bulk" else [],
+        "can_put_back": bool(sample.bulk_set and not sample.in_box and bulk_sets.can_use(current_user, sample.bulk_set)
+                             and (owner or in_owner_team(current_user, sample))),
+        "piece_used": await bulk_sets.used(db, sample) if sample.bulk_set and not sample.in_box else None,
     }
 
 
@@ -838,6 +851,11 @@ async def delete_one(db: AsyncSession, sample: Sample, current_user, note: str |
     # The database drops it from its studies too (ON DELETE CASCADE); done here as well for SQLite
     await db.execute(sa_delete(StudySample).where(StudySample.sample_id == sample.id))
     await db.execute(sa_delete(BookingSample).where(BookingSample.sample_id == sample.id))   # and its bookings
+    # Membranes taken from it stay on the samples they went to, no longer naming it (ON DELETE SET NULL)
+    await db.execute(sa_update(MembraneSource).where(MembraneSource.source_sample_id == sample.id)
+                     .values(source_sample_id=None))
+    step_ids = select(ProcessStep.id).where(ProcessStep.sample_id == sample.id)
+    await db.execute(sa_delete(MembraneSource).where(MembraneSource.step_id.in_(step_ids)))
     await db.delete(sample)
     await db.flush()
 

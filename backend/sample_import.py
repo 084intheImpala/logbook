@@ -49,8 +49,10 @@ from backend import timeline as tl
 from backend.auth import can_view_shared
 from backend.choices import FILM_LIST, LOCATION_LIST, canonical, remember
 from backend.deposition_rate import DEPOSITION_TYPE_NAME
-from backend.lineage import CUT_TYPE_NAME, SPECIAL_STEP_TYPES
-from backend.models import (DEFAULT_VISIBILITY, SAMPLE_CONDITIONS, SAMPLE_TYPES, VISIBILITY, Analysis, AnalysisType, Procedure,
+from backend import bulk_sets
+from backend.lineage import CUT_TYPE_NAME, MEMBRANES_TYPE_NAME, SPECIAL_STEP_TYPES
+from backend.models import (DEFAULT_VISIBILITY, SAMPLE_CONDITIONS, SAMPLE_TYPES, VISIBILITY, Analysis, AnalysisType, BulkSet,
+                            MembraneSource, Procedure,
                             ProcessStep, ProcessStepType, Project, Sample, SampleShare, StudySample, Substrate, Team, User)
 from backend.params import (MULTIPLE_SEP, _coerce, located_lists, located_methods, normalize_duration,
                             number_values, option_list, table_values, with_equipment)
@@ -63,11 +65,11 @@ MAX_BUNDLE = 2 * 1024 ** 3   # what a zip may unpack to
 
 SAMPLE_KEYS = {"code", "label", "sample_type", "owner", "team", "year", "substrate", "project", "substrate_dimensions",
                "film_material", "external_id", "description", "tags", "visibility", "is_reference", "files",
-               "studies", "timeline", "condition", "condition_on", "condition_note"}
+               "studies", "timeline", "condition", "condition_on", "condition_note", "bulk_set"}
 PIECE_KEYS = {"label", "owner", "team", "substrate_dimensions", "description", "tags", "is_reference", "files",
               "studies", "timeline", "condition", "condition_on", "condition_note"}
 ENTRY_KEYS = {"kind", "type", "performed_at", "performed_by", "location", "parameters", "notes", "files",
-              "procedure", "ref", "on", "partial", "run"}
+              "procedure", "ref", "on", "partial", "run", "membranes_from"}
 CUT_KEYS = {"kind", "performed_at", "performed_by", "location", "method", "notes", "files", "pieces"}
 
 
@@ -168,6 +170,15 @@ class Lookups:
         self.analysis_types = {t.name.lower(): t for t in (await db.execute(select(AnalysisType))).scalars()}
         self.procedures = [p for p in (await db.execute(select(Procedure))).scalars() if can_view_shared(user, p)]
         self.studies = await owned_studies(db, user)   # samples can be added only to these, as on the study page
+        self.bulk_sets = {s.code: s for s in (await db.execute(select(BulkSet))).scalars()}
+        # Bulk samples by ID, that the membranes of an "Add membranes" entry can come from (those the user can see)
+        from backend.auth import can_view
+        self.bulk_samples = {s.code: s for s in (await db.execute(select(Sample).where(Sample.sample_type == "bulk")))
+                             .scalars() if s.code and can_view(user, s)}
+        self.bulk_numbers: dict[int, set[int]] = {}   # set id → piece numbers taken (in the logbook or the file)
+        for set_id, n in (await db.execute(select(Sample.bulk_set_id, Sample.bulk_piece_no)
+                                           .where(Sample.bulk_set_id.is_not(None)))).all():
+            self.bulk_numbers.setdefault(set_id, set()).add(n)
         return self
 
     def user(self, text: str) -> User | None:
@@ -408,6 +419,7 @@ class Importer:
         self.my_teams = {m.team_id for m in user.memberships}
         self.runs: dict[str, tuple] = {}   # "run" name → (kind, type name, run id): entries done together
         self.pieces_like_parent = False   # an update's new pieces belong to whoever owns the sample
+        self.membranes: list[tuple] = []   # (Add membranes step, its sources by ID), linked at the end
 
     async def run(self, updater=None) -> Report:
         self.look = await Lookups().load(self.db, self.user)
@@ -436,6 +448,7 @@ class Importer:
             for p in todo:
                 if p["code"]:
                     self.check.error(p["where"], '"code" names a sample to update: tick "Update samples already here"')
+        self._check_bulk(todo)
         if self.report.errors:
             return self.report
         # IDs in date order within each prefix and year (stable: file order otherwise)
@@ -444,6 +457,7 @@ class Importer:
             self.report.samples.append(await self._create(prepared))
         if updater is not None and not self.dry_run:
             await updater.apply()
+        await self._membranes_now()
         for list_name, value, location, located, methods in self.picked:
             await remember(self.db, [(list_name, value)], self.user.id, location, located, methods)
         return self.report
@@ -485,7 +499,12 @@ class Importer:
             ("label", 100), ("substrate_dimensions", 100), ("film_material", 100), ("external_id", 100),
             ("description", None))} | c.condition(where, item)
         substrate = project = None
-        if sample_type in ("thin_film", "bulk"):
+        bulk = self._bulk_set(where, item, sample_type)
+        if bulk:
+            name = c.text(where, item, "substrate")
+            if name:
+                c.error(where, 'a piece of a bulk set has no "substrate": the set says what it is')
+        elif sample_type in ("thin_film", "bulk"):
             name = c.text(where, item, "substrate")
             substrate = self.look.substrate(name) if name else None
             if substrate is None:
@@ -518,7 +537,9 @@ class Importer:
         timeline = self._timeline(where, item, base, refs={}, owner=owner)
         if len(self.report.errors) > before or owner is None:
             return None
-        if project is not None:
+        if bulk:
+            prefix = bulk["set"].code   # its ID is <set code>-<piece>
+        elif project is not None:
             prefix = project.code
         elif owner.user is not None:
             prefix = owner.user.initials
@@ -536,9 +557,83 @@ class Importer:
         return {"where": where, "given": set(item), "code": c.text(where, item, "code", 60), "owner": owner,
                 "prefix": prefix, "first_date": first,
                 "year": year or (first.year if first else date.today().year),
-                "sample_type": sample_type, "fields": fields, "substrate": substrate, "project": project,
+                "sample_type": sample_type, "fields": fields, "substrate": substrate, "project": project, "bulk": bulk,
                 "visibility": visibility, "tags": tags, "studies": studies, "files": files,
                 "is_reference": bool(item.get("is_reference")), "timeline": timeline}
+
+    def _bulk_set(self, where: str, item: dict, sample_type: str) -> dict | None:
+        """A piece of a bulk set: "bulk_set": {"code": the set's, "piece": its number (optional: the lowest
+        free)} or just the set's code. Only for the set's team (and admins), as taking it out of the box."""
+        given = item.get("bulk_set")
+        if given is None:
+            return None
+        c = self.check
+        given = {"code": given} if isinstance(given, str) else given
+        if not isinstance(given, dict) or not isinstance(given.get("code"), str) or set(given) - {"code", "piece", "in_box"}:
+            c.error(where, '"bulk_set" is {example} or just the set\'s code', example='{"code": "LN-24-03", "piece": 4}')
+            return None
+        if sample_type != "bulk":
+            c.error(where, 'only a bulk sample can be a piece of a bulk set ("sample_type": "bulk")')
+            return None
+        found = self.look.bulk_sets.get(bulk_sets.normalize_code(given["code"]))
+        if found is None:
+            c.error(where, "no bulk set {code} (add it first under Catalogue → Bulk sets)", code=repr(given["code"]))
+            return None
+        if not bulk_sets.can_use(self.user, found):
+            c.error(where, "only the {team} team can take pieces out of bulk set {code}",
+                    team=found.team.name if found.team else "?", code=found.code)
+            return None
+        piece = given.get("piece")
+        if piece is not None and (not isinstance(piece, int) or isinstance(piece, bool) or not 1 <= piece <= found.initial_count):
+            c.error(where, '"piece" must be a number from 1 to {n} (the pieces bulk set {code} came with)',
+                    n=found.initial_count, code=found.code)
+            return None
+        return {"set": found, "piece": piece}
+
+    def _check_bulk(self, todo: list[dict]):
+        """Pieces of bulk sets: numbers not already taken, and no more than are left in each box. The
+        membranes of "Add membranes" entries come from bulk samples here or pieces with a number in the file."""
+        claimed: dict[int, int] = {}
+        file_codes = set()
+        for p in todo:
+            if not p.get("bulk"):
+                continue
+            bs, n = p["bulk"]["set"], p["bulk"]["piece"]
+            taken = self.look.bulk_numbers.setdefault(bs.id, set())
+            if n is not None:
+                if n in taken:
+                    self.check.error(p["where"], "piece {n} of bulk set {code} is already in the logbook", n=n, code=bs.code)
+                taken.add(n)
+                file_codes.add(bulk_sets.piece_code(bs, n))
+            claimed[bs.id] = claimed.get(bs.id, 0) + 1
+        for set_id, n in claimed.items():
+            bs = next(s for s in self.look.bulk_sets.values() if s.id == set_id)
+            made = len(self.look.bulk_numbers.get(set_id, set())) - sum(
+                1 for p in todo if p.get("bulk") and p["bulk"]["set"].id == set_id and p["bulk"]["piece"] is not None)
+            if n > bulk_sets.fresh(bs, made):
+                self.check.error(bs.code, "bulk set {code} has only {n} unused pieces in the box",
+                                 code=bs.code, n=bulk_sets.fresh(bs, made))
+
+        def entries(p):
+            for e in p["timeline"]:
+                yield e
+                for piece in e.get("pieces", []):
+                    yield from entries(piece)
+        for p in todo:
+            for e in entries(p):
+                for src in e.get("membranes_from") or []:
+                    if src["code"] not in self.look.bulk_samples and src["code"] not in file_codes:
+                        self.check.error(e["where"], '"membranes_from": no bulk sample {code} that you can see '
+                                         '(a piece in the file needs its "piece" number)', code=repr(src["code"]))
+
+    async def _membranes_now(self):
+        """Link the Add membranes steps made to the samples their membranes came from (all exist by now)."""
+        for row, sources in self.membranes:
+            for src in sources:
+                found = (await self.db.execute(select(Sample).where(Sample.code == src["code"]))).scalar_one_or_none()
+                if found is not None:
+                    self.db.add(MembraneSource(step_id=row.id, source_sample_id=found.id, count=src["count"]))
+        await self.db.flush()
 
     def _studies(self, where: str, item: dict) -> list:
         """The studies named by title in "studies" (ones the importer co-owns)."""
@@ -610,7 +705,7 @@ class Importer:
         if entry_type is None:
             c.error(where, 'no process step type "{name}"' if kind == "step" else 'no analysis type "{name}"', name=name)
             return None
-        if entry_type.name in SPECIAL_STEP_TYPES:
+        if entry_type.name in SPECIAL_STEP_TYPES and entry_type.name != MEMBRANES_TYPE_NAME:
             if entry_type.name == CUT_TYPE_NAME:
                 c.error(where, "a cut is written as {example}", example='{"kind": "cut", "pieces": [...]}')
             else:
@@ -620,7 +715,8 @@ class Importer:
         params, picked = c.params(where, entry.get("parameters"), schema)
         checked = self._common(where, entry, base) | {
             "kind": kind, "type": entry_type, "params": params, "picked": picked, "schema": schema,
-            "procedure": None, "on": None, "on_substrate": False, "partial": False}
+            "procedure": None, "on": None, "on_substrate": False, "partial": False, "where": where,
+            "membranes_from": self._membranes_from(where, entry, entry_type)}
         title = c.text(where, entry, "procedure")
         if title:
             found = self.look.procedure(title)
@@ -664,6 +760,23 @@ class Importer:
                     c.error(where, '"run" {run} joins entries of different types', run=repr(run))
                 checked["run"] = first[2]
         return checked
+
+    def _membranes_from(self, where: str, entry: dict, entry_type) -> list[dict] | None:
+        """An Add membranes entry's "membranes_from": [{"sample": a bulk sample's ID, "count": n}, …]."""
+        given = entry.get("membranes_from")
+        if entry_type.name != MEMBRANES_TYPE_NAME:
+            if given is not None:
+                self.check.error(where, '"membranes_from" is only for an "{type}" step', type=MEMBRANES_TYPE_NAME)
+            return None
+        ok = isinstance(given, list) and given and all(
+            isinstance(s, dict) and isinstance(s.get("sample"), str) and s["sample"].strip()
+            and isinstance(s.get("count", 1), int) and not isinstance(s.get("count", 1), bool)
+            and 1 <= s.get("count", 1) <= 1000 for s in given)
+        if not ok:
+            self.check.error(where, 'an "{type}" step needs "membranes_from": {example}', type=MEMBRANES_TYPE_NAME,
+                             example='[{"sample": "LN-24-03-4", "count": 3}]')
+            return None
+        return [{"code": s["sample"].strip(), "count": s.get("count", 1)} for s in given]
 
     def _cut(self, where: str, entry: dict, base: str, refs: dict, owner: _Owner | None) -> dict | None:
         c = self.check
@@ -710,7 +823,16 @@ class Importer:
         if sample.sample_type == "thin_film":
             sample.external_id = None
         self._set_owner(sample, p["owner"])
-        sample.code = await next_code(self.db, p["prefix"], p["year"])
+        if p.get("bulk"):   # a piece of a bulk set: <set code>-<n>, the number given or the lowest free
+            bs, n = p["bulk"]["set"], p["bulk"]["piece"]
+            if n is None:
+                taken = self.look.bulk_numbers.setdefault(bs.id, set())
+                n = next(i for i in range(1, len(taken) + 2) if i not in taken)
+                taken.add(n)
+            sample.code, sample.bulk_set_id, sample.bulk_piece_no = bulk_sets.piece_code(bs, n), bs.id, n
+            sample.substrate_dimensions = sample.substrate_dimensions or bs.size
+        else:
+            sample.code = await next_code(self.db, p["prefix"], p["year"])
         self.db.add(sample)
         await self.db.flush()
         await self._attach(p["files"], "sample", sample.id)
@@ -759,6 +881,8 @@ class Importer:
         self.db.add(row)
         await self.db.flush()
         e["row"] = row
+        if e.get("membranes_from"):   # linked once every sample of the file exists (_membranes_now)
+            self.membranes.append((row, e["membranes_from"]))
         await self._attach(e["files"], e["kind"], row.id)
         self.remember_choices(e)
 

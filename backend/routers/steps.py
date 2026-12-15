@@ -13,7 +13,8 @@ from backend import rate_plot
 from backend.deposition_rate import CONDITION_KEYS, DEPOSITION_TYPE_NAME, all_samples, last_rate, set_rate
 from backend.params import parse_form
 from backend.i18n import t
-from backend.models import Device
+from backend.models import Device, MembraneSource
+from sqlalchemy import delete as sa_delete
 from backend.routers.devices import remove_devices
 from backend.utils import delete_attachments_of
 
@@ -156,6 +157,7 @@ async def remove_step(db: AsyncSession, step: ProcessStep) -> int:
         return len(pieces)
     await remove_devices(db, Device.made_step_id == step.id)   # deleting "Devices made" takes its devices
     await delete_attachments_of(db, step_ids=[step.id])   # to the trash, unless shared
+    await db.execute(sa_delete(MembraneSource).where(MembraneSource.step_id == step.id))   # Add membranes: its sources
     await db.delete(step)
     await db.flush()
     await renumber(db, sample_id)

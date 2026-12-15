@@ -29,14 +29,14 @@ from sqlalchemy.orm import Session, selectinload
 from backend.config import settings
 from backend.database import AsyncSessionLocal
 from backend.lineage import _full_options
-from backend.models import (Analysis, Attachment, Device, Procedure, ProcedureOwner, ProcessStep, Sample, SampleShare,
+from backend.models import (Analysis, Attachment, BulkSet, Device, MembraneSource, Procedure, ProcedureOwner, ProcessStep, Sample, SampleShare,
                             Study, StudyNote, StudyOwner, StudyReference, StudySample)
 from backend.utils import _safe, procedure_folder, study_folder
 
 log = logging.getLogger("uvicorn.error")
 
 FILE_NAME = "sample.json"
-FORMAT = 11   # 2: adds visibility, previous_codes, and status / proposed_by on entries; 3: devices; 4: sample_type "project" replaces "commercial" and "collaboration"; 5: planned on entries; 6: on_step_id / on_substrate / partial on steps; 7: a Deposition's base_pressure is in 10⁻⁶ Torr, not mTorr; 8: studies; 9: procedure on entries; 10: owner_team; 11: condition, condition_on, condition_note (missing / destroyed)
+FORMAT = 12   # 2: adds visibility, previous_codes, and status / proposed_by on entries; 3: devices; 4: sample_type "project" replaces "commercial" and "collaboration"; 5: planned on entries; 6: on_step_id / on_substrate / partial on steps; 7: a Deposition's base_pressure is in 10⁻⁶ Torr, not mTorr; 8: studies; 9: procedure on entries; 10: owner_team; 11: condition, condition_on, condition_note (missing / destroyed); 12: bulk_set (a piece of a bulk set), membranes_from on Add membranes steps
 
 STUDY_FILE_NAME = "study.json"
 STUDY_FORMAT = 5   # 2: references have an id; a note can be about one; 3: status, and files on references;
@@ -44,6 +44,8 @@ STUDY_FORMAT = 5   # 2: references have an id; a note can be about one; 3: statu
                    # 5: `files`, the study's own files
 PROCEDURE_FILE_NAME = "procedure.json"
 PROCEDURE_FORMAT = 1
+BULK_SET_FILE_NAME = "bulk_set.json"   # in uploads/bulk-sets/<code>/, with the set's files
+BULK_SET_FORMAT = 1
 
 # What changed since the last write: ("sample" | "step" | "analysis" | "study" |
 # "study_note", id); ("study_title", id) for a study whose own details changed
@@ -64,25 +66,35 @@ def _note_changes(session, _context):
     for obj in (*session.new, *session.dirty):
         if isinstance(obj, Sample):
             _pending.add(("sample", obj.id))
+            _note_other(obj)
         elif isinstance(obj, Study):   # its title is in its samples' files
             _pending.update({("study", obj.id), ("study_title", obj.id)})
         elif isinstance(obj, Procedure):
             _pending.update({("procedure", obj.id), ("procedure_title", obj.id)})
+        elif isinstance(obj, BulkSet):
+            _pending.add(("bulk_set", obj.id))
         else:
             _note_other(obj)
     for obj in session.deleted:
         if isinstance(obj, Sample):
             _pending.add(("gone", folder_for(obj.code, obj.id)))
+            _note_other(obj)
         elif isinstance(obj, Study):
             _pending.add(("study_gone", study_folder(obj.id, obj.title)))
         elif isinstance(obj, Procedure):
             _pending.add(("procedure_gone", procedure_folder(obj.id, obj.title)))
+        elif isinstance(obj, BulkSet):
+            _pending.add(("bulk_set_gone", bulk_set_folder(obj.code)))
         else:
             _note_other(obj)
 
 
 def _note_other(obj):
-    if isinstance(obj, StudySample):
+    if isinstance(obj, Sample) and obj.bulk_set_id:   # (called for samples too) its set lists its pieces
+        _pending.add(("bulk_set", obj.bulk_set_id))
+    elif isinstance(obj, MembraneSource):
+        _pending.add(("step", obj.step_id))
+    elif isinstance(obj, StudySample):
         _pending.update({("sample", obj.sample_id), ("study", obj.study_id)})
     elif isinstance(obj, (ProcessStep, Analysis, SampleShare, Device)):
         _pending.add(("sample", obj.sample_id))
@@ -91,7 +103,7 @@ def _note_other(obj):
     elif isinstance(obj, ProcedureOwner):
         _pending.add(("procedure", obj.procedure_id))
     elif isinstance(obj, Attachment) and obj.entity_type in ("sample", "step", "analysis", "study", "study_note", "study_reference",
-                                                                  "procedure"):
+                                                                  "procedure", "bulk_set"):
         _pending.add((obj.entity_type, obj.entity_id))
 
 
@@ -106,7 +118,7 @@ def _attachment(att: Attachment) -> dict:
     }
 
 
-def _entry(kind: str, entry, type_name: str, attachments: dict) -> dict:
+def _entry(kind: str, entry, type_name: str, attachments: dict, membranes: dict | None = None) -> dict:
     return {
         **({"device": entry.device.label if entry.device else None} if kind == "analysis" else {}),
         "id": entry.id, "kind": kind, "type": type_name, "position": entry.position,
@@ -121,13 +133,16 @@ def _entry(kind: str, entry, type_name: str, attachments: dict) -> dict:
         # A deposition's layer: on another deposition's (step id), on the substrate, covering only part
         **({"on_step_id": entry.on_step_id, "on_substrate": entry.on_substrate, "partial": entry.partial}
            if kind == "step" else {}),
+        # Add membranes: the bulk pieces the membranes came from, and how many from each
+        **({"membranes_from": membranes[entry.id]} if kind == "step" and membranes and entry.id in membranes else {}),
         "created_at": entry.created_at,
         "files": [_attachment(a) for a in attachments.get((kind, entry.id), [])],
     }
 
 
-def _document(sample: Sample, parent: tuple | None, attachments: dict, studies: list[dict] = ()) -> dict:
-    entries = [_entry("step", s, s.step_type.name, attachments) for s in sample.process_steps]
+def _document(sample: Sample, parent: tuple | None, attachments: dict, studies: list[dict] = (),
+              membranes: dict | None = None) -> dict:
+    entries = [_entry("step", s, s.step_type.name, attachments, membranes) for s in sample.process_steps]
     entries += [_entry("analysis", a, a.analysis_type.name, attachments) for a in sample.analyses]
     entries.sort(key=lambda e: (e["position"] is None, e["position"] or 0, e["id"]))
     sub, project = sample.substrate, sample.project
@@ -156,6 +171,9 @@ def _document(sample: Sample, parent: tuple | None, attachments: dict, studies: 
             "sample": parent[0], "cut_step_id": sample.cut_step_id, "cut_position": parent[1]},
         "files": [_attachment(a) for a in attachments.get(("sample", sample.id), [])],
         "devices": [{"label": d.label, "notes": d.notes} for d in sample.devices],
+        # A piece taken out of a bulk set's box (its own file: uploads/bulk-sets/<code>/bulk_set.json)
+        "bulk_set": None if sample.bulk_set is None else {
+            "code": sample.bulk_set.code, "piece": sample.bulk_piece_no, "in_box": sample.in_box},
         "studies": list(studies),   # the studies it is in (their notes and references aren't copied here)
         "timeline": entries,
     }
@@ -210,7 +228,16 @@ async def documents(db, sample_ids: list[int] | None) -> list[tuple[Sample, dict
     for sample_id, study_id, title in rows:
         studies.setdefault(sample_id, []).append({"id": study_id, "title": title})
 
-    return [(sm, _document(sm, cuts.get(sm.cut_step_id), attachments, studies.get(sm.id, []))) for sm in samples]
+    membranes: dict[int, list[dict]] = {}
+    if own_steps:
+        rows = await db.execute(select(MembraneSource.step_id, MembraneSource.count, Sample.id, Sample.code)
+                                .outerjoin(Sample, Sample.id == MembraneSource.source_sample_id)
+                                .where(MembraneSource.step_id.in_(list(own_steps))).order_by(MembraneSource.id))
+        for step_id, count, sid, code in rows:
+            membranes.setdefault(step_id, []).append({"sample": code, "sample_id": sid, "count": count})
+
+    return [(sm, _document(sm, cuts.get(sm.cut_step_id), attachments, studies.get(sm.id, []), membranes))
+            for sm in samples]
 
 
 async def _write_samples(db, sample_ids: list[int] | None) -> int:
@@ -321,6 +348,55 @@ async def _write_procedures(db, procedure_ids: list[int] | None) -> int:
     return len(procedures)
 
 
+def bulk_set_folder(code: str) -> str:
+    return f"bulk-sets/{_safe(code)}"
+
+
+async def bulk_set_documents(db, set_ids: list[int] | None) -> list[tuple[BulkSet, dict]]:
+    """The given bulk sets (None: all) with their bulk_set.json documents (also served by the API)."""
+    query = select(BulkSet)
+    if set_ids is not None:
+        if not set_ids:
+            return []
+        query = query.where(BulkSet.id.in_(set_ids))
+    sets = list((await db.execute(query.order_by(BulkSet.code))).scalars())
+    if not sets:
+        return []
+    ids = [s.id for s in sets]
+    files: dict[int, list[Attachment]] = {}
+    for att in (await db.execute(select(Attachment).where(Attachment.entity_type == "bulk_set",
+                                                          Attachment.entity_id.in_(ids)).order_by(Attachment.id))).scalars():
+        files.setdefault(att.entity_id, []).append(att)
+    pieces: dict[int, list[Sample]] = {}
+    for piece in (await db.execute(select(Sample).where(Sample.bulk_set_id.in_(ids))
+                                   .order_by(Sample.bulk_piece_no))).scalars():
+        pieces.setdefault(piece.bulk_set_id, []).append(piece)
+    out = []
+    for s in sets:
+        mine = pieces.get(s.id, [])
+        out.append((s, {
+            "format": BULK_SET_FORMAT, "written_at": datetime.now().replace(microsecond=0),
+            "id": s.id, "code": s.code, "material": s.material, "orientation": s.orientation,
+            "thickness_um": s.thickness_um, "polishing": s.polishing, "size": s.size, "supplier": s.supplier,
+            "batch_no": s.batch_no, "notes": s.notes, "received_on": s.received_on,
+            "team": s.team.name if s.team else None, "created_by": _person(s.created_by), "created_at": s.created_at,
+            # In the box = initial_count − the pieces out (in_box false)
+            "initial_count": s.initial_count, "in_box": max(s.initial_count - sum(not p.in_box for p in mine), 0),
+            "pieces": [{"code": p.code, "piece": p.bulk_piece_no, "in_box": p.in_box,
+                        "owner": _person(p.owner), "owner_team": p.owner_team.name if p.owner_team else None,
+                        "condition": p.condition} for p in mine],
+            "files": [_attachment(a) for a in files.get(s.id, [])],
+        }))
+    return out
+
+
+async def _write_bulk_sets(db, set_ids: list[int] | None) -> int:
+    written = await bulk_set_documents(db, set_ids)
+    for s, document in written:
+        _write(bulk_set_folder(s.code), document, BULK_SET_FILE_NAME)
+    return len(written)
+
+
 async def write_pending() -> None:
     """Rewrite the files of the samples changed since the last call. Never
     raises: a failed backup mustn't fail the request that was saved."""
@@ -357,6 +433,7 @@ async def write_pending() -> None:
                                                    .where(StudySample.sample_id.in_(list(ids))))).scalars())
             await _write_studies(db, sorted(study_ids))
             await _write_procedures(db, sorted({i for kind, i in changed if kind == "procedure"}))
+            await _write_bulk_sets(db, sorted({i for kind, i in changed if kind == "bulk_set"}))
 
             for kind, folder in changed:
                 if kind == "gone":
@@ -365,15 +442,19 @@ async def write_pending() -> None:
                     (settings.UPLOAD_DIR / folder / STUDY_FILE_NAME).unlink(missing_ok=True)
                 elif kind == "procedure_gone":
                     (settings.UPLOAD_DIR / folder / PROCEDURE_FILE_NAME).unlink(missing_ok=True)
+                elif kind == "bulk_set_gone":
+                    (settings.UPLOAD_DIR / folder / BULK_SET_FILE_NAME).unlink(missing_ok=True)
     except Exception:
         log.exception("Could not write sample backup files")
         _pending.update(changed)
 
 
 async def write_all() -> tuple[int, int, int]:
-    """Write the file of every sample, study and procedure. Returns how many of each there were."""
+    """Write the file of every sample, study and procedure (and bulk set). Returns how many of the first three."""
     async with AsyncSessionLocal() as db:
-        return await _write_samples(db, None), await _write_studies(db, None), await _write_procedures(db, None)
+        counts = await _write_samples(db, None), await _write_studies(db, None), await _write_procedures(db, None)
+        await _write_bulk_sets(db, None)
+        return counts
 
 
 if __name__ == "__main__":

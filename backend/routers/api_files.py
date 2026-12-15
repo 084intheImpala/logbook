@@ -17,7 +17,8 @@ from backend.config import settings
 from backend.database import get_db
 from backend.images import is_photo
 from backend.lineage import load_sample_full
-from backend.models import Attachment, Procedure, Sample, Study, StudyNote, StudyReference, Substrate, User
+from backend.models import Attachment, BulkSet, Procedure, Sample, Study, StudyNote, StudyReference, Substrate, User
+from backend.bulk_sets import FILES as BULK_SET_FILES
 from backend.procedures import FILES as PROCEDURE_FILES
 from backend.routers import attach as attach_routes
 from backend.routers import files as file_routes
@@ -54,6 +55,8 @@ async def _where(db: AsyncSession, att: Attachment) -> tuple[str, int | None]:
         return f"Procedure: {(await db.get(Procedure, owner_id)).title}", None
     if kind == "substrate":
         return f"Substrate: {(await db.get(Substrate, owner_id)).name}", None
+    if kind == BULK_SET_FILES:
+        return f"Bulk set: {(await db.get(BulkSet, owner_id)).code}", None
     return kind, None
 
 
@@ -63,7 +66,7 @@ def _topic(att: Attachment) -> str:
         return "studies"
     if att.entity_type == PROCEDURE_FILES:
         return "procedures"
-    return "catalogue" if att.entity_type == "substrate" else "samples"
+    return "catalogue" if att.entity_type in ("substrate", BULK_SET_FILES) else "samples"
 
 
 def _need(request: Request, att: Attachment, level: str = "read", delete: bool = False) -> None:

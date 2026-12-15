@@ -163,10 +163,13 @@ uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 
 ```
 Substrate         (shared library: material, orientation, thickness, polishing, spec files)
+BulkSet           (a box of bulk pieces: code, material, orientation, thickness, polishing, size, supplier, batch,
+                   how many pieces it came with, the team whose box it is, spec files)
 Project           (collaboration or commercial supplier: name, institution or company, code used in its samples' IDs, contact)
 Sample            (generated ID, type, optional label and tags; belongs to a researcher, or to a team;
-                   can be marked missing or destroyed)
+                   can be marked missing or destroyed; a bulk piece names its BulkSet, number, and in_box)
  ├── ProcessStep  (can repeat types, e.g. two annealings; planned or done)
+ │    ├── MembraneSource (Add membranes: the bulk piece the membranes came from, how many)
  │    └── Attachment (uploaded files)
  ├── Device       (D1, D2, …; made by a "Devices made" step)
  └── Analysis     (XRD, RBS, SEM, …; optionally on one Device; planned or done)
@@ -275,6 +278,43 @@ The **Substrates** tab of the **Catalogue** lists the substrates samples are mad
 thickness, orientation, polishing, size, supplier, batch number, notes and spec files
 (PDF or photos). Anyone can add one; whoever added it and admins can edit
 it. A substrate used by any sample can't be deleted.
+
+### Bulk sets (Catalogue → Bulk sets)
+
+The **Bulk sets** tab of the **Catalogue** keeps the boxes of bulk pieces (e.g. a set of LiNbO₃
+crystals cut into 40 pieces). Each set has a **code**, typed as written on the box (e.g. `LN-24-03`),
+the same specs as a substrate (material, orientation, thickness, polishing, size of a piece,
+supplier, batch number, notes, spec files), when it arrived, **how many pieces it came with**,
+and the **team** whose box it is (WBS by default). The code can't be someone's initials, a
+project's or team's prefix, or look like a generated sample ID; it is fixed once a piece is taken out.
+
+The pieces still in the box are just a count: they belong to the team, ready to use. The
+set's page shows **"12 of 40 in the box"**, then the pieces taken out with their owner and a
+short history (their implantations, where their membranes went).
+
+- **Take out of the box** (members of the set's team, and admins): how many, and for whom
+  (yourself, someone else, or kept by the team). Each piece becomes a **bulk sample** with its own
+  timeline, its ID the set's code and a number (`LN-24-03-1`, `-2`, …, the lowest free numbers).
+  It is logged.
+- **Put back in the box** (on the piece's page; its owner, if in the set's team, or an admin):
+  a piece with nothing recorded on it (no entries, files, studies, or membranes taken from it) is
+  **deleted**, and its number is free again. A **used** piece stays in the logbook with its history,
+  owned by the team and marked "back in the box"; it counts as in the box again and can be taken out
+  again by name. A piece that was cut can't go back.
+
+In the box = pieces it came with − pieces out. A set with pieces in the logbook can't be deleted.
+Its record is written to `uploads/bulk-sets/<code>/bulk_set.json` with its files (details, in the
+box, and each piece's ID, number, owner and `in_box`).
+
+### Membranes: the Add membranes step
+
+Ion implanting a bulk piece lets membranes be lifted off it and put on other samples. **🧩 Add
+membranes**, on the receiving sample's page (next to Cut and Make devices), records that as a step:
+the bulk pieces they came from (bulk samples you can see, implanted ones first with their
+implantation), **how many from each**, the method and membrane thickness, date, who, notes. Edit it
+from the step's pencil (same form); delete it as any step. The receiving sample's [film
+stack](#layers) gets a **membrane layer** of the pieces' material (the typed thickness, if any),
+and each source piece's page has a **Membranes** row listing where its membranes went.
 
 ### Projects (Catalogue → Partners)
 
@@ -407,6 +447,8 @@ uploads/
       scan 01 (final) (2).raw             ← same name taken: (2), (3), …
   substrates/
     Si-100-wafer/datasheet.pdf
+  bulk-sets/
+    LN-24-03/bulk_set.json               ← a bulk set's record, next to its files
   studies/
     3-Contacts-on-Ga2O3/                   ← a study (<id>-<title>, kept if it's renamed)
       study.json                           ← the study's record (see below)
@@ -483,7 +525,7 @@ indented, so it can be read without the app. Top level:
 
 | Key | Meaning |
 |---|---|
-| `format` | Version of this layout (currently 11: adds `visibility`, `previous_codes`, per-entry `status`/`proposed_by` and `devices`; older files lack them. 4 replaces the types `commercial` and `collaboration` with `project`; 5 adds `planned` on entries; 6 adds `on_step_id`, `on_substrate` and `partial` on steps; 7: a Deposition's `base_pressure` is in 10⁻⁶ Torr, not mTorr; 8 adds `studies`; 9 adds `procedure` on entries; 10 adds `owner_team`; 11 adds `condition`, `condition_on`, `condition_note`). |
+| `format` | Version of this layout (2 adds `visibility`, `previous_codes`, per-entry `status`/`proposed_by` and `devices`; older files lack them. 4 replaces the types `commercial` and `collaboration` with `project`; 5 adds `planned` on entries; 6 adds `on_step_id`, `on_substrate` and `partial` on steps; 7: a Deposition's `base_pressure` is in 10⁻⁶ Torr, not mTorr; 8 adds `studies`; 9 adds `procedure` on entries; 10 adds `owner_team`; 11 adds `condition`, `condition_on`, `condition_note`; 12 adds `bulk_set`, and `membranes_from` on Add membranes steps). Currently 12. |
 | `written_at` | When the file was last written. |
 | `id`, `code`, `previous_codes` | Database id, the sample ID, and any IDs it had before an admin changed it. |
 | `label`, `sample_type`, `is_reference`, `visibility`, `tags`, `description`, `film_material`, `substrate_dimensions`, `external_id`, `supplier`, `created_at` | The sample's own details. `sample_type` is `thin_film`, `bulk` or `project`; `visibility` is `personal`, `team` or `public`. |
@@ -495,6 +537,7 @@ indented, so it can be read without the app. Top level:
 | `cut_from` | For a piece: `{sample, cut_step_id, cut_position}`: the parent's ID and where on its timeline the Cut step is. The piece inherits everything before that position; those entries are in the parent's file, not repeated here. |
 | `files` | Files attached to the sample itself (e.g. a spec sheet). |
 | `devices` | The devices made on the sample: list of `{label, notes}`. |
+| `bulk_set` | For a piece of a bulk set: `{code, piece, in_box}` (the set's code, its number, and whether it was put back in the box after being used), else `null`. |
 | `studies` | The studies it is in: list of `{id, title}` (their notes and references are in each study's `study.json`). |
 | `timeline` | The sample's own steps and analyses, in order. |
 
@@ -512,7 +555,8 @@ everything so far; `partial` when it covers only part of it, see
 [Layers](#layers)),
 `files` (`file` is the path under `uploads/`, plus `original_name`, `size`,
 `mime_type`, `uploaded_by`, `uploaded_at`) and **`parameters`**. An analysis
-also has `device`: the label of the device it was measured on, or `null`.
+also has `device`: the label of the device it was measured on, or `null`. An Add membranes step
+has `membranes_from`: list of `{sample, sample_id, count}`, the bulk pieces the membranes came from.
 
 `parameters` is an object keyed by the field keys of the entry's type (see
 [Steps and analyses: parameters](#steps-and-analyses-parameters)): numbers as
@@ -673,6 +717,7 @@ Unknown fields are errors, so typos don't get lost.
 | `year` | The year in its ID. If left out: the year of its first dated entry, or else this year. Samples in one import are numbered in date order. |
 | `sample_type` | `thin_film` (default), `bulk` or `project`. |
 | `substrate` | A thin film or bulk sample's substrate, by its name under Catalogue → Substrates (add missing ones there first; the Import page links to the forms). |
+| `bulk_set` | A bulk sample that is a piece out of a [bulk set](#bulk-sets-catalogue--bulk-sets)'s box: `{"code": "LN-24-03", "piece": 4}`, or just the code for the lowest free number. Its ID is the set's code and number, it needs no `substrate`, and only the set's team (and admins) can import it; no more than are left in the box. |
 | `project` | A project sample's project, by code or name; a project sample also needs a `description`. |
 | `label`, `film_material`, `substrate_dimensions`, `external_id`, `description`, `tags`, `visibility`, `is_reference` | As on the sample form. `visibility` is `personal`, `team` (default) or `public`. |
 | `condition`, `condition_on`, `condition_note` | Only for a sample that is no longer there: `missing` or `destroyed`, the date (default today) and what happened. |
@@ -685,6 +730,7 @@ Unknown fields are errors, so typos don't get lost.
 |---|---|
 | `kind` | `step`, `analysis` or `cut`. |
 | `type` | The step or analysis type, as named in the logbook (e.g. `Deposition`, `XRD / HRXRD`). `Devices made` can't be imported. |
+| `membranes_from` | Only, and needed, on an `Add membranes` step: `[{"sample": "LN-24-03-4", "count": 3}]`, the bulk samples the membranes came from (already in the logbook and visible to you, or pieces in the same import with their `piece` number) and how many from each. |
 | `performed_at` | `YYYY-MM-DD`; leave it out if the day isn't known (say what is known in the notes). |
 | `performed_by` | A username (the entry is then linked to them), or any name for someone without an account. |
 | `location`, `notes` | As on the form. |
@@ -1296,7 +1342,7 @@ needs the delete tick.
 | `studies` | studies, their samples, notes, references and files |
 | `procedures` | procedures and their files |
 | `calendar` | equipment bookings (the equipment list to read) |
-| `catalogue` | substrates, partners, step and analysis types and dropdown lists to read |
+| `catalogue` | substrates, bulk sets, partners, step and analysis types and dropdown lists to read |
 | `opportunities` | read, add; publish, dismiss and restore for reviewers |
 | `suggestions` | your suggestions (an admin: the inbox) |
 | `admin` | **admins only**: people and teams, types, dropdown lists, equipment, opportunity sources and people, the activity log, CSV exports, new IDs, any sample's owner, a suggestion's status |
@@ -1418,6 +1464,20 @@ lists the routes; which scope each needs is in the AGENTS.md.
 | `POST /api/v1/studies/{id}/references/{ref_id}` | change only what's sent (`link`, `title`, `authors`, `journal`, `year`, `note`, `published`; empty clears), add `files`; a new DOI fills what's empty |
 | `POST /api/v1/studies/{id}/references/{ref_id}/delete` | delete it and its files (notes about it stay); logged |
 | `POST /api/v1/studies/{id}/notes/{note_id}/move` | `direction` `up` / `down`; returns the notes' new order |
+
+**Bulk sets and membranes.** `routers/api_bulk_sets.py`, with `backend/bulk_sets.py` and `backend/membranes.py` as the pages.
+
+| Request | |
+|---|---|
+| `GET /api/v1/bulk-sets` | the sets: code, material, team, pieces it came with, in the box (catalogue) |
+| `GET /api/v1/bulk-sets/{id}` | one set as its `bulk_set.json`: details, files, its pieces and their owners (catalogue) |
+| `POST /api/v1/bulk-sets` | `code`, `material`, `initial_count` (needed), `team` (name or id), `orientation`, `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `received_on`, `notes`, `files` (catalogue write) |
+| `POST /api/v1/bulk-sets/{id}` | change what's sent; its team, whoever added it, or an admin (catalogue write) |
+| `POST /api/v1/bulk-sets/{id}/delete` | with its files; 409 while a piece is in the logbook (catalogue write + delete) |
+| `POST /api/v1/bulk-sets/{id}/take` | `count` unused pieces and/or `returned` (IDs of used pieces back in the box), for `owner` (id, username, or `team`; default you); the set's team and admins (samples write) |
+| `POST /api/v1/samples/{id}/put-back` | put a piece back in its box: `result` `deleted` (nothing recorded on it; the key needs delete) or `kept` (samples write) |
+| `POST /api/v1/samples/{id}/membranes` | an Add membranes step: `sources` `"ID:count, …"`, `parameters` JSON (`method`, `thickness` nm), `performed_at`, `notes`, `location`, `performer` (samples write) |
+| `POST /api/v1/samples/{id}/membranes/{step_id}` | change one (all fields replaced); delete it as any step (samples write) |
 
 **Catalogue, calendar, procedures, suggestions.** `routers/api_catalogue.py`.
 
@@ -1730,6 +1790,9 @@ very thin ones are drawn at a minimum height, and the caption says so.
   Duration, the Target thickness. The label says which.
 - **CMP** with a Thickness removed takes that much off the top films (a film
   polished away goes); planned CMPs are left out.
+- An **Add membranes** step adds a membrane layer too: the material of the bulk
+  pieces the membranes came from, its Membrane thickness if typed. Any sample
+  with membranes gets the drawing, not only thin films.
 - Beside each film: the **process steps it went through** after it was
   deposited (annealing, implantation, CMP, …; not Cut or Devices made), with
   their first few parameter values and date. So with *deposit 100 nm, anneal

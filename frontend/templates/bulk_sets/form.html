@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}{{ bulk_set.code if bulk_set else _("New bulk set") }} — Logbook{% endblock %}
+{% block content %}
+{% set input_cls = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-600" %}
+{% set v = bulk_set %}
+<div class="max-w-3xl">
+  <div class="text-xs text-gray-400 mb-4">
+    <a href="/bulk-sets/" class="hover:underline">{{ _("Bulk sets") }}</a> / {{ bulk_set.code if bulk_set else _("New") }}
+  </div>
+  <h1 class="text-2xl font-bold mb-1">{% if bulk_set %}<span class="font-mono">{{ bulk_set.code }}</span>{% else %}{{ _("New bulk set") }}{% endif %}</h1>
+  {% if bulk_set %}
+  <p class="text-sm text-gray-500 mb-6">
+    {{ _("Added by {name} on {date}.", name=bulk_set.created_by.display_name if bulk_set.created_by else "—", date=bulk_set.created_at.strftime('%Y-%m-%d')) }}
+    {% if not can_edit %}{{ _("Only its team, whoever added it, or an admin can edit it.") }}{% endif %}
+  </p>
+  {% else %}
+  <p class="text-sm text-gray-500 mb-6">{{ _("A box of bulk pieces: its code as written on the box, what they are, and how many it came with. Pieces taken out of it become samples named after the set (e.g. LN-24-03-1).") }}</p>
+  {% endif %}
+
+  {% for msg in [flash] if msg %}<div class="mb-4 bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3 rounded-lg">{{ msg }}</div>{% endfor %}
+  {% for msg in [error, flash_error] if msg %}<div class="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{{ msg }}</div>{% endfor %}
+
+  {% if bulk_set %}
+  {# Inventory #}
+  <section id="inventory" class="mb-6 bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+    <div class="flex flex-wrap items-baseline gap-x-6 gap-y-1 mb-4">
+      <h2 class="text-lg font-semibold text-gray-900">{{ _("Inventory") }}</h2>
+      <span class="text-sm text-gray-700"><span class="text-2xl font-bold">{{ in_box }}</span> {{ _("of {n} in the box", n=bulk_set.initial_count) }}</span>
+      {% if bulk_set.team %}<span class="text-sm text-gray-500">{{ _("belonging to {team}", team=bulk_set.team.name) }}</span>{% endif %}
+      {% if back %}<span class="text-xs text-gray-500">{{ _("({n} of them used and put back)", n=back|length) }}</span>{% endif %}
+    </div>
+
+    {% if can_use %}
+    <form method="post" action="/bulk-sets/{{ bulk_set.id }}/take" class="mb-5 flex flex-wrap items-end gap-3 bg-gray-50 border border-gray-200 rounded-lg p-3">
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">{{ _("Take out (unused pieces)") }}</label>
+        <input type="number" name="count" min="0" max="{{ fresh }}" value="{{ 1 if fresh else 0 }}" class="w-24 border border-gray-300 rounded-lg px-2 py-1.5 text-sm">
+        <span class="text-xs text-gray-400">{{ _("{n} unused", n=fresh) }}</span>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">{{ _("For") }}</label>
+        <select name="owner" class="border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white">
+          {% for u in users %}<option value="{{ u.id }}" {% if u.id == current_user.id %}selected{% endif %}>{{ u.display_name }}{% if u.id == current_user.id %} — {{ _("me") }}{% endif %}</option>{% endfor %}
+          {% if bulk_set.team %}<option value="team">{{ _("Keep in {team}", team=bulk_set.team.name) }}</option>{% endif %}
+        </select>
+      </div>
+      {% if back %}
+      <div class="basis-full">
+        <div class="text-xs font-medium text-gray-600 mb-1">{{ _("Or take used pieces back out") }}</div>
+        <div class="flex flex-wrap gap-3">
+          {% for p in back %}
+          <label class="flex items-center gap-1.5 text-sm"><input type="checkbox" name="returned" value="{{ p.id }}" class="rounded"> <span class="font-mono">{{ p.code }}</span></label>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+      <button class="bg-blue-600 text-white text-sm font-medium px-4 py-1.5 rounded-lg hover:bg-blue-700">{{ _("Take out of the box") }}</button>
+      <p class="basis-full text-xs text-gray-500">{{ _("Each piece becomes a bulk sample with its own timeline, owned by the person chosen. A piece can go back in the box from its page: if nothing was recorded on it, it is deleted and its number is free again; otherwise it stays in the logbook.") }}</p>
+    </form>
+    {% elif bulk_set.team %}
+    <p class="mb-4 text-sm text-gray-500">{{ _("Only the {team} team can take pieces out of this box.", team=bulk_set.team.name) }}</p>
+    {% endif %}
+
+    {% for title, rows in [(_("Out of the box"), out), (_("Used and put back"), back)] if rows %}
+    <h3 class="text-sm font-semibold text-gray-700 mt-4 mb-2">{{ title }} · {{ rows|length }}</h3>
+    <table class="w-full text-sm">
+      <thead><tr class="text-left text-xs text-gray-500 border-b border-gray-100">
+        <th class="py-1 pr-3 font-medium">{{ _("ID") }}</th><th class="py-1 pr-3 font-medium">{{ _("Owner") }}</th>
+        <th class="py-1 pr-3 font-medium">{{ _("History") }}</th></tr></thead>
+      <tbody class="divide-y divide-gray-50">
+        {% for p in rows %}{% set h = history[p.id] %}
+        <tr>
+          <td class="py-1.5 pr-3 align-top whitespace-nowrap">
+            {% if p.id in viewable %}<a href="/samples/{{ p.id }}" class="font-mono text-blue-600 hover:underline">{{ p.code }}</a>{% else %}<span class="font-mono">{{ p.code }}</span>{% endif %}
+            {% if p.label %}<span class="text-gray-500"> {{ p.label }}</span>{% endif %}
+            {% if p.condition %}<span class="ml-1 text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded">{{ _(p.condition_label) }}</span>{% endif %}
+          </td>
+          <td class="py-1.5 pr-3 align-top text-gray-700">{{ p.researcher or '—' }}</td>
+          <td class="py-1.5 pr-3 align-top text-xs text-gray-600">
+            {% if h.implants %}<div>{{ _("Implanted") }}: {{ h.implants|join("; ") }}</div>{% endif %}
+            {% if h.membranes %}<div>{{ _("Membranes put on") }}:
+              {% for m in h.membranes %}<a href="/samples/{{ m.sample.id }}" class="font-mono text-blue-600 hover:underline">{{ m.sample.title }}</a> × {{ m.count }}{{ ", " if not loop.last }}{% endfor %}</div>{% endif %}
+            {% if not h.implants and not h.membranes %}<span class="text-gray-400">—</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  <form method="post" enctype="multipart/form-data"
+        action="{% if bulk_set %}/bulk-sets/{{ bulk_set.id }}{% else %}/bulk-sets/new{% endif %}"
+        class="bg-white rounded-xl border border-gray-200 shadow-sm p-6 space-y-4">
+    <h2 class="text-lg font-semibold text-gray-900">{{ _("The set") }}</h2>
+    <fieldset {% if not can_edit %}disabled{% endif %} class="space-y-4">
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Code") }} <span class="text-red-500">*</span></label>
+          <input name="code" required value="{{ v.code if v else '' }}" placeholder="{{ _("e.g. LN-24-03") }}"
+                 {% if v and (out or back) %}readonly title="{{ _("Pieces were taken out already: the code can't change.") }}"{% endif %}
+                 class="{{ input_cls }} font-mono uppercase">
+          <p class="text-xs text-gray-400 mt-1">{{ _("As written on the box. Pieces are named after it.") }}</p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Material") }} <span class="text-red-500">*</span></label>
+          <input name="material" required value="{{ v.material if v else '' }}" placeholder="{{ _("e.g. LiNbO3, Ga2O3") }}" class="{{ input_cls }}">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Pieces it came with") }} <span class="text-red-500">*</span></label>
+          <input name="initial_count" type="number" min="0" required value="{{ v.initial_count if v else '' }}" class="{{ input_cls }}">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Team") }}</label>
+          <select name="team_id" class="{{ input_cls }} bg-white">
+            <option value="">—</option>
+            {% set chosen = v.team_id if v else default_team %}
+            {% for team in teams %}<option value="{{ team.id }}" {% if team.id == chosen %}selected{% endif %}>{{ team.name }}</option>{% endfor %}
+          </select>
+          <p class="text-xs text-gray-400 mt-1">{{ _("The pieces in the box are theirs; its members take them out.") }}</p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Orientation") }}</label>
+          <input name="orientation" value="{{ v.orientation or '' if v else '' }}" placeholder="{{ _("e.g. (100), c-plane") }}" class="{{ input_cls }}">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Thickness (µm)") }}</label>
+          <input name="thickness_um" inputmode="decimal" value="{{ '%g'|format(v.thickness_um) if v and v.thickness_um else '' }}" class="{{ input_cls }}">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Polishing") }}</label>
+          <select name="polishing" class="{{ input_cls }} bg-white">
+            <option value="">—</option>
+            {% for value, label in polishing.items() %}<option value="{{ value }}" {% if v and v.polishing == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Size of a piece") }}</label>
+          <input name="size" value="{{ v.size or '' if v else '' }}" placeholder="{{ _("e.g. 10×10 mm") }}" class="{{ input_cls }}">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Supplier") }}</label>
+          <input name="supplier" value="{{ v.supplier or '' if v else '' }}" class="{{ input_cls }}">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Batch no.") }}</label>
+          <input name="batch_no" value="{{ v.batch_no or '' if v else '' }}" class="{{ input_cls }}">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Received on") }}</label>
+          <input name="received_on" type="date" value="{{ v.received_on.isoformat() if v and v.received_on else '' }}" class="{{ input_cls }}">
+        </div>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Notes") }}</label>
+        <textarea name="notes" rows="3" class="{{ input_cls }}">{{ v.notes or '' if v else '' }}</textarea>
+      </div>
+      {% if can_edit %}
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Spec sheet / photos") }}
+          <span class="font-normal text-gray-400 text-xs">— {{ _("PDF or images") }}</span></label>
+        <input type="file" name="files" multiple accept=".pdf,image/*"
+               class="w-full text-sm text-gray-500 file:mr-3 file:py-1.5 file:px-4 file:rounded-lg file:border-0 file:text-sm file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer">
+      </div>
+      {% endif %}
+    </fieldset>
+
+    {% if attachments %}
+    <div>
+      <div class="text-xs text-gray-500 font-medium mb-1.5">{{ _("Attached specs") }}</div>
+      <div class="flex flex-wrap gap-2">
+        {% for att in attachments %}
+        <div class="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded px-2 py-1 text-xs">
+          <a href="/files/{{ att.id }}" class="text-blue-600 hover:underline">{{ att.original_filename }}</a>
+          {% if can_edit %}<button form="delete-att-{{ att.id }}" class="text-gray-300 hover:text-red-400 ml-1 font-bold" title="{{ _("Remove") }}">×</button>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if can_edit %}
+    <div class="flex gap-3 pt-1">
+      <button type="submit" class="bg-blue-600 text-white text-sm font-medium px-5 py-2 rounded-lg hover:bg-blue-700">
+        {% if bulk_set %}{{ _("Save changes") }}{% else %}{{ _("Add bulk set") }}{% endif %}
+      </button>
+      <a href="/bulk-sets/" class="text-sm text-gray-500 px-4 py-2 hover:text-gray-700">{{ _("Cancel") }}</a>
+    </div>
+    {% endif %}
+  </form>
+
+  {% for att in attachments %}
+  <form id="delete-att-{{ att.id }}" method="post" action="/files/{{ att.id }}/delete"
+        onsubmit='return confirm({{ _("Remove {name}?", name=att.original_filename)|tojson }})'></form>
+  {% endfor %}
+
+  {% if bulk_set and can_edit and not out and not back %}
+  <form method="post" action="/bulk-sets/{{ bulk_set.id }}/delete" class="mt-4"
+        onsubmit='return confirm({{ _("Delete this bulk set from the catalogue?")|tojson }})'>
+    <button class="text-xs text-red-500 hover:underline">{{ _("Delete bulk set") }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

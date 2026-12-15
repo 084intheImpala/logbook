@@ -14,6 +14,10 @@ Beside each layer are the process steps it went through after it was
 deposited (annealing, implantation, …; not Cut or Devices made), so the bottom
 film lists every anneal since and the top one only the last.
 
+An "Add membranes" step (backend/membranes.py) adds a layer too: the
+material of the bulk pieces the membranes came from, the step's Membrane
+thickness if typed.
+
 A deposition can go on top of a given layer (ProcessStep.on_step_id) or the
 bare substrate (on_substrate) instead of on everything so far, and can cover
 only part of it (partial: contacts through a mask). Across the drawing, a
@@ -24,7 +28,7 @@ follows the surface it lands on (conformal), so the drawing is a profile: Ni
 then Au on the Ni, Ti on the substrate then Au on the Ti make two pads."""
 from dataclasses import dataclass, field
 
-from backend.lineage import SPECIAL_STEP_TYPES
+from backend.lineage import MEMBRANES_TYPE_NAME, SPECIAL_STEP_TYPES
 from backend.params import describe
 from backend.deposition_rate import DEPOSITION_TYPE_NAME, RATE_KEY, RatePoint, _number, duration_seconds
 
@@ -62,6 +66,7 @@ class Layer:
     on_substrate: bool = False
     partial: bool = False            # covers only part of what it's on
     inherited: bool = False          # recorded on the sample this one was cut from
+    membrane_from: str = ""          # an Add membranes layer (source "membrane"): the pieces they came from
 
     @property
     def where_line(self) -> bool:
@@ -109,16 +114,35 @@ def _remove(layers: list[Layer], amount: float):
         layers.remove(layer)
 
 
-def stack(sample, items, points: dict[int, RatePoint] | None = None) -> list[Layer]:
+def _membrane_material(sources) -> str | None:
+    """The material of the pieces the membranes came from (their bulk set's, else the piece's film material)."""
+    names = []
+    for m in sources:
+        s = m.source
+        name = (s.bulk_set.material if s is not None and s.bulk_set else
+                (s.film_material or (s.substrate.material if s.substrate else None)) if s is not None else None)
+        if name and name not in names:
+            names.append(name)
+    return " / ".join(names) or None
+
+
+def stack(sample, items, points: dict[int, RatePoint] | None = None, membranes: dict | None = None) -> list[Layer]:
     """The layers, bottom first, from `items` (the sample's timeline, planned
-    entries included, only those the user may see) and `points`
-    (deposition_rate.rate_points, for the measured thicknesses)."""
-    points = points or {}
+    entries included, only those the user may see), `points`
+    (deposition_rate.rate_points, for the measured thicknesses) and `membranes`
+    (membranes.sources_of: an Add membranes step's sources, step id → rows)."""
+    points, membranes = points or {}, membranes or {}
     layers: list[Layer] = []
     for item in items:
         if item.kind != "process":
             continue
         step, params = item.entry, item.entry.parameters or {}
+        if item.technique == MEMBRANES_TYPE_NAME:
+            sources = membranes.get(step.id, [])
+            layers.append(Layer(_membrane_material(sources), _number(params.get("thickness")), "membrane", step,
+                                item.source, step.planned, inherited=item.source.id != sample.id,
+                                membrane_from=", ".join(m.source.title for m in sources if m.source is not None)))
+            continue
         if item.technique == DEPOSITION_TYPE_NAME:
             thickness, source, n = _thickness(step, points.get(step.id))
             material = str(params.get("target") or "").strip() or sample.film_material
