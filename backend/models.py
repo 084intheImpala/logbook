@@ -848,9 +848,11 @@ class Opportunity(Base):
 
 
 class ApiKey(Base):
-    """A key for the JSON API (/api/v1, backend/routers/api.py), made by an admin
-    at /admin/api-keys. Only its SHA-256 is kept; the key itself is shown once.
-    It works only while its owner is an admin (backend/api_keys.py)."""
+    """A personal key for the JSON API (/api/v1, backend/routers/api.py), made by its
+    owner at /profile/api-keys. Only its SHA-256 is kept; the key itself is shown once.
+    `scopes` says what it may touch, per topic ({"samples": "read", "studies": "write"…};
+    a topic that isn't there: nothing), `can_delete` whether it may delete; on top of
+    that it can never do more than its owner can (backend/api_keys.py)."""
     __tablename__ = "api_keys"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -862,5 +864,7 @@ class ApiKey(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime)
+    scopes: Mapped[dict[str, str]] = mapped_column(JSON, default=dict, nullable=False)
+    can_delete: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
 
     user: Mapped["User"] = relationship("User", lazy="selectin")

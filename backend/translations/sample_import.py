@@ -1,8 +1,7 @@
 """Importing samples from JSON files (samples/import.html, backend/sample_import.py), and samples owned by a team."""
 PT = {
-    "Download a CLAUDE.md": "Descarregar um CLAUDE.md",
-    "for an AI assistant (such as Claude Code) to help prepare the files: put it in the folder with your old records. It explains the format and lists this logbook's step and analysis types, parameters and substrates.":
-        "para um assistente de IA (como o Claude Code) ajudar a preparar os ficheiros: ponha-o na pasta com os registos antigos. Explica o formato e lista os tipos de passos e análises, os parâmetros e os substratos deste logbook.",
+    "for an AI assistant (such as Claude Code or Codex) to help prepare the files: put it in the folder with your old records. It explains the format and lists this logbook's step and analysis types, parameters and substrates.":
+        "para um assistente de IA (como o Claude Code ou o Codex) ajudar a preparar os ficheiros: ponha-o na pasta com os registos antigos. Explica o formato e lista os tipos de passos e análises, os parâmetros e os substratos deste logbook.",
     # The page
     "Import": "Importar",
     "Import samples": "Importar amostras",

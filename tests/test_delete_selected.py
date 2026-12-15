@@ -27,9 +27,9 @@ def _pieces(client, parent, n=2):
     return run(go())
 
 
-def _ids(*samples):
-    """The ticked boxes: ids=1&ids=2 (as a query, or a form with the test client)."""
-    return {"ids": [str(s.id) for s in samples]}
+def _ids(*samples, confirm: int | None = None):
+    """The ticked boxes: ids=1&ids=2 (as a query, or a form with the test client), and the number typed to confirm."""
+    return {"ids": [str(s.id) for s in samples]} | ({"confirm": str(confirm)} if confirm is not None else {})
 
 
 def test_the_list_has_the_button_and_asking_deletes_nothing(world):
@@ -53,7 +53,7 @@ def test_deletes_the_ticked_samples_with_their_files_and_logs_each(world):
     a, b, kept = world.sample(owner), world.sample(owner), world.sample(owner)
     _, att_a = world.step(a, "a", with_file="only a")
     client = world.client(owner)
-    r = client.post("/samples/delete-selected", data=_ids(a, b))
+    r = client.post("/samples/delete-selected", data=_ids(a, b, confirm=2))
     assert r.status_code == 303 and r.headers["location"] == "/samples/"
     assert "Eliminadas 2 amostras." in client.get("/samples/?show=all").text
     assert _exists(a, b, kept) == [False, False, True]
@@ -67,6 +67,21 @@ def test_deletes_the_ticked_samples_with_their_files_and_logs_each(world):
     assert a.code in logged and b.code in logged and left is None
 
 
+def test_nothing_goes_without_the_number_typed(world):
+    """The page asks to type how many samples go; without it, or with another number, nothing is deleted."""
+    owner = world.user("bulk-confirm")
+    a, b = world.sample(owner), world.sample(owner)
+    client = world.client(owner)
+    page = client.get("/samples/delete-selected", params=_ids(a, b)).text
+    assert 'name="confirm"' in page and "escreva o número de amostras a eliminar (2)" in page
+    for typed in (None, 1, 3):
+        r = client.post("/samples/delete-selected", data=_ids(a, b, confirm=typed))
+        assert r.status_code == 400 and "Nada foi eliminado: escreva 2 para confirmar." in r.text
+        assert _exists(a, b) == [True, True]
+    assert client.post("/samples/delete-selected", data=_ids(a, b, confirm=2)).status_code == 303
+    assert _exists(a, b) == [False, False]
+
+
 def test_samples_the_user_cant_delete_stay_and_the_page_says_why(world):
     owner, other = world.user("bulk-mine"), world.user("bulk-theirs")
     mine = world.sample(owner)
@@ -74,7 +89,7 @@ def test_samples_the_user_cant_delete_stay_and_the_page_says_why(world):
     client = world.client(owner)
     page = client.get("/samples/delete-selected", params=_ids(mine, theirs)).text
     assert "Eliminar 1 amostra" in page and "Estas ficam" in page and theirs.code in page
-    client.post("/samples/delete-selected", data=_ids(mine, theirs))
+    client.post("/samples/delete-selected", data=_ids(mine, theirs, confirm=1))
     assert _exists(mine, theirs) == [False, True]
 
 
@@ -86,10 +101,10 @@ def test_a_sample_goes_with_its_pieces_only_when_they_are_ticked_too(world):
     # the parent alone: its pieces stay, so it stays too (as a single delete would refuse)
     page = client.get("/samples/delete-selected", params=_ids(parent)).text
     assert "Nenhuma das amostras selecionadas pode ser eliminada" in page and "herdam" in page
-    client.post("/samples/delete-selected", data=_ids(parent, left))
+    client.post("/samples/delete-selected", data=_ids(parent, left, confirm=1))
     assert _exists(parent, left, right) == [True, False, True]
     # with all its pieces: the pieces go first, then the sample
-    client.post("/samples/delete-selected", data=_ids(parent, right))
+    client.post("/samples/delete-selected", data=_ids(parent, right, confirm=2))
     assert _exists(parent, right) == [False, False]
 
 
@@ -109,6 +124,6 @@ def test_a_file_another_sample_uses_stays(world):
             return (await db.execute(select(Attachment.stored_filename)
                                      .where(Attachment.entity_type == "step", Attachment.entity_id == step_b))).scalar_one()
     name = run(stored_name())
-    client.post("/samples/delete-selected", data=_ids(a))
+    client.post("/samples/delete-selected", data=_ids(a, confirm=1))
     assert _exists(a, b) == [False, True]
     assert (settings.UPLOAD_DIR / name).read_bytes() == b"bulk-shared-content"

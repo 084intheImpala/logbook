@@ -114,7 +114,7 @@ e-mailed login links (`/magic`), and the static files (CSS, JavaScript, icons).
 Every other page sends you to the login page, and `/api/v1` needs an API key.
 FastAPI's automatic `/docs`, `/redoc` and `/openapi.json`, which would list every
 route, are turned off (`backend/main.py`); the API is described under
-[The API](#the-api-admins-only) instead. Postgres is published on `127.0.0.1` only.
+[The API](#the-api) instead. Postgres is published on `127.0.0.1` only.
 
 ---
 
@@ -185,7 +185,8 @@ OpportunitySource (where the logbook looks for opportunities: a feed, iCal, Indi
  └── Opportunity  (a school, fellowship, call or access programme: deadline, dates, place, funding;
                    who it's for and its fields (fixed lists, several of each), free tags;
                    pending / published / dismissed; also from newsletters or added by people)
-ApiKey            (an admin's key for the JSON API: name, start of the key, its SHA-256, last used, expiry, revoked)
+ApiKey            (someone's key for the JSON API: name, start of the key, its SHA-256, scopes (topic → read/write),
+                   can_delete, last used, expiry, revoked)
 ```
 
 ### Sample IDs
@@ -592,7 +593,10 @@ boxes as the [manifesto](#manifesto-several-samples-on-one-page):
 ticking a sample ticks its pieces) and click **Delete selected** (it shows once samples are ticked, at the left of
 the header buttons, away from **Manifesto**). A page
 lists what will be deleted, and which of the ticked samples stay and why;
-nothing is deleted until you confirm there (`routers/samples.py`,
+nothing is deleted until you confirm there by **typing the number of samples
+that will go** (the button stays greyed out until it matches; the server checks
+it too, against the list worked out again as you confirm, so if it changed in
+between nothing is deleted and the page asks again; `routers/samples.py`,
 `delete_selected`). The rules are a single delete's: you need the owner's
 rights on each sample, and a sample goes only together with all the pieces
 cut from it (they're deleted first), so a sample whose pieces aren't ticked,
@@ -625,9 +629,10 @@ says it's saving. If the server stops answering (a file too big for its
 memory, for instance) the page says so: split the zip, e.g. one sample per zip.
 A zip may unpack to at most 2 GB.
 
-**With an AI assistant.** **Download a CLAUDE.md** at the top of the page
-(`GET /samples/import/CLAUDE.md`, `backend/import_guide.py`) gives an
-instruction file for an assistant such as Claude Code: put it in the folder
+**With an AI assistant.** **Download an AGENTS.md** at the top of the page
+(`GET /samples/import/AGENTS.md`, `backend/import_guide.py`; the old
+`/samples/import/CLAUDE.md` redirects there) gives an
+instruction file for an assistant such as Claude Code or Codex (name it `CLAUDE.md` for Claude Code): put it in the folder
 with the old records (typed-up notebooks, spreadsheets, photos, data files)
 and ask it to prepare the zip. The fixed part (`backend/import_guide.md`)
 explains the logbook, the format below (people are not listed: it
@@ -1256,54 +1261,99 @@ has to confirm it:
 - On Approvals or the sample's page they can **Accept** it, or **Decline** it, which
   gives it back to whoever assigned it, by email too. The ID never changes.
 
-## The API (admins only)
+## The API
 
 A JSON API at `/api/v1` (`routers/api.py`) lets a program (an AI assistant
-preparing an import, a script) work with the logbook in an admin's name.
-**Only admins can use it**: nobody else can make API requests at all.
+preparing an import, a script) work with the logbook in someone's name.
+Anyone with an account can have keys; what a key may do is **the smaller of
+two things**, as with GitHub's fine-grained tokens: the **scopes** ticked when
+it was made, and what its owner can do on the pages right now.
 
-**Keys.** An admin makes a key under **Configurations → API keys** (`/admin/api-keys`,
-`routers/api_keys.py`): a name (what it is for) and, if wanted, an expiry
-date. The key (`lbk_…`) is shown **once**; only its SHA-256 is stored
-(`api_keys` table, migration `0033`). The page lists each key's start, when
-it was made and last used, and its expiry. Each admin sees their own keys;
-any admin can **Revoke** anyone's. Making and revoking a key are in the
-activity log.
+**Keys are personal.** Each person makes their own under **Your profile → API keys**
+(`/profile/api-keys`, `routers/api_keys.py`, `profile/api_keys.html`): a name
+(what it is for), an expiry date if wanted, **what it may touch** (per topic:
+None / Read / Write, with "Read everything" and "Everything I can do" to fill
+the table in) and **This key can delete** (off by default). The key (`lbk_…`)
+is shown **once**; only its SHA-256 is stored (`api_keys` table, migration
+`0033`; scopes and `can_delete` since `0038`, which gave every key made before
+all topics and deleting, as admins' keys could do everything). Nobody else sees
+a person's keys, their names or starts. Making and revoking a key are in the
+activity log. The page also offers **Download an AGENTS.md** (below).
 
-**How a request is let in** (`backend/api_keys.py`, `require_api_admin`, set on
-the whole router so no route can be left open): the key is sent with each
-request as `Authorization: Bearer lbk_…`. Without a key, or with one that is
-unknown, revoked or expired, the answer is `401`; if the key's owner is no
-longer an admin, `403`: a key works only as long as its owner is an admin,
-and goes with the account. The browser session counts for nothing on the API,
+**Admins** see under **Configurations → API keys** (`/admin/api-keys`) who
+has working keys: how many, whether any can write, reach Administration or
+delete, and when one was last used, but not the keys' names or starts. **Revoke
+all** takes all of one person's keys away (someone leaving, a key that may have
+leaked); logged.
+
+**Scopes** (`backend/api_keys.TOPICS`). Write includes read; deleting also
+needs the delete tick.
+
+| Topic | |
+|---|---|
+| `samples` | samples, their steps, analyses, devices and files, import and update, manifestos, shares and hand-overs, as the pages allow |
+| `approvals` | the entries and access requests waiting for you |
+| `studies` | studies, their samples, notes, references and files |
+| `procedures` | procedures and their files |
+| `calendar` | equipment bookings (the equipment list to read) |
+| `catalogue` | substrates, partners, step and analysis types and dropdown lists to read |
+| `opportunities` | read, add; publish, dismiss and restore for reviewers |
+| `suggestions` | your suggestions (an admin: the inbox) |
+| `admin` | **admins only**: people and teams, types, dropdown lists, equipment, opportunity sources and people, the activity log, CSV exports, new IDs, any sample's owner, a suggestion's status |
+
+**How a request is let in** (`backend/api_keys.py`): `require_api_key` is set
+on every API router, so no route can be left open: the key is sent with each
+request as `Authorization: Bearer lbk_…`; without a key, or with one that is
+unknown, revoked or expired, the answer is `401`. Then each route names the
+scope it needs, `scope(topic, level, delete)` (exactly one per route;
+`tests/test_api.py` checks): `403` if the key lacks it, and the `admin` topic
+also answers `403` as soon as the owner is no longer an admin (their key's
+other topics go on, with their own rights). Last, each route checks the
+owner's rights as its page does (`auth.load_sample` with view / edit / owner,
+`can_edit_entry`, `can_decide`, `studies.load_study`, `procedures.load_procedure`,
+`bookings.can_change`, reviewers for opportunities…): `403` again if the page
+would refuse. Admins pass every one of those, so an admin's key with every
+topic does everything an admin does. A file's routes (`/files/{id}…`) need the
+topic of what the file hangs off. `GET /api/v1/me` says whose key it is, its
+`scopes` and `can_delete`. The browser session counts for nothing on the API,
 and a key never logs anyone into the pages. Serve the site over HTTPS if the
 API is used from outside the lab network: the key travels in a header.
 
-**What it does.** Everything an admin does on the pages, split by topic
+**AGENTS.md** (`GET /profile/api-keys/AGENTS.md`, `backend/api_guide.py`):
+instructions for an AI assistant using the API with the person's key: keep it
+in `LOGBOOK_API_KEY` and never in a file, how requests and errors work, ask
+before deleting, use the import for many samples, then **every route** the
+person could give a key, by topic, with its level and the first paragraph of
+its docstring. It is read off the routers themselves, so it never falls behind.
+
+**What it does.** What the pages do, split by topic
 (`routers/api.py` and `api_entries`, `api_samples`, `api_files`,
-`api_catalogue`, `api_people`, each sharing the pages' own code). Actions the
+`api_catalogue`, `api_people`, each sharing the pages' own code), within the
+key's scopes and its owner's rights. Actions the
 pages log go in the activity log, with "API key “name”" in the details; so do
 deletions, renames and changes to people or permissions that the pages don't
 log (files, entries, devices, substrates, partners, procedures and their
 co-owners, types, opportunity sources); e-mails are sent as from the pages.
 Inputs are form fields, people are given by id or username, and errors are
-`400` (bad input), `404`, or `409` (a clash, a duplicate, something in use).
+`400` (bad input), `401` (no working key), `403` (not this key, or not this
+person), `404`, or `409` (a clash, a duplicate, something in use). The table
+lists the routes; which scope each needs is in the AGENTS.md.
 
 | Request | |
 |---|---|
-| `GET /api/v1/me` | whose key it is |
-| `GET /api/v1/samples?q=&material=&investigator=&sample_type=&technique=&tag=&study=` | samples found as when searching on the Samples page, among all samples (`q`: words anywhere; the rest exact, any case; `study`: its id) |
+| `GET /api/v1/me` | whose key it is, its `scopes` and `can_delete` |
+| `GET /api/v1/samples?q=&material=&investigator=&sample_type=&technique=&tag=&study=` | samples found as when searching on the Samples page, among all samples (as there, what is inside a sample you can't see isn't searched; `q`: words anywhere; the rest exact, any case; `study`: its id) |
 | `GET /api/v1/samples/options` | the values those filters can take (researchers, materials, techniques, tags, studies) |
 | `GET /api/v1/samples/{id}` | the sample's whole record: the same document as its `sample.json` |
 | `GET /api/v1/manifesto?ids=1&ids=2&title=` | the link to the manifesto of those samples, to open and print (the browser lays it out) |
-| `GET /api/v1/import/guide` | the import `CLAUDE.md` (the format, with this logbook's names) |
+| `GET /api/v1/import/guide` | the import `AGENTS.md` (the format, with this logbook's names) |
 | `POST /api/v1/import/check` | files as `files` (multipart; `.json` or `.zip`), `update` (default true), `new`: a dry run, nothing saved; the report (samples and IDs, changes with their ids, errors, warnings) and a `token` |
-| `POST /api/v1/import/{token}` | imports a checked upload; `change` = ids of the changes to make to samples already here; the token works only for the admin who checked it, once, for a day |
+| `POST /api/v1/import/{token}` | imports a checked upload; `change` = ids of the changes to make to samples already here; the token works only for the person who checked it, once, for a day |
 | `GET /api/v1/approvals` | proposed entries and access requests waiting |
 | `POST /api/v1/approvals/entries/{step\|analysis}/{id}/approve` · `/reject` | |
 | `POST /api/v1/approvals/requests/{id}/approve` · `/deny` | |
 | `GET /api/v1/opportunities?status=pending` | the review queue (or `published`, `dismissed`) |
-| `POST /api/v1/opportunities` | add one, as an admin on the page: `title` (needed), `url`, `kind`, `organiser`, `deadline` / `starts_on` / `ends_on` (YYYY-MM-DD), `location`, `funding`, `description` (Markdown), `audience` and `fields` (comma-separated keys), `tags`; published at once unless `publish=false`; a link already here is refused (409) unless `duplicate_ok=true` |
+| `POST /api/v1/opportunities` | add one, as on the page: `title` (needed), `url`, `kind`, `organiser`, `deadline` / `starts_on` / `ends_on` (YYYY-MM-DD), `location`, `funding`, `description` (Markdown), `audience` and `fields` (comma-separated keys), `tags`; a reviewer's is published at once unless `publish=false`, anyone else's waits for review; a link already here is refused (409) unless `duplicate_ok=true` |
 | `POST /api/v1/opportunities/{id}/publish` · `/dismiss` | a newsletter isn't published as it is |
 | `POST /api/v1/opportunities/{id}` | change what is sent, as on the form: `title`, `url`, `kind`, `organiser`, `deadline` / `starts_on` / `ends_on`, `location`, `funding`, `description`, `audience` / `fields` (comma-separated keys, e.g. `students` / `medical_physics,fission`; an unknown key is refused), `tags`; each one sent replaces what was there (empty clears), what isn't sent stays; a link another one has is refused (409) unless `duplicate_ok=true` |
 | `GET /api/v1/opportunity-sources` | where the logbook looks for opportunities: each source's kind, address, keywords, `active`, last check and error, and how many it found were published |
@@ -1313,13 +1363,13 @@ Inputs are form fields, people are given by id or username, and errors are
 | `POST /api/v1/lists/{list}/remove` | `value`: taken off the list, only if nothing uses it (400 otherwise); logged |
 | `GET /api/v1/users` · `/teams` | everyone with their initials and teams; the teams with members, coordinators and the ID prefix of samples they own. Elsewhere a person is given by id or username, a team by id or name |
 | `GET /api/v1/samples/{id}/access` | owner (person or team), visibility, shares |
-| `POST /api/v1/samples/{id}/owner` | `user` or `team`: hands the sample over at once (as an admin on the page, no confirmation); `pieces=true` the pieces cut from it too; `recode=true` also a new ID under the new owner's initials or the team's prefix, same year (pieces follow; the old ID stays reserved); logged |
+| `POST /api/v1/samples/{id}/owner` | `user` or `team`: hands the sample over as the page does: an admin's at once, an owner's waits for the new owner to confirm (`waiting_for_confirmation`), a coordinator's (to someone in their team) at once; admins only: to a team, `pieces=true` the pieces cut from it too, `recode=true` also a new ID under the new owner's initials or the team's prefix, same year (pieces follow; the old ID stays reserved); logged |
 | `POST /api/v1/samples/{id}/recode` | `code` (ABC-2026-012) or `prefix` (the next free number under it, in the sample's year); not a piece on its own; the owner is e-mailed as from the page |
 | `POST /api/v1/samples/{id}/visibility` | `personal`, `team` or `public` |
 | `POST /api/v1/samples/{id}/shares` · `/shares/{user}/delete` | share with `user`, `access` view or edit; stop sharing |
 | `GET /api/v1/activity?action=&target=&actor=&since=&until=&limit=` | the activity log, newest first (`target`: text in it, e.g. a sample ID; dates YYYY-MM-DD; at most 1000) |
 | `GET /api/v1/studies` · `/studies/{id}` | every study in short; one study's whole record (its `study.json`) |
-| `POST /api/v1/studies` · `/studies/{id}` · `/studies/{id}/delete` | create (`title`, `description`, `repo_url`, `visibility`, `status`, `owners`: none = the key's admin); change what is sent; delete with `confirm=<its id>` |
+| `POST /api/v1/studies` · `/studies/{id}` · `/studies/{id}/delete` | create (`title`, `description`, `repo_url`, `visibility`, `status`, `owners`: none = the key's owner, who is always one unless an admin); change what is sent; delete with `confirm=<its id>` |
 | `POST /api/v1/studies/{id}/samples` · `/samples/{sample id}/delete` | add samples (`samples`: ids or IDs, comma-separated; reports those already in or not found); take one out |
 | `POST /api/v1/studies/{id}/owners` · `/owners/{user}/delete` | add a co-owner; remove one (never the last) |
 | `POST /api/v1/studies/{id}/notes` · `/notes/{note id}` · `/notes/{note id}/delete` | a note (`noted_on`, `title`, `text` in Markdown, `about`: `sample:<id>` / `step:<id>` / `analysis:<id>` / `reference:<id>`, files as `photos` / `files`, a photo shown where the text has `![alt](pasted:<file name>)`); change what is sent and add files; delete |
@@ -1341,13 +1391,13 @@ Inputs are form fields, people are given by id or username, and errors are
 
 | Request | |
 |---|---|
-| `POST /api/v1/samples` | a new sample, as the New Sample form, with the next ID (the owner's initials; a project's code; a team's prefix): `sample_type` (thin_film / bulk / project), `label`, `description`, `film_material` (spelled as in its list), `substrate` (library id or name), `substrate_dimensions`, `project` (id or code; project samples need a `description`), `external_id`, `tags` (comma-separated), `is_reference`, `owner` (id or username; default the key's admin) or `team`, `visibility` |
+| `POST /api/v1/samples` | a new sample, as the New Sample form, with the next ID (the owner's initials; a project's code; a team's prefix): `sample_type` (thin_film / bulk / project), `label`, `description`, `film_material` (spelled as in its list), `substrate` (library id or name), `substrate_dimensions`, `project` (id or code; project samples need a `description`), `external_id`, `tags` (comma-separated), `is_reference`, `owner` (id or username; default the key's owner; someone else's waits for them to confirm unless an admin makes it) or `team` (admins, and the team's members), `visibility` |
 | `POST /api/v1/samples/{id}` | edit, only the fields sent (empty clears; not owner/team, see `/owner`): `tags` replaces the list, `add_tags` / `remove_tags` (any case); checked as the Edit page, except when only `visibility` / `is_reference` are sent; a visibility change is logged; a `note` if a type change leaves the ID's prefix out of step (see `/recode`) |
 | `POST /api/v1/samples/{id}/cut` | a Cut step and its pieces: `piece_labels`, `piece_dimensions`, `piece_owners` (repeated, in step), or `count` unlabelled pieces (≤ 50); `keep_reference` with `reference_label` / `_dimensions` / `_owner`; `method`, `location`, `notes`, `performed_at`, `cut_by`. Codes go on from the parent's (-A, -B…, -1, -2… under a piece, -REF) |
 | `POST /api/v1/samples/{id}/devices` | "Process done: make devices": a Devices made step and `labels` (comma-separated; ones it has are skipped) or `count` (D-numbers on from the highest); `performed_at`, `notes` |
 | `POST /api/v1/samples/{id}/devices/{device_id}/delete` | delete a device (its analyses stay, untied); logged |
-| `GET /api/v1/handovers` | samples given to the key's admin and waiting for them to confirm, with who gave them |
-| `POST /api/v1/samples/{id}/confirm` | `accept=true` keeps it; `false` sends it back to the giver (e-mailed; logged); 409 unless it's waiting for the key's admin |
+| `GET /api/v1/handovers` | samples given to the key's owner and waiting for them to confirm, with who gave them |
+| `POST /api/v1/samples/{id}/confirm` | `accept=true` keeps it; `false` sends it back to the giver (e-mailed; logged); 409 unless it's waiting for the key's owner |
 
 **Files and studies.** `routers/api_files.py`. Uploading to a sample or entry is `POST /api/v1/samples/{id}/files`, above.
 
@@ -1389,12 +1439,12 @@ Inputs are form fields, people are given by id or username, and errors are
 | `POST /api/v1/equipment/{id}/delete` | only if never booked (else 409: retire it); logged |
 | `GET /api/v1/bookings` | bookings overlapping `start`–`end` (YYYY-MM-DD[THH:MM]; default a week from today), by `equipment` (repeat; id or name) and `user` |
 | `GET /api/v1/bookings/{id}` | one booking |
-| `POST /api/v1/bookings` | `equipment`, `start` + `end` or `day` (all day, 08–20), `purpose`, `samples`, `user` (default the key's admin); clash 409, weekends 400; for someone else: logged and e-mailed |
+| `POST /api/v1/bookings` | `equipment`, `start` + `end` or `day` (all day, 08–20), `purpose`, `samples`, `user` (admins only; default the key's owner); clash 409, weekends 400; for someone else: logged and e-mailed |
 | `POST /api/v1/bookings/{id}` | change what's sent (`user` gives it to someone else); logged and e-mailed as on the page |
 | `POST /api/v1/bookings/{id}/delete` | cancel; logged and e-mailed if someone else's |
 | `GET /api/v1/procedures` | all procedures: technique, visibility, co-owners |
 | `GET /api/v1/procedures/{id}` | its text (Markdown), files and the entries that followed it |
-| `POST /api/v1/procedures` | `title`, `summary`, `text` (`pasted:<photo name>` links), `technique` (`step:` / `analysis:<type id>`), `visibility`, `owners` (default the key's admin), `photos`, `files` |
+| `POST /api/v1/procedures` | `title`, `summary`, `text` (`pasted:<photo name>` links), `technique` (`step:` / `analysis:<type id>`), `visibility`, `owners` (default the key's owner, always one unless an admin), `photos`, `files` |
 | `POST /api/v1/procedures/{id}` | change what's sent, add files; a visibility change is logged |
 | `POST /api/v1/procedures/{id}/delete` | needs `confirm=<id>`; entries keep everything but the link; logged |
 | `POST /api/v1/procedures/{id}/owners` | add a co-owner `user`; logged |
@@ -1405,7 +1455,7 @@ Inputs are form fields, people are given by id or username, and errors are
 | `GET /api/v1/suggestions` | the inbox: `status` open (default) / solved / all, with counts |
 | `GET /api/v1/suggestions/{id}` | one with its replies |
 | `POST /api/v1/suggestions` | `text`, `kind` (idea / problem / question), `page` |
-| `POST /api/v1/suggestions/{id}/reply` | `text`, as the key's admin |
+| `POST /api/v1/suggestions/{id}/reply` | `text`, as the key's owner (an admin, or the suggestion's author) |
 | `POST /api/v1/suggestions/{id}/status` | `solved` true / false |
 
 **People, teams, entry types, opportunities and exports.** `routers/api_people.py`.

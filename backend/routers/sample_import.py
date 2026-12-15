@@ -75,11 +75,17 @@ async def import_form(request: Request, current_user=Depends(require_login)):
     return _page(request, current_user)
 
 
-@router.get("/CLAUDE.md")
-async def claude_md(db: AsyncSession = Depends(get_db), current_user=Depends(require_login)):
+@router.get("/AGENTS.md")
+async def agents_md(db: AsyncSession = Depends(get_db), current_user=Depends(require_login)):
     """Instructions for an AI assistant preparing an import, with this logbook's names (import_guide.py)."""
     return Response(await guide(db, current_user), media_type="text/markdown; charset=utf-8",
-                    headers={"Content-Disposition": 'attachment; filename="CLAUDE.md"'})
+                    headers={"Content-Disposition": 'attachment; filename="AGENTS.md"'})
+
+
+@router.get("/CLAUDE.md")
+async def claude_md(current_user=Depends(require_login)):
+    """Its old name, for links kept from before."""
+    return RedirectResponse("/samples/import/AGENTS.md", status_code=301)
 
 
 async def _keep(files: list[UploadFile], prefix: str = "") -> tuple[str, Path]:

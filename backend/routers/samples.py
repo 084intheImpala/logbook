@@ -163,21 +163,34 @@ async def delete_selected_form(
     current_user=Depends(require_login),
 ):
     """Asks before deleting the samples ticked on the list (nothing is deleted here)."""
-    ok, refused = await _deletion_plan(db, list(dict.fromkeys(ids)), current_user)
+    return await _delete_selected_page(request, db, list(dict.fromkeys(ids)), current_user)
+
+
+async def _delete_selected_page(request: Request, db: AsyncSession, ids: list[int], current_user,
+                                error: str | None = None):
+    ok, refused = await _deletion_plan(db, ids, current_user)
     return templates.TemplateResponse("samples/delete_selected.html", {
-        "request": request, "current_user": current_user,
-        "deletable": sorted(ok, key=lambda s: s.code or ""), "refused": refused})
+        "request": request, "current_user": current_user, "error": error,
+        "deletable": sorted(ok, key=lambda s: s.code or ""), "refused": refused},
+        status_code=400 if error else 200)
 
 
 @router.post("/delete-selected")
 async def delete_selected(
     request: Request,
     ids: list[str] = Form([]),
+    confirm: str = Form(""),
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_login),
 ):
+    """Deletes the ticked samples that can go, once the number of them is typed in `confirm`, as the
+    page asks (worked out again now: if it changed since, nothing is deleted and the page asks again)."""
     wanted = list(dict.fromkeys(int(i) for i in ids if i.isdigit()))
     ok, _refused = await _deletion_plan(db, wanted, current_user)
+    if not ok or confirm.strip() != str(len(ok)):
+        return await _delete_selected_page(
+            request, db, wanted, current_user,
+            t(request, "Nothing was deleted: type {n} to confirm.", n=len(ok)) if ok else None)
     for sample in ok:
         await delete_one(db, sample, current_user)
     await db.commit()

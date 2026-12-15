@@ -57,10 +57,11 @@ async def write_sample_backups(request: Request, call_next):
 app.mount("/static", StaticFiles(directory="frontend/static"), name="static")
 
 app.include_router(auth_router.router, tags=["auth"])
-app.include_router(api.router)   # /api/v1: admins' API keys only, never the session (backend/api_keys.py)
+app.include_router(api.router)   # /api/v1: API keys only, never the session (backend/api_keys.py)
 for _api_part in (api_entries, api_samples, api_files, api_catalogue, api_people):   # the rest of /api/v1, by topic
     app.include_router(_api_part.router)
-app.include_router(api_keys.router)   # before admin, like the others below
+app.include_router(api_keys.router)
+app.include_router(api_keys.admin_router)   # before admin, like the others below
 app.include_router(lists.router)
 app.include_router(search.router)
 app.include_router(substrates.router)

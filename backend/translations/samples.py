@@ -171,6 +171,8 @@ PT = {
         "ficam pedaços cortados dela (herdam a sua história): selecione-os também, ou elimine-os primeiro",
     "Deleted 1 sample.": "Eliminada 1 amostra.",
     "Deleted {n} samples.": "Eliminadas {n} amostras.",
+    "To confirm, type the number of samples to delete ({n}):": "Para confirmar, escreva o número de amostras a eliminar ({n}):",
+    "Nothing was deleted: type {n} to confirm.": "Nada foi eliminado: escreva {n} para confirmar.",
     # Missing or destroyed (Sample.condition, samples/detail.html)
     "Missing": "Desaparecida",
     "Destroyed": "Destruída",

@@ -170,6 +170,15 @@ async def serve_thumbnail(db: AsyncSession, attachment: Attachment) -> FileRespo
 @router.post("/{attachment_id}/delete")
 async def delete_file(attachment_id: int, db: AsyncSession = Depends(get_db),
                       current_user: User = Depends(require_login)):
+    attachment, back = await writable_attachment(db, attachment_id, current_user)
+    await delete_attachment(attachment, db)
+    await db.commit()
+    return RedirectResponse(back, status_code=303)
+
+
+async def writable_attachment(db: AsyncSession, attachment_id: int, current_user: User) -> tuple[Attachment, str]:
+    """The attachment, if `current_user` may delete or rename it (403/404 otherwise), and the page it is on.
+    Also the API's rule (backend/routers/api_files.py)."""
     attachment = await _attachment(db, attachment_id)
     if attachment.entity_type == "substrate":
         substrate = await _substrate(db, attachment.entity_id)
@@ -199,7 +208,4 @@ async def delete_file(attachment_id: int, db: AsyncSession = Depends(get_db),
         if not (can_edit_entry(current_user, sample, entry) if entry else can_edit(current_user, sample)):
             raise HTTPException(status_code=403, detail="You don't have access to this sample.")
         back = f"/samples/{sample_id}"
-
-    await delete_attachment(attachment, db)
-    await db.commit()
-    return RedirectResponse(back, status_code=303)
+    return attachment, back
