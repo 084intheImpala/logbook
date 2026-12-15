@@ -27,6 +27,7 @@
       <h2 class="text-lg font-semibold text-gray-900">{{ _("Inventory") }}</h2>
       <span class="text-sm text-gray-700"><span class="text-2xl font-bold">{{ in_box }}</span> {{ _("of {n} in the box", n=bulk_set.initial_count) }}</span>
       {% if bulk_set.team %}<span class="text-sm text-gray-500">{{ _("belonging to {team}", team=bulk_set.team.name) }}</span>{% endif %}
+      {% if bulk_set.storage %}<span id="storage" class="text-sm text-gray-700">📦 {{ bulk_set.storage }}</span>{% endif %}
       {% if back %}<span class="text-xs text-gray-500">{{ _("({n} of them used and put back)", n=back|length) }}</span>{% endif %}
     </div>
 
@@ -57,6 +58,21 @@
       <button class="bg-blue-600 text-white text-sm font-medium px-4 py-1.5 rounded-lg hover:bg-blue-700">{{ _("Take out of the box") }}</button>
       <p class="basis-full text-xs text-gray-500">{{ _("Each piece becomes a bulk sample with its own timeline, owned by the person chosen. A piece can go back in the box from its page: if nothing was recorded on it, it is deleted and its number is free again; otherwise it stays in the logbook.") }}</p>
     </form>
+    <details class="mb-5 text-sm">
+      <summary class="cursor-pointer text-blue-600 hover:underline">{{ _("A piece already in the logbook?") }}</summary>
+      <form method="post" action="/bulk-sets/{{ bulk_set.id }}/link" class="mt-2 flex flex-wrap items-end gap-3 bg-gray-50 border border-gray-200 rounded-lg p-3">
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">{{ _("Sample ID") }}</label>
+          <input name="sample" required placeholder="ASS-2026-005" class="w-44 border border-gray-300 rounded-lg px-2 py-1.5 text-sm font-mono">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">{{ _("Piece number") }}</label>
+          <input type="number" name="piece" min="1" max="{{ bulk_set.initial_count }}" placeholder="{{ _("lowest free") }}" class="w-28 border border-gray-300 rounded-lg px-2 py-1.5 text-sm">
+        </div>
+        <button class="bg-white border border-gray-300 text-gray-700 text-sm font-medium px-4 py-1.5 rounded-lg hover:bg-gray-100">{{ _("Link to this set") }}</button>
+        <p class="basis-full text-xs text-gray-500">{{ _("A bulk sample recorded before this set was added: it becomes one of the set's pieces, out of the box, and keeps its ID, owner and history. It uses up one unused piece.") }}</p>
+      </form>
+    </details>
     {% elif bulk_set.team %}
     <p class="mb-4 text-sm text-gray-500">{{ _("Only the {team} team can take pieces out of this box.", team=bulk_set.team.name) }}</p>
     {% endif %}
@@ -74,6 +90,11 @@
             {% if p.id in viewable %}<a href="/samples/{{ p.id }}" class="font-mono text-blue-600 hover:underline">{{ p.code }}</a>{% else %}<span class="font-mono">{{ p.code }}</span>{% endif %}
             {% if p.label %}<span class="text-gray-500"> {{ p.label }}</span>{% endif %}
             {% if p.condition %}<span class="ml-1 text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded">{{ _(p.condition_label) }}</span>{% endif %}
+            {% if p.id in linked %}<span class="text-xs text-gray-500">· {{ _("piece {n}", n=p.bulk_piece_no) }}, {{ _("linked") }}</span>
+              {% if can_use %}<form method="post" action="/bulk-sets/pieces/{{ p.id }}/unlink" class="inline"
+                    onsubmit='return confirm({{ _("Unlink {sample} from this set? The sample stays as it is.", sample=p.code)|tojson }})'>
+                <button class="text-xs text-gray-400 hover:text-red-500 hover:underline">{{ _("Unlink") }}</button></form>{% endif %}
+            {% endif %}
           </td>
           <td class="py-1.5 pr-3 align-top text-gray-700">{{ p.researcher or '—' }}</td>
           <td class="py-1.5 pr-3 align-top text-xs text-gray-600">
@@ -146,6 +167,11 @@
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Batch no.") }}</label>
           <input name="batch_no" value="{{ v.batch_no or '' if v else '' }}" class="{{ input_cls }}">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Stored in") }}</label>
+          <input name="storage" value="{{ v.storage or '' if v else '' }}" placeholder="{{ _("e.g. Box A, sleeve 010") }}" class="{{ input_cls }}">
+          <p class="text-xs text-gray-400 mt-1">{{ _("Where the pieces are kept, so they are easy to find.") }}</p>
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Received on") }}</label>

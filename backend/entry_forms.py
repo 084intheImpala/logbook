@@ -29,7 +29,7 @@ from backend.config import settings
 from backend.deposition_rate import DEPOSITION_TYPE_NAME, after_measurement
 from backend.i18n import t
 from backend.layers import stack as layer_stack
-from backend.lineage import CUT_TYPE_NAME, SPECIAL_STEP_TYPES, full_labels, load_family, load_sample_full
+from backend.lineage import CUT_TYPE_NAME, MEMBRANES_TYPE_NAME, SPECIAL_STEP_TYPES, full_labels, load_family, load_sample_full
 from backend.models import Analysis, AnalysisType, Attachment, Procedure, ProcessStep, ProcessStepType, Sample, User
 from backend.params import (describe, extra_params, located_lists, located_methods, params_to_text, parse_date, parse_form,
                             parse_params, schema_keys, varied_params, vary_choices)
@@ -153,8 +153,12 @@ async def form_page(request: Request, db: AsyncSession, kind: Kind, sample, entr
         # Cuts are made with "Cut into pieces", which also creates the pieces. A
         # Cut stays a Cut when edited, and nothing else becomes one.
         # The same goes for Devices made.
+        # Add membranes is listed on a new step, like any layer (a Deposition), but
+        # choosing it opens its own form (`membranes_type_id`, form.html).
         special = current_type.name if current_type is not None and current_type.name in SPECIAL_STEP_TYPES else None
-        types = [ty for ty in types if (ty.name == special if special else ty.name not in SPECIAL_STEP_TYPES)]
+        offer_membranes = src is None and not request.query_params.get("planned")
+        types = [ty for ty in types if (ty.name == special if special else ty.name not in SPECIAL_STEP_TYPES
+                                        or (offer_membranes and ty.name == MEMBRANES_TYPE_NAME))]
     options = await option_lists(db)
     run = await run_entries(db, kind, entry) if entry else []
     attachments = []
@@ -205,6 +209,8 @@ async def form_page(request: Request, db: AsyncSession, kind: Kind, sample, entr
         "marking_done": bool(entry and entry.planned and request.query_params.get("done")),
         # The duration calculator shows with this type's fields
         "deposition_type_id": next((ty.id for ty in types if ty.name == DEPOSITION_TYPE_NAME), None),
+        # Choosing Add membranes on a new step goes to the membranes form
+        "membranes_type_id": next((ty.id for ty in types if ty.name == MEMBRANES_TYPE_NAME and not src), None),
         # A deposition goes on everything so far, the substrate or a given layer, covering all or part of it
         "layers_below": await _layers_below(db, sample, entry, user) if kind is STEP else [],
         "error": error,

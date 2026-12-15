@@ -189,7 +189,7 @@ def test_add_membranes_links_target_and_source(world):
     step = next(e for e in doc["timeline"] if e["type"] == "Add membranes")
     assert step["membranes_from"] == [{"sample": piece.code, "sample_id": piece.id, "count": 3}]
     doc = json.loads((settings.UPLOAD_DIR / piece.code / "sample.json").read_text())
-    assert doc["bulk_set"] == {"code": bs.code, "piece": 1, "in_box": False}
+    assert doc["bulk_set"] == {"code": bs.code, "piece": 1, "in_box": False, "storage": None}
     doc = json.loads((settings.UPLOAD_DIR / "bulk-sets" / bs.code / "bulk_set.json").read_text())
     assert doc["initial_count"] == 2 and doc["in_box"] == 1 and doc["pieces"][0]["code"] == piece.code
     # A used piece (membranes taken from it) can't be deleted by putting it back
@@ -317,3 +317,23 @@ def test_import_refuses_too_many_pieces_and_unknown_sources(world):
     ok = _upload(c, {"samples": [{"sample_type": "bulk", "bulk_set": bs.code}]})
     assert not refused(ok)   # one is fine
     assert not pieces(bs)    # checked, not imported
+
+
+def test_add_membranes_is_a_step_type_not_a_button(world):
+    """Membranes are a layer like a deposited one: offered in Add Process Step's
+    type list (opening their own form), not as a button on the sample page."""
+    member = world.user("bs-mem-type")
+    target = world.sample(member, sample_type="thin_film")
+    c = world.client(member)
+    assert "/membranes/new" not in c.get(f"/samples/{target.id}").text
+    form = c.get(f"/samples/{target.id}/steps/new").text
+    assert "Add membranes" in form
+    assert f"location.href = '/samples/{target.id}/membranes/new'" in form
+    # Not when planning a step (the membranes form records what was done)
+    assert "/membranes/new" not in c.get(f"/samples/{target.id}/steps/new?planned=1").text
+    # Posting the type straight to the plain step form is still refused
+    async def find():
+        async with AsyncSessionLocal() as db:
+            return (await db.execute(select(ProcessStepType).where(ProcessStepType.name == "Add membranes"))).scalar_one()
+    mem_type = run(find())
+    assert c.post(f"/samples/{target.id}/steps/new", data={"type_id": str(mem_type.id)}).status_code == 400

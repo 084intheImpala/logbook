@@ -7,6 +7,10 @@ free), owned by a person or kept by the team, with a timeline of its own (an imp
 membranes taken from it…). A piece can go back in the box: an unused one is deleted, which frees
 its number; a used one stays a sample, owned by the team, marked in_box, and can be taken out again.
 
+A bulk sample already in the logbook (from before the set was added) can be linked to the set as one
+of its pieces (`link`): it keeps its own ID, gets the lowest free number and uses up one unused piece;
+`unlink` undoes it. Put back in the box, a linked sample is always kept (it was never the box's to delete).
+
 In the box = the set's initial count − the pieces out (in_box false). Taking and putting back is for
 the set's team and admins; whoever added the set, its team and admins change its details.
 """
@@ -176,6 +180,57 @@ async def take(db: AsyncSession, user: User, bulk_set: BulkSet, count: int, owne
     return made + list(returned)
 
 
+def linked(piece: Sample) -> bool:
+    """Is this piece a sample that was already in the logbook, linked to the set (its own ID kept)?"""
+    return bool(piece.bulk_set and piece.code != piece_code(piece.bulk_set, piece.bulk_piece_no))
+
+
+async def link(db: AsyncSession, user: User, bulk_set: BulkSet, sample: Sample, number: int | None = None) -> int:
+    """Make `sample` (a bulk sample already in the logbook) one of the set's pieces, out of the box, keeping
+    its ID and owner: piece `number`, or the lowest free one. It uses up one unused piece. Logged. Flushed,
+    not committed; returns the number. Raises BulkError. (The caller checks the user may edit the sample.)"""
+    if not can_use(user, bulk_set):
+        raise BulkError("Only the {team} team can add pieces to this set.",
+                        team=bulk_set.team.name if bulk_set.team else "?")
+    if sample.bulk_set_id is not None:
+        raise BulkError("{sample} is already a piece of {code}.", sample=sample.code,
+                        code=sample.bulk_set.code if sample.bulk_set else "?")
+    if sample.sample_type != "bulk":
+        raise BulkError("Only a bulk sample can be a piece of a bulk set.")
+    if sample.cut_step_id is not None:
+        raise BulkError("{sample} was cut from another sample: link that one instead.", sample=sample.code)
+    existing = await pieces(db, bulk_set.id)
+    if fresh(bulk_set, len(existing)) < 1:
+        raise BulkError("No unused piece is left in the box: raise the number of pieces the set came with first.")
+    taken = {s.bulk_piece_no for s in existing}
+    if number is None:
+        number = next(n for n in range(1, len(taken) + 2) if n not in taken)
+    elif number < 1 or number > bulk_set.initial_count:
+        raise BulkError("The piece number goes from 1 to {n}.", n=bulk_set.initial_count)
+    elif number in taken:
+        raise BulkError("Piece {n} of {code} is already in the logbook.", n=number, code=bulk_set.code)
+    sample.bulk_set_id, sample.bulk_piece_no, sample.in_box = bulk_set.id, number, False
+    sample.bulk_set = bulk_set
+    await db.flush()
+    log_activity(db, user, "bulk_linked", sample.code, sample.owner_id, f"{bulk_set.code}, piece {number}")
+    return number
+
+
+async def unlink(db: AsyncSession, user: User, piece: Sample) -> BulkSet:
+    """Undo `link`: the sample stays as it is, no longer a piece of the set (its unused piece is back in the
+    count). Only for linked samples, not pieces taken out of the box. Logged. Flushed; returns the set."""
+    bulk_set = piece.bulk_set
+    if bulk_set is None or not linked(piece):
+        raise BulkError("{sample} isn't a sample linked to a bulk set.", sample=piece.code)
+    if not can_use(user, bulk_set):
+        raise BulkError("Only the {team} team can change this set's pieces.",
+                        team=bulk_set.team.name if bulk_set.team else "?")
+    log_activity(db, user, "bulk_unlinked", piece.code, piece.owner_id, bulk_set.code)
+    piece.bulk_set_id, piece.bulk_piece_no, piece.in_box, piece.bulk_set = None, None, False, None
+    await db.flush()
+    return bulk_set
+
+
 async def put_back(db: AsyncSession, user: User, piece: Sample) -> str:
     """Put a piece back in its box: "deleted" if it was never used (its number is free again),
     "kept" otherwise (it stays a sample, the team's, in_box). Logged. Flushed, not committed."""
@@ -188,7 +243,7 @@ async def put_back(db: AsyncSession, user: User, piece: Sample) -> str:
     if (await db.execute(select(Sample.id).join(ProcessStep, Sample.cut_step_id == ProcessStep.id)
                          .where(ProcessStep.sample_id == piece.id).limit(1))).first():
         raise BulkError("{sample} was cut into pieces: it can't go back in the box.", sample=piece.code)
-    if not await used(db, piece):
+    if not linked(piece) and not await used(db, piece):
         log_activity(db, user, "bulk_returned", piece.code, piece.owner_id, f"{bulk_set.code} (unused, deleted)")
         from backend.routers.samples import delete_one
         await delete_one(db, piece, user, f"{bulk_set.code}: back in the box, unused")
@@ -231,7 +286,7 @@ async def apply(db: AsyncSession, bulk_set: BulkSet, data: dict) -> BulkError | 
     team = await db.get(Team, int(team_id)) if team_id.isdigit() else None
     bulk_set.code, bulk_set.material, bulk_set.initial_count = code, material[:100], int(raw)
     bulk_set.team_id = team.id if team else None
-    for key, size in (("orientation", 50), ("size", 100), ("supplier", 120), ("batch_no", 100)):
+    for key, size in (("orientation", 50), ("size", 100), ("supplier", 120), ("batch_no", 100), ("storage", 200)):
         if key in data:
             setattr(bulk_set, key, str(data[key] or "").strip()[:size] or None)
     if "notes" in data:
