@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "manifestos/_place.html" import place_fields with context %}
 {% from "_layers.html" import layer_stack with context %}
 {% block title %}{{ sample.title }} — Logbook{% endblock %}
 {% block content %}
@@ -129,10 +130,21 @@
         {% elif manifesto %}{{ manifesto.storage }} ·
           <a href="/manifestos/{{ manifesto.id }}" class="text-blue-600 hover:underline">{{ _("manifesto “{title}”", title=manifesto.title) }}</a>
           {% if manifesto.outdated %}<span class="text-xs text-amber-700">({{ _("needs printing again") }})</span>{% endif %}
+        {% elif sample.place %}{{ sample.place.label }} <span class="text-xs text-gray-400">({{ _("loose, no manifesto") }})</span>
         {% elif sample.bulk_set and sample.in_box %}{{ _("In the box of bulk set {code}", code=sample.bulk_set.code) }}
           {%- if sample.bulk_set.storage %} · {{ sample.bulk_set.storage }}{% endif %}
         {% else %}<span class="text-gray-400">{{ _("Not known") }}</span>
-          <span class="text-xs text-gray-400">· {{ _("print a manifesto with it to record where it is kept") }}</span>
+        {% endif %}
+        {% if can_edit and places %}
+        {#- keep it somewhere without a manifesto (a manifesto keeps it where the manifesto is) #}
+        <details class="inline-block align-top ml-1">
+          <summary class="text-xs text-blue-600 hover:underline cursor-pointer list-none">{{ _("Change where it is kept") }}</summary>
+          <form method="post" action="/samples/{{ sample.id }}/place" class="mt-1 flex flex-wrap items-center gap-1 text-sm">
+            {{ place_fields(places, sample.place, required=False) }}
+            <button class="text-xs bg-blue-600 text-white px-2 py-1 rounded">{{ _("Save") }}</button>
+            {% if manifesto %}<span class="text-xs text-amber-700 w-full">{{ _("It will leave manifesto “{title}”, which will then need printing again.", title=manifesto.title) }}</span>{% endif %}
+          </form>
+        </details>
         {% endif %}
       </dd>
       {% if can_view %}

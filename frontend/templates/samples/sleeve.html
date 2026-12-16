@@ -35,9 +35,14 @@
     .toolbar .move { display: block; margin-top: 4px; font-weight: 600; color: #92400e; }
     .toolbar .ok { color: #15803d; }
     .toolbar select { font: inherit; padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; }
-    .toolbar details summary { cursor: pointer; color: #2563eb; }
-    .toolbar details[open] { display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: center; align-items: center; }
-    .toolbar details[open] summary { flex-basis: 100%; }
+    #manifesto-details { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+    .toolbar .details-form { display: flex; flex-direction: column; gap: 6px; width: min(40em, 100%); text-align: left; }
+    .details-form .row { display: flex; align-items: center; gap: 8px; }
+    .details-form .row.notes { align-items: flex-start; }
+    .details-form .row.end { justify-content: flex-end; }
+    .toolbar .details-form input[type=text] { flex: 1; width: auto; }
+    .details-form textarea { flex: 1; font: inherit; padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 8px;
+                             resize: vertical; min-height: 5em; }
     .toolbar button.plain { background: #fff; color: #374151; border-color: #d1d5db; font-weight: 400; }
     .toolbar button.danger { background: #fff; color: #b91c1c; border-color: #fca5a5; font-weight: 400; }
     .unsaved { display: none; }
@@ -114,15 +119,19 @@
   <a href="/manifestos/">{{ _("All manifestos") }}</a>
   <a href="/samples/sleeve?{% for i in ids %}ids={{ i }}&amp;{% endfor %}manifesto={{ manifesto.id }}">{{ _("Change the samples") }}</a>
   <label><input type="checkbox" id="show-timelines" checked> {{ _("Timelines") }}</label>
-  <input type="hidden" id="sleeve-title" value="{{ title }}" placeholder="{{ _("Manifesto") }}">
   {% if flash %}<span class="ok">{{ flash }}</span>{% endif %}
-  {% if manifesto.outdated %}<div class="notice warn">{{ _("Samples were taken out of it or changed since it was printed: print it again.") }}</div>{% endif %}
-  <details class="notice"><summary>{{ _("Edit the title or where it is kept") }}</summary>
-    <form method="post" action="/manifestos/{{ manifesto.id }}/edit" class="fields">
-      <label>{{ _("Title") }}: <input type="text" name="title" value="{{ title }}" required></label>
-      <label>{{ _("Kept in") }}: {{ place_fields(places, place) }}</label>
-      <label>{{ _("Notes") }}: <input type="text" name="notes" value="{{ notes }}"></label>
-      <button type="submit" class="plain">{{ _("Save") }}</button>
+  {% if manifesto.outdated %}<div class="notice warn">{{ _("Samples were added, taken out or moved since it was printed: print it again.") }}</div>
+  {% elif manifesto.changed %}<div class="notice">{{ _("Its title changed since it was printed; the samples on the paper are still right.") }}</div>
+  {% elif not manifesto.printed_at %}<div class="notice warn">{{ _("Not printed yet.") }}</div>{% endif %}
+  {#- its title, place and notes, edited here (the heading follows the title as it is typed) #}
+  <div class="notice" id="manifesto-details">
+    {#- one line each: the title, where it is kept, then a box for the notes #}
+    <form method="post" action="/manifestos/{{ manifesto.id }}/edit" class="details-form">
+      <label class="row">{{ _("Title") }}: <input type="text" name="title" id="sleeve-title" value="{{ title }}" required
+             placeholder="{{ _("Manifesto") }}" autocomplete="off"></label>
+      <label class="row" id="sleeve-place">{{ _("Kept in") }}: {{ place_fields(places, place) }}</label>
+      <label class="row notes">{{ _("Notes") }}: <textarea name="notes" rows="4">{{ notes }}</textarea></label>
+      <div class="row end"><button type="submit" class="plain">{{ _("Save") }}</button></div>
     </form>
     {% if can_delete %}
     <form method="post" action="/manifestos/{{ manifesto.id }}/delete" onsubmit="return confirm(this.dataset.ask)"
@@ -130,7 +139,7 @@
       <button type="submit" class="danger">{{ _("Delete manifesto") }}</button>
     </form>
     {% endif %}
-  </details>
+  </div>
   {% else %}
   {#- not saved yet: printing saves it, with where the samples will be kept #}
   <form method="post" action="/manifestos/save" id="save-form" class="fields">
@@ -149,9 +158,9 @@
   <div class="notice warn" id="elsewhere">
     {{ _("Already kept elsewhere:") }}
     {% for o in elsewhere %}<span class="mono">{{ o.sample.code or o.sample.id }}</span>
-      <span class="muted">({{ _("in “{title}”, {storage}", title=o.manifesto.title, storage=o.manifesto.storage) }})</span>{{ "," if not loop.last }}{% endfor %}
+      <span class="muted">({% if o.manifesto %}{{ _("in “{title}”, {storage}", title=o.manifesto.title, storage=o.manifesto.storage) }}{% else %}{{ _("loose, in {storage}", storage=o.place.label) }}{% endif %})</span>{{ "," if not loop.last }}{% endfor %}
     <label class="move"><input type="checkbox" name="move" value="1" form="save-form" required>
-      {{ _("Move them here (the manifestos they leave will need printing again)") }}</label>
+      {{ _("Move them here (any manifestos they leave will need printing again)") }}</label>
   </div>
   {% endif %}
   {% endif %}
@@ -164,7 +173,7 @@
   <header class="top">
     <h1 id="sheet-title" data-placeholder="{{ _("Manifesto") }}">{{ title }}</h1>
     <div class="meta">
-      <span id="sheet-storage-line"{% if not storage %} hidden{% endif %}>{{ _("Kept in") }}: <b id="sheet-storage">{{ storage }}</b> · </span>
+      {#- where it is kept isn't printed: it is on the Manifestos list and each sample's page #}
       {{- _("1 sample") if count == 1 else _("{n} samples", n=count) }}
       · {{ _("Printed {date}", date=printed_at.strftime('%Y-%m-%d')) }}
       {%- if not manifesto %}<div class="unsaved">{{ _("Not saved on the Manifestos list") }}</div>{% endif %}
@@ -258,18 +267,6 @@
       + 'font: 600 8pt ui-sans-serif, system-ui, sans-serif; color: #4b5563; vertical-align: top; padding-top: 3mm; } }';
   };
   setFooter(titleBox.value.trim());
-  // where the samples will be kept, in the sheet's heading as it is chosen
-  const placeBox = document.getElementById('sleeve-place');
-  if (placeBox) {
-    const showPlace = () => {
-      const [top, sub] = placeBox.querySelectorAll('select');
-      const parts = [top, sub].filter(s => s.value).map(s => s.options[s.selectedIndex].text);
-      document.getElementById('sheet-storage').textContent = parts.join(' › ');
-      document.getElementById('sheet-storage-line').hidden = !parts.length;
-    };
-    placeBox.addEventListener('change', showPlace);
-    showPlace();
-  }
   titleBox.addEventListener('input', () => {
     const t = titleBox.value.trim();
     heading.textContent = t;

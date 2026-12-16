@@ -8,7 +8,7 @@
   changes also go in the README's data model / `sample.json` table (bump `FORMAT` in `backend/sample_backup.py`).
 - Every user-visible string is translated: English in the code/templates, Portuguese in `backend/translations/`.
   In templates, don't put `"` inside a `_("...")` string.
-- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0046`; `0044` is on the manifesto-titles branch).
+- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0047`).
 - Add tests in `tests/` for new behaviour. They run on a throwaway SQLite DB; never touch the real DB or `uploads/`.
   This machine isn't the DB host: say what needs running there (e.g. migrations).
 - Each new feature gets its own branch, always branched from `main`; commit on that branch. Only commit when asked.
@@ -44,7 +44,7 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   `Cut`, `Devices made` and `Add membranes` are special step types (`lineage.SPECIAL_STEP_TYPES`) with their own forms.
 - **Bulk sets** (Catalogue tab `/bulk-sets/`, `routers/bulk_sets.py`, rules in `bulk_sets.py`, `models.BulkSet`): a box of
   bulk pieces with a typed code, substrate-like specs, `initial_count`, `missing_count` (not in the box nor the
-  logbook; in box = initial − out − missing), `count_known` (false: no sheet, shown "of ?"), `storage` (where the box is), owning team (WBS). Pieces in the box are a
+  logbook; in box = initial − out − missing), `count_known` (false: no sheet, shown "of ?"), where the box is: `place_id` (a `StoragePlace`, as manifestos) + `storage_note` (column `storage`, where in it); `BulkSet.storage` is the label, owning team (WBS). Pieces in the box are a
   count; "Take out" makes bulk samples `<code>-<n>` (`Sample.bulk_set_id`/`bulk_piece_no`, lowest free numbers) for a
   person or the team; "Put back in the box" deletes an unused piece (frees its number) or keeps a used one
   (`in_box`, team-owned). Take/put back: the set's team and admins (`bulk_sets.can_use`). A bulk sample already
@@ -91,9 +91,10 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
 - **Manifestos** (`backend/manifestos.py`, `routers/manifestos.py`, Catalogue tab, `models.Manifesto`/`ManifestoSample`):
   the manifesto is saved when printed ("Save and print" on the sheet, `/manifestos/save`) with its place (`StoragePlace`,
   a list with one level of boxes/drawers, two dropdowns `manifestos/_place.html`; `Manifesto.storage` is its label);
-  a sample is in one manifesto at most (`elsewhere` warns, `move` to confirm), the one it leaves gets `outdated` (also on
-  sample delete). Sample page/printout "Kept in" row: missing/destroyed, manifesto storage, bulk box, or not known.
-  `sample.json` `manifesto` (FORMAT 14). API `/api/v1/manifestos` (catalogue). Migration 0042 revises 0041 (bulk-missing).
+  a sample is in one manifesto at most (`elsewhere` warns, `move` to confirm), the one it leaves gets `outdated` (a new title only `changed`: `Manifesto.status`) (also on
+  sample delete). Sample page/printout "Kept in" row: missing/destroyed, manifesto storage, loose place
+  (`Sample.place_id`, `POST /samples/{id}/place`, `manifestos.keep_loose`), bulk box, or not known.
+  `sample.json` `manifesto`, `place` (FORMAT 15). API `/api/v1/manifestos` (catalogue). Migration 0042 revises 0041 (bulk-missing).
 - **Studies** (`routers/studies.py`, permissions and note order in `studies.py`, `models.Study*`): several samples
   (only ones the user can see; listed per viewer), references (DOI looked up at doi.org by `doi.py`, stubbed in
   tests; anyone who sees the study may add one), dated ordered notes that can point at a sample/step/analysis, with

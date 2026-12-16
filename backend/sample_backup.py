@@ -36,7 +36,7 @@ from backend.utils import _safe, procedure_folder, study_folder
 log = logging.getLogger("uvicorn.error")
 
 FILE_NAME = "sample.json"
-FORMAT = 14   # 2: adds visibility, previous_codes, and status / proposed_by on entries; 3: devices; 4: sample_type "project" replaces "commercial" and "collaboration"; 5: planned on entries; 6: on_step_id / on_substrate / partial on steps; 7: a Deposition's base_pressure is in 10⁻⁶ Torr, not mTorr; 8: studies; 9: procedure on entries; 10: owner_team; 11: condition, condition_on, condition_note (missing / destroyed); 12: bulk_set (a piece of a bulk set), membranes_from on Add membranes steps; 13: bulk_set.storage (where its box is); 14: manifesto (the printed sheet it is filed with, and where that is kept)
+FORMAT = 15   # 2: adds visibility, previous_codes, and status / proposed_by on entries; 3: devices; 4: sample_type "project" replaces "commercial" and "collaboration"; 5: planned on entries; 6: on_step_id / on_substrate / partial on steps; 7: a Deposition's base_pressure is in 10⁻⁶ Torr, not mTorr; 8: studies; 9: procedure on entries; 10: owner_team; 11: condition, condition_on, condition_note (missing / destroyed); 12: bulk_set (a piece of a bulk set), membranes_from on Add membranes steps; 13: bulk_set.storage (where its box is); 14: manifesto (the printed sheet it is filed with, and where that is kept); 15: place (where a loose sample is kept)
 
 STUDY_FILE_NAME = "study.json"
 STUDY_FORMAT = 5   # 2: references have an id; a note can be about one; 3: status, and files on references;
@@ -45,7 +45,7 @@ STUDY_FORMAT = 5   # 2: references have an id; a note can be about one; 3: statu
 PROCEDURE_FILE_NAME = "procedure.json"
 PROCEDURE_FORMAT = 1
 BULK_SET_FILE_NAME = "bulk_set.json"   # in uploads/bulk-sets/<code>/, with the set's files
-BULK_SET_FORMAT = 3   # 2: storage (where the box is); 3: missing, count_known
+BULK_SET_FORMAT = 4   # 2: storage (where the box is); 3: missing, count_known; 4: place (storage = place, then where in it)
 
 # What changed since the last write: ("sample" | "step" | "analysis" | "study" |
 # "study_note", id); ("study_title", id) for a study whose own details changed
@@ -183,6 +183,7 @@ def _document(sample: Sample, parent: tuple | None, attachments: dict, studies: 
             "storage": sample.bulk_set.storage},
         "studies": list(studies),   # the studies it is in (their notes and references aren't copied here)
         "manifesto": manifesto,     # the printed manifesto it is filed with: {id, title, storage}
+        "place": sample.place.label if sample.place else None,   # where it is kept loose, without a manifesto
         "timeline": entries,
     }
 
@@ -391,7 +392,8 @@ async def bulk_set_documents(db, set_ids: list[int] | None) -> list[tuple[BulkSe
             "format": BULK_SET_FORMAT, "written_at": datetime.now().replace(microsecond=0),
             "id": s.id, "code": s.code, "material": s.material, "orientation": s.orientation,
             "thickness_um": s.thickness_um, "polishing": s.polishing, "size": s.size, "supplier": s.supplier,
-            "batch_no": s.batch_no, "storage": s.storage, "notes": s.notes, "received_on": s.received_on,
+            "batch_no": s.batch_no, "storage": s.storage,
+            "place": s.place.label if s.place else None, "storage_note": s.storage_note, "notes": s.notes, "received_on": s.received_on,
             "team": s.team.name if s.team else None, "created_by": _person(s.created_by), "created_at": s.created_at,
             # In the box = initial_count − the pieces out (in_box false) − the missing ones
             "initial_count": s.initial_count, "count_known": s.count_known, "missing": s.missing_count,
@@ -431,8 +433,15 @@ async def write_pending() -> None:
                                              .where(StudySample.study_id.in_(wanted)))).scalars())
             wanted_places = [i for k, i in changed if k == "place"]
             wanted = [i for k, i in changed if k == "manifesto"]
-            if wanted_places:
+            if wanted_places:   # its boxes / drawers are labelled with its name too
+                wanted_places += list((await db.execute(select(StoragePlace.id).where(
+                    StoragePlace.parent_id.in_(wanted_places)))).scalars())
+                in_sets = list((await db.execute(select(BulkSet.id).where(BulkSet.place_id.in_(wanted_places)))).scalars())
+                changed |= {("bulk_set", i) for i in in_sets}
+                if in_sets:
+                    ids |= set((await db.execute(select(Sample.id).where(Sample.bulk_set_id.in_(in_sets)))).scalars())
                 wanted += list((await db.execute(select(Manifesto.id).where(Manifesto.place_id.in_(wanted_places)))).scalars())
+                ids |= set((await db.execute(select(Sample.id).where(Sample.place_id.in_(wanted_places)))).scalars())
             if wanted:
                 ids |= set((await db.execute(select(ManifestoSample.sample_id)
                                              .where(ManifestoSample.manifesto_id.in_(wanted)))).scalars())

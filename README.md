@@ -167,7 +167,8 @@ BulkSet           (a box of bulk pieces: code, material, orientation, thickness,
                    how many pieces it came with, the team whose box it is, spec files)
 Project           (collaboration or commercial supplier: name, institution or company, code used in its samples' IDs, contact)
 Sample            (generated ID, type, optional label and tags; belongs to a researcher, or to a team;
-                   can be marked missing or destroyed; a bulk piece names its BulkSet, number, and in_box)
+                   can be marked missing or destroyed; a bulk piece names its BulkSet, number, and in_box;
+                   a loose one (on no manifesto) can name the StoragePlace it is kept in)
  ├── ProcessStep  (can repeat types, e.g. two annealings; planned or done)
  │    ├── MembraneSource (Add membranes: the bulk piece the membranes came from, how many)
  │    └── Attachment (uploaded files)
@@ -292,9 +293,10 @@ it. A substrate used by any sample can't be deleted.
 The **Bulk sets** tab of the **Catalogue** keeps the boxes of bulk pieces (e.g. a set of LiNbO₃
 crystals cut into 40 pieces). Each set has a **code**, typed as written on the box (e.g. `LN-24-03`),
 the same specs as a substrate (material, orientation, thickness, polishing, size of a piece,
-supplier, batch number, notes, spec files), when it arrived, **where it is stored** (free text, e.g.
-"Box A, sleeve 010": shown on the set's page, the list and every piece's page, so pieces are easy to
-find), **how many pieces it came with**, and the **team** whose box it is (WBS by default). The code can't be someone's initials, a
+supplier, batch number, notes, spec files), when it arrived, **where it is stored** (a place from the list, as for manifestos, e.g.
+*Marco Peres' office › Box A*, then where in it as free text, e.g. "sleeve 010": shown on the set's page,
+the list and every piece's page, so pieces are easy to find; renaming the place renames it here too, and a
+place can't be deleted while a set is kept there), **how many pieces it came with**, and the **team** whose box it is (WBS by default). The code can't be someone's initials, a
 project's or team's prefix, or look like a generated sample ID; it is fixed once a piece is taken out.
 
 The pieces still in the box are just a count: they belong to the team, ready to use. The
@@ -571,6 +573,7 @@ indented, so it can be read without the app. Top level:
 | `bulk_set` | For a piece of a bulk set: `{code, piece, in_box, storage}` (the set's code, its number, whether it was put back in the box after being used, and where the set is stored), else `null`. |
 | `studies` | The studies it is in: list of `{id, title}` (their notes and references are in each study's `study.json`). |
 | `manifesto` | The printed [manifesto](#manifesto-several-samples-on-one-page) it is filed with: `{id, title, storage}` (where it is kept), else `null`. |
+| `place` | Where it is kept loose, without a manifesto (*Room 2.14 › Box A*), else `null`. |
 | `timeline` | The sample's own steps and analyses, in order. |
 
 Each `timeline` entry has `id`, `kind` (`step` or `analysis`), `type` (the
@@ -1558,7 +1561,7 @@ lists the routes; which scope each needs is in the AGENTS.md.
 |---|---|
 | `GET /api/v1/bulk-sets` | the sets: code, material, team, pieces it came with, in the box (catalogue) |
 | `GET /api/v1/bulk-sets/{id}` | one set as its `bulk_set.json`: details, files, its pieces and their owners (catalogue) |
-| `POST /api/v1/bulk-sets` | `code`, `material`, `initial_count` (needed), `team` (name or id), `orientation`, `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `storage` (where the box is), `missing_count`, `count_known` (false: shown "of ?"), `received_on`, `notes`, `files` (catalogue write) |
+| `POST /api/v1/bulk-sets` | `code`, `material`, `initial_count` (needed), `team` (name or id), `orientation`, `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `place` (where the box is: id or label from the list; empty: none), `storage_note` (where in it; `storage` also accepted), `missing_count`, `count_known` (false: shown "of ?"), `received_on`, `notes`, `files` (catalogue write) |
 | `POST /api/v1/bulk-sets/{id}` | change what's sent; its team, whoever added it, or an admin (catalogue write) |
 | `POST /api/v1/bulk-sets/{id}/delete` | with its files; 409 while a piece is in the logbook (catalogue write + delete) |
 | `POST /api/v1/bulk-sets/{id}/take` | `count` unused pieces and/or `returned` (IDs of used pieces back in the box), for `owner` (id, username, or `team`; default you); the set's team and admins (samples write) |
@@ -1566,11 +1569,13 @@ lists the routes; which scope each needs is in the AGENTS.md.
 | `POST /api/v1/samples/{id}/unlink` | undo a link (only linked samples, not pieces taken out of the box) (samples write) |
 | `GET /api/v1/storage-places` | the places samples are kept in, each followed by its boxes: id, name, parent_id, `label` (*Room 2.14 › Box A*) (catalogue) |
 | `POST /api/v1/storage-places` | `name`, `parent` (id or name, for a box or drawer in it) (catalogue write) |
+| `POST /api/v1/samples/{id}/place` | where a loose sample is kept: `place` (id or label; empty: not known); a sample on a manifesto leaves it (`left_manifesto`) (samples write) |
+| `POST /api/v1/storage-places/{id}` | rename it: `name` (catalogue write) |
 | `POST /api/v1/storage-places/{id}/delete` | one nothing is kept in; 409 otherwise (catalogue write + delete) |
-| `GET /api/v1/manifestos` | the manifestos: title, `storage` (where kept, as a label), `place_id`, how many samples, `printed_at`, `outdated` (needs printing again) (catalogue) |
+| `GET /api/v1/manifestos` | the manifestos: title, `storage` (where kept, as a label), `place_id`, how many samples, `printed_at`, `status` (`not_printed`, `up_to_date`, `changed`: only the title, `outdated`: print it again) (catalogue) |
 | `GET /api/v1/manifestos/{id}` | one, with its samples in order (`sample_list`; those you can't see only counted) (catalogue) |
 | `POST /api/v1/manifestos` | `samples` (ids, repeated, in order), `place` (needed: id or label, `>` for `›` is fine), `title`, `notes`, `printed` (its paper is printed already); samples in another manifesto: 409 listing them, unless `move` (catalogue write) |
-| `POST /api/v1/manifestos/{id}` | change what's sent; `samples` replaces the list; `printed` when printed again (catalogue write) |
+| `POST /api/v1/manifestos/{id}` | change what's sent; `samples` replaces the list; `printed` when printed again; a new title marks it `changed` (catalogue write) |
 | `POST /api/v1/manifestos/{id}/delete` | whoever made it, or an admin (catalogue write + delete) |
 | `POST /api/v1/samples/{id}/put-back` | put a piece back in its box: `result` `deleted` (nothing recorded on it; the key needs delete) or `kept` (samples write) |
 | `POST /api/v1/samples/{id}/membranes` | an Add membranes step: `sources` `"ID:count, …"`, `parameters` JSON (`method`, `thickness` nm), `performed_at`, `notes`, `location`, `performer` (samples write) |
@@ -2005,24 +2010,31 @@ step type.
 **Saved when printed, with where the samples are kept.** The sheet's top bar asks
 *Where will these samples be kept?*: a place chosen from a list, then, if the place has any, a box or drawer
 in it (*Room 2.14 › Box A*), so each place is written one way. The list is the **Places** section of the
-Manifestos tab: anyone can add a place, or a box or drawer in one (one level), and delete one nothing is
-kept in. Then
+Manifestos tab: anyone can add a place, or a box or drawer in one (one level), rename one (its manifestos
+follow; short names such as initials keep the label short: *ASS + DME office › ASS desk*), and delete one
+nothing is kept in. Then
 **Save and print** saves it on the **Catalogue → Manifestos** list and opens the print
-dialog; the place is printed in the sheet's heading (*Kept in: …*). A sample is kept in one place, so
+dialog. The place isn't printed on the sheet: it is on the list and on each sample's page. A sample is kept in one place, so
 it is in one manifesto at most: if some of the ticked samples are already in another, the page
 warns, listing each with that manifesto and its place, and they move only when *Move them here* is
 ticked. The manifesto they leave is then marked **needs printing again** (on the list and its page),
 as its paper no longer says what is there; deleting a sample does the same. A saved manifesto's page
 (`/manifestos/{id}`) shows its sheet as the samples are now, with **Print / save as PDF** (printed
 again: no longer outdated), **Change the samples** (the sheet page again, saving into the same
-manifesto), the title, place and notes, and **Delete manifesto** (whoever made it, or an admin; its
+manifesto), its title, place and notes in the top bar to edit (a line each, the notes in a box of several lines) and **Save**. Each manifesto's paper is *up to date*,
+*changed since printed* (only its title changed: the samples on the paper are still right, no reprint
+needed), *needs printing again* (samples were added, taken out or moved) or *not printed yet*
+(`Manifesto.status`; a column on the list; the place and notes aren't printed), and **Delete manifesto** (whoever made it, or an admin; its
 samples are then filed nowhere). Printing without saving (the browser's own Print) adds *Not saved on
 the Manifestos list* to the paper.
 
 **Where a sample is kept.** Every sample page has a **Kept in** row (also on the printable record):
-*Missing* / *Destroyed* if so marked; else its manifesto's place, with a link to it; else, for a
-piece put back in its bulk set's box, that box and where it is; else *Not known* (print a manifesto
-with it to record it). `sample.json` has `manifesto: {id, title, storage}`.
+*Missing* / *Destroyed* if so marked; else its manifesto's place, with a link to it; else the place it is
+kept in loose (*loose, no manifesto*); else, for a piece put back in its bulk set's box, that box and where it
+is; else *Not known*. **Change where it is kept** there (anyone who can edit the sample) picks a place from
+the list for a loose sample (`Sample.place_id`, `POST /samples/{id}/place`); a sample on a manifesto then
+leaves it (which needs printing again), and filing a loose sample with a manifesto clears its own place (the
+sheet's warning lists loose samples too). `sample.json` has `manifesto: {id, title, storage}` and `place`.
 `backend/manifestos.py` (rules), `routers/manifestos.py`, `manifestos/list.html`, `manifestos/_place.html` (the two
 dropdowns); tables `storage_places` (name, parent), `manifestos` (title, place, notes, printed_at, outdated,
 created_by) and `manifesto_samples` (manifesto, sample unique, position).

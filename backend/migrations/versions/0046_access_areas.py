@@ -1,20 +1,17 @@
 """Access areas: accounts limited to some parts of the logbook, and requests for more
 
-Revision ID: 0045
-Revises: 0043
+Revision ID: 0046
+Revises: 0045
 
 users.access: the parts a person may use (comma-separated: lab, calendar,
 opportunities); every existing account keeps all three. area_requests: someone
 asking for more, decided by admins and their team's coordinators (backend/access.py).
-
-0044 is on another branch (manifesto-titles): when both are on main, this one
-revises 0044 instead.
 """
 from alembic import op
 import sqlalchemy as sa
 
-revision = '0045'
-down_revision = '0043'
+revision = '0046'
+down_revision = '0045'
 branch_labels = None
 depends_on = None
 

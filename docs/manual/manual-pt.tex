@@ -463,23 +463,31 @@ sem acesso aos detalhes, só o resumo.
 pergunta \ui{Onde vão ficar guardadas estas amostras?}: um sítio escolhido de uma lista
 e, se o sítio tiver, uma caixa ou gaveta dentro dele (\emph{Sala 2.14 › Caixa A}), para que cada
 sítio se escreva sempre da mesma maneira. A lista é a secção \ui{Sítios} do separador
-Manifestos: qualquer pessoa pode acrescentar um sítio, ou uma caixa ou gaveta num sítio, e
-apagar um onde nada esteja guardado. \ui{Guardar e imprimir} guarda o
-manifesto na lista \ui{Catálogo → Manifestos} e abre a impressão; o sítio sai no
-cabeçalho da folha. Uma amostra está guardada num só sítio, por isso está no máximo num
+Manifestos: qualquer pessoa pode acrescentar um sítio, ou uma caixa ou gaveta num sítio,
+mudar-lhe o nome (nomes curtos, como iniciais, dão etiquetas curtas: \emph{ASS + DME office ›
+ASS desk}) e apagar um onde nada esteja guardado. \ui{Guardar e imprimir} guarda o
+manifesto na lista \ui{Catálogo → Manifestos} e abre a impressão. O sítio não sai na folha
+impressa: está na lista e na página de cada amostra. Uma amostra está guardada num só sítio, por isso está no máximo num
 manifesto: se alguma das amostras marcadas já estiver noutro, a página avisa (com esse
 manifesto e o seu sítio) e só a passa para aqui se marcar \ui{Passá-las para aqui}. O
 manifesto de onde sai fica marcado \ui{tem de ser impresso de novo}, porque o papel já
 não diz o que lá está; apagar uma amostra faz o mesmo. A página de um manifesto guardado
 mostra a folha como as amostras estão agora, com \ui{Imprimir / guardar como PDF}
-(volta a estar em dia), \ui{Mudar as amostras}, o título, o sítio e notas, e
+(volta a estar em dia), \ui{Mudar as amostras}, e, na barra do topo, o título, o sítio e as notas para editar (uma linha cada, as notas numa caixa de várias linhas)
+e \ui{Guardar}. O papel de cada manifesto está \ui{em dia}, \ui{mudou desde que foi impresso} (só o
+título mudou: as amostras no papel continuam certas, não é preciso reimprimir), \ui{tem de ser
+impresso de novo} (foram acrescentadas, tiradas ou mudadas amostras) ou \ui{ainda não impresso}; o
+sítio e as notas não saem no papel. E
 \ui{Apagar manifesto} (quem o fez ou um administrador).
 
 \textbf{Onde está cada amostra.} A página de cada amostra (e o registo impresso) tem a
 linha \ui{Guardado em}: \ui{Desaparecida} ou \ui{Destruída}, se estiver assim marcada;
-senão, o sítio do seu manifesto, com uma ligação; senão, para uma peça posta de volta na
-caixa de um conjunto bulk, essa caixa; senão, \ui{Não se sabe} (imprima um manifesto com
-ela para o registar).
+senão, o sítio do seu manifesto, com uma ligação; senão, o sítio onde está guardada solta;
+senão, para uma peça posta de volta na caixa de um conjunto bulk, essa caixa; senão,
+\ui{Não se sabe}. \ui{Mudar onde está guardada}, nessa linha, escolhe um sítio da lista para
+uma amostra solta, sem manifesto (quem a pode editar); uma amostra que esteja num manifesto
+sai dele (que fica a precisar de ser impresso de novo), e arquivar uma amostra solta num
+manifesto tira-lhe o sítio próprio.
 
 %=====================================================================
 \section{Registar passos e análises}
@@ -1130,9 +1138,10 @@ Em \menu{Catálogo}, o separador \ui{Conjuntos bulk} guarda as caixas de peças 
 conjunto tem um \textbf{código}, escrito tal como está na caixa (\sid{LN-24-03}),
 as mesmas características de um substrato (material, orientação, espessura,
 polimento, tamanho de cada peça, fornecedor, lote, notas, fichas técnicas), a
-data em que chegou, \textbf{onde está guardado} (texto livre, p.\ ex.\ ``Caixa A,
-bolsa 010'', mostrado na página do conjunto, na lista e na página de cada peça,
-para as encontrar facilmente), \textbf{quantas peças trazia} e a \textbf{equipa} a que a caixa
+data em que chegou, \textbf{onde está guardado} (um sítio da lista, como nos manifestos, p.\ ex.\
+\emph{Gabinete de Marco Peres › Caixa A}, e onde lá dentro, em texto livre, p.\ ex.\ ``bolsa 010'';
+mostrado na página do conjunto, na lista e na página de cada peça, para as encontrar facilmente; mudar o
+nome do sítio muda-o aqui também, e um sítio não pode ser apagado enquanto lá estiver um conjunto), \textbf{quantas peças trazia} e a \textbf{equipa} a que a caixa
 pertence (por omissão, a WBS). O código não pode ser as iniciais de alguém, o
 prefixo de um projeto ou equipa, nem parecer um ID de amostra; fica fixo assim
 que se retira uma peça.

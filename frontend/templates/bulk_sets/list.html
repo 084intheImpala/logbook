@@ -51,8 +51,7 @@
         <td class="px-4 py-2 text-gray-600">{{ s.size or '—' }}</td>
         <td class="px-4 py-2 text-gray-600">{{ s.storage or '—' }}</td>
         <td class="px-4 py-2 text-gray-600">{{ s.team.name if s.team else '—' }}</td>
-        <td class="px-4 py-2 text-gray-700"><span class="font-semibold">{{ in_box[s.id] }}</span> <span class="text-gray-400">{{ _("of {n}", n=s.initial_count if s.count_known else "?") }}</span>
-          {%- if s.missing_count %} <span class="text-xs text-amber-700">· {{ _("{n} missing", n=s.missing_count) }}</span>{% endif %}</td>
+        <td class="px-4 py-2 text-gray-700"><span class="font-semibold">{{ in_box[s.id] }}</span> <span class="text-gray-400">{{ _("of {n}", n=s.initial_count if s.count_known else "?") }}</span></td>
         <td class="px-4 py-2 text-gray-600">{{ out[s.id] }}</td>
         <td class="px-4 py-2 text-gray-500 text-xs">{% if file_counts.get(s.id) %}📎 {{ file_counts[s.id] }}{% else %}—{% endif %}</td>
       </tr>

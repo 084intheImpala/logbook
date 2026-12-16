@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend import activity, manifestos
 from backend.api_keys import require_api_key, scope, via_api
-from backend.auth import can_view
+from backend.auth import can_view, load_sample
 from backend.database import get_db
 from backend.models import Manifesto, Sample, StoragePlace, User
 from backend.routers.api import _base
@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/v1", tags=["api"], dependencies=[Depends(require
 
 def _summary(m: Manifesto, count: int) -> dict:
     return {"id": m.id, "title": m.title, "storage": m.storage, "place_id": m.place_id, "notes": m.notes, "samples": count,
-            "printed_at": m.printed_at, "outdated": m.outdated,
+            "printed_at": m.printed_at, "outdated": m.outdated, "changed": m.changed, "status": m.status,
             "created_by": m.created_by.username if m.created_by else None, "url": f"{_base()}/manifestos/{m.id}"}
 
 
@@ -35,7 +35,9 @@ async def _record(db: AsyncSession, user: User, m: Manifesto) -> dict:
 
 @router.get("/manifestos")
 async def list_manifestos(db: AsyncSession = Depends(get_db), user: User = Depends(scope("catalogue"))):
-    """The manifestos: title, where kept, how many samples, when printed, `outdated` (needs printing again)."""
+    """The manifestos: title, where kept, how many samples, when printed, `status`: not_printed, up_to_date, changed
+    (only its title changed since printed: the paper's samples are still right) or outdated (its samples changed:
+    print it again)."""
     counts = await manifestos.counts(db)
     items = sorted((await db.execute(select(Manifesto))).scalars(), key=lambda m: (m.storage.lower(), m.title.lower()))
     return {"manifestos": [_summary(m, counts.get(m.id, 0)) for m in items]}
@@ -67,8 +69,10 @@ async def _save(db: AsyncSession, user: User, manifesto: Manifesto | None, sampl
     if others and not move:
         raise HTTPException(status_code=409, detail={
             "message": "Some samples are already kept elsewhere: send move=true to move them here.",
-            "elsewhere": [{"sample": o["sample"].code, "sample_id": o["sample"].id, "manifesto_id": o["manifesto"].id,
-                           "manifesto": o["manifesto"].title, "storage": o["manifesto"].storage} for o in others]})
+            "elsewhere": [{"sample": o["sample"].code, "sample_id": o["sample"].id,
+                           "manifesto_id": o["manifesto"].id if o["manifesto"] else None,
+                           "manifesto": o["manifesto"].title if o["manifesto"] else None,
+                           "storage": o["place"].label if o["place"] else ""} for o in others]})
     try:
         saved = await manifestos.save(db, user, ids, title if title is not None else (manifesto.title if manifesto else ""),
                                       place or (manifesto.place if manifesto else None),
@@ -102,8 +106,8 @@ async def edit(manifesto_id: int, samples: list[int] = Form([]), title: str | No
         new_place = await _place(db, place)
         if new_place is not None:
             manifesto.place_id, manifesto.place = new_place.id, new_place
-        if title is not None and title.strip():
-            manifesto.title = title.strip()[:200]
+        if title is not None:
+            manifestos.retitle(manifesto, title)
         if notes is not None:
             manifesto.notes = notes.strip() or None
         await db.commit()
@@ -145,6 +149,22 @@ async def add_place(name: str = Form(""), parent: str | None = Form(None), db: A
     return out
 
 
+@router.post("/storage-places/{place_id}")
+async def rename_place(place_id: int, name: str = Form(""), db: AsyncSession = Depends(get_db),
+                       user: User = Depends(scope("catalogue", "write"))):
+    """Rename a place: `name` (the manifestos kept there follow)."""
+    place = await db.get(StoragePlace, place_id)
+    if place is None:
+        raise HTTPException(status_code=404, detail="Place not found")
+    try:
+        await manifestos.rename_place(db, place, name)
+    except manifestos.Problem as e:
+        raise HTTPException(status_code=400, detail=_tr(e.text, **e.values))
+    out = {"id": place.id, "name": place.name, "parent_id": place.parent_id, "label": place.label}
+    await db.commit()
+    return out
+
+
 @router.post("/storage-places/{place_id}/delete")
 async def delete_place(place_id: int, db: AsyncSession = Depends(get_db),
                        user: User = Depends(scope("catalogue", "write", delete=True))):
@@ -158,3 +178,17 @@ async def delete_place(place_id: int, db: AsyncSession = Depends(get_db),
         raise HTTPException(status_code=409, detail=_tr(e.text, **e.values))
     await db.commit()
     return {"ok": True}
+
+
+@router.post("/samples/{sample_id}/place")
+async def keep_loose(sample_id: int, place: str = Form(""), db: AsyncSession = Depends(get_db),
+                     user: User = Depends(scope("samples", "write"))):
+    """Where a sample is kept without a manifesto: `place` (id or label; empty: not known). If it was filed with a
+    manifesto it leaves it, which then needs printing again (`left_manifesto`). Anyone who can edit the sample."""
+    sample = await load_sample(db, sample_id, user, "edit")
+    chosen = await _place(db, place)
+    left = await manifestos.keep_loose(db, user, sample, chosen)
+    out = {"sample": sample.code, "place": chosen.label if chosen else None,
+           "left_manifesto": left.id if left else None}
+    await db.commit()
+    return out

@@ -6,14 +6,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend import activity, manifestos
-from backend.auth import require_login
+from backend.auth import load_sample, require_login
 from backend.database import get_db
 from backend.i18n import t
-from backend.models import Manifesto, StoragePlace, User
+from backend.models import BulkSet, Manifesto, Sample, StoragePlace, User
 from backend.routers import sleeve
 from backend.templating import templates
 
 router = APIRouter(prefix="/manifestos", tags=["manifestos"])
+sample_router = APIRouter(prefix="/samples", tags=["manifestos"])   # where one sample is kept
 
 
 async def get_manifesto(db: AsyncSession, manifesto_id: int) -> Manifesto:
@@ -28,6 +29,8 @@ async def list_manifestos(request: Request, db: AsyncSession = Depends(get_db), 
     items = sorted((await db.execute(select(Manifesto))).scalars(), key=lambda m: (m.storage.lower(), m.title.lower()))
     places = await manifestos.places(db)
     used = {m.place_id for m in items} | {p.parent_id for p in places if p.parent_id}
+    for model in (Sample, BulkSet):   # loose samples and bulk sets' boxes kept there
+        used |= set((await db.execute(select(model.place_id).where(model.place_id.is_not(None)))).scalars())
     return templates.TemplateResponse("manifestos/list.html", {
         "request": request, "current_user": current_user, "manifestos": items, "counts": await manifestos.counts(db),
         "places": places, "used_places": used,
@@ -84,7 +87,7 @@ async def edit(request: Request, manifesto_id: int, title: str = Form(""), place
     if chosen is None:
         request.session["flash"] = t(request, "Choose where these samples will be kept.")
         return RedirectResponse(f"/manifestos/{manifesto.id}", status_code=303)
-    manifesto.title = title.strip()[:200] or manifesto.title
+    manifestos.retitle(manifesto, title)   # the place and notes aren't printed
     manifesto.place_id, manifesto.place = chosen.id, chosen
     manifesto.notes = notes.strip() or None
     await db.commit()
@@ -120,6 +123,24 @@ async def add_place(request: Request, name: str = Form(""), parent_id: str = For
     return RedirectResponse("/manifestos/#places", status_code=303)
 
 
+@router.post("/places/{place_id}/edit")
+async def rename_place(request: Request, place_id: int, name: str = Form(""), db: AsyncSession = Depends(get_db),
+                       current_user: User = Depends(require_login)):
+    """Rename a place (anyone, as adding one)."""
+    place = await db.get(StoragePlace, place_id)
+    if place is None:
+        raise HTTPException(status_code=404, detail="Place not found")
+    try:
+        await manifestos.rename_place(db, place, name)
+    except manifestos.Problem as e:
+        request.session["flash_error"] = t(request, e.text, **e.values)
+        return RedirectResponse("/manifestos/#places", status_code=303)
+    label = place.label
+    await db.commit()
+    request.session["flash"] = t(request, "Place renamed: {place}.", place=label)
+    return RedirectResponse("/manifestos/#places", status_code=303)
+
+
 @router.post("/places/{place_id}/delete")
 async def delete_place(request: Request, place_id: int, db: AsyncSession = Depends(get_db),
                        current_user: User = Depends(require_login)):
@@ -136,3 +157,19 @@ async def delete_place(request: Request, place_id: int, db: AsyncSession = Depen
     await db.commit()
     request.session["flash"] = t(request, "Place {place} deleted.", place=label)
     return RedirectResponse("/manifestos/#places", status_code=303)
+
+
+@sample_router.post("/{sample_id}/place")
+async def keep_loose(request: Request, sample_id: int, place: str = Form(""), sub_place: str = Form(""),
+                     db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
+    """Where the sample is kept, without a manifesto (empty: not known). Anyone who can edit it."""
+    sample = await load_sample(db, sample_id, current_user, "edit")
+    chosen = await manifestos.chosen_place(db, place, sub_place)
+    left = await manifestos.keep_loose(db, current_user, sample, chosen)
+    label = chosen.label if chosen else None
+    await db.commit()
+    request.session["flash"] = (t(request, "Kept in {place}.", place=label) if label else
+                                t(request, "Where it is kept: not known."))
+    if left is not None:
+        request.session["flash"] += " " + t(request, "It left manifesto “{title}”, which needs printing again.", title=left.title)
+    return RedirectResponse(f"/samples/{sample_id}#kept-in", status_code=303)

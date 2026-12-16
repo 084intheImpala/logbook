@@ -128,7 +128,7 @@ def test_where_the_set_is_stored_shows_on_its_pages_and_pieces(world):
     team = world.team("WBSlink5", members=[member])
     c = world.client(member)
     r = c.post("/bulk-sets/new", data={"code": "STORE-1", "material": "Ga2O3", "initial_count": "6",
-                                       "team_id": str(team.id), "storage": "Box A, sleeve 010"})
+                                       "team_id": str(team.id), "storage_note": "Box A, sleeve 010"})
     assert r.status_code == 303, r.text
     set_id = int(r.headers["location"].rsplit("/", 1)[1])
     assert get(BulkSet, set_id).storage == "Box A, sleeve 010"
@@ -219,7 +219,8 @@ def test_missing_pieces_are_not_in_the_box(world):
     c.post(f"/bulk-sets/{set_id}", data={"code": "MISS-1", "material": "Ga2O3", "initial_count": "6",
                                          "missing_count": "1", "team_id": str(team.id)})
     assert get(BulkSet, set_id).missing_count == 1
-    assert "1 em falta" in c.get("/bulk-sets/").text
+    assert "1 em falta" in c.get(f"/bulk-sets/{set_id}").text
+    assert "em falta" not in c.get("/bulk-sets/").text
     doc = json.loads((settings.UPLOAD_DIR / "bulk-sets" / "MISS-1" / "bulk_set.json").read_text())
     assert doc["missing"] == 1 and doc["in_box"] == 4
     api = _api(_make_key(member))
@@ -259,3 +260,39 @@ def test_a_set_whose_count_is_not_known_shows_of_question_mark(world):
     assert api.post(f"/api/v1/bulk-sets/{set_id}", data={"count_known": "false"}).json()["count_known"] is False
     # A call that doesn't send it leaves it as it is
     assert api.post(f"/api/v1/bulk-sets/{set_id}", data={"initial_count": "3"}).json()["count_known"] is False
+
+
+def test_a_bulk_sets_box_is_kept_in_a_place_from_the_list(world):
+    import json
+    from backend.config import settings
+    from tests.test_manifestos import _place
+    from tests.test_api import _api, _make_key
+    member = world.user("bl-place")
+    team = world.team("WBSlink6", members=[member])
+    c = world.client(member)
+    office = _place(world, "Office 6")
+    box = _place(world, "Box A", inside=office)
+    form = c.get("/bulk-sets/new").text
+    assert 'name="sub_place"' in form and 'name="storage_note"' in form
+    r = c.post("/bulk-sets/new", data={"code": "PLACE-1", "material": "Ga2O3", "initial_count": "4",
+                                       "team_id": str(team.id), "place": office, "sub_place": box,
+                                       "storage_note": "sleeve 010"})
+    assert r.status_code == 303, r.text
+    set_id = int(r.headers["location"].rsplit("/", 1)[1])
+    assert get(BulkSet, set_id).storage == "Office 6 › Box A, sleeve 010"
+    assert "Office 6 › Box A, sleeve 010" in c.get("/bulk-sets/").text
+    # the place can't go while the box is kept there; renamed, the set follows (and its file)
+    listed = c.get("/manifestos/").text
+    assert f'action="/manifestos/places/{box}/delete"' not in listed
+    c.post(f"/manifestos/places/{box}/delete")
+    assert get(BulkSet, set_id).place_id == box
+    c.post(f"/manifestos/places/{office}/edit", data={"name": "Office 7"})
+    assert get(BulkSet, set_id).storage == "Office 7 › Box A, sleeve 010"
+    doc = json.loads((settings.UPLOAD_DIR / "bulk-sets" / "PLACE-1" / "bulk_set.json").read_text())
+    assert doc["place"] == "Office 7 › Box A" and doc["storage_note"] == "sleeve 010"
+    # the API: a place by its label; empty clears it
+    api = _api(_make_key(member))
+    r = api.post(f"/api/v1/bulk-sets/{set_id}", data={"place": "Office 7", "storage_note": ""}).json()
+    assert r["place"] == "Office 7" and r["storage"] == "Office 7"
+    assert api.post(f"/api/v1/bulk-sets/{set_id}", data={"place": "Nowhere"}).status_code == 404
+    assert api.post(f"/api/v1/bulk-sets/{set_id}", data={"place": ""}).json()["storage"] is None
