@@ -186,6 +186,29 @@ def test_eu_funding_and_tenders_calls(web):
     assert "An internal error occurred" in _get_source(s.id).last_error
 
 
+def test_eu_cascade_calls_get_their_own_page_and_name(web):
+    """Type 8 calls of one project share its identifier and link: each is its own call."""
+    project = "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/competitive-calls-cs/43549596"
+
+    def call(call_id, name):
+        return {"url": project, "metadata": {
+            "identifier": ["EURATOM-2021-ADHOC-IBA"], "title": ["Euratom-Adhoc-2021-2027"], "type": ["8"],
+            "callccm2Id": [call_id], "callTitle": [name], "url": [project],
+            "deadlineDate": ["2027-01-31T23:59:00.000+0000"], "startDate": ["2026-02-18T00:00:00.000+0000"]}}
+    url = "https://api.example.eu/search?apiKey=SEDIA"
+    web["eu:fusion"] = json.dumps({"results": [
+        call("13328", "FuseNet Call for the Organisation of Mini-Workshops in Fusion"),
+        call("13327", "FuseNet Support of Master Students going on an internship abroad")]}).encode()
+    s = _source(kind="eu", url=url, keywords="fusion")
+    assert _check(s.id) == 2
+    found = {o.external_id: o for o in _found(s.id)}
+    workshops = found["eu:EURATOM-2021-ADHOC-IBA:13328"]
+    assert workshops.title == "FuseNet Call for the Organisation of Mini-Workshops in Fusion"
+    assert workshops.url.endswith("/competitive-calls-cs/13328")
+    assert workshops.description == "EURATOM-2021-ADHOC-IBA — Euratom-Adhoc-2021-2027"
+    assert found["eu:EURATOM-2021-ADHOC-IBA:13327"].url.endswith("/competitive-calls-cs/13327")
+
+
 def test_a_watched_page_reports_a_change_once(web):
     url = "https://example.org/calls"
     web[url] = b"<html><body><h1>Calls</h1><p>None open.</p><script>t=1</script></body></html>"

@@ -267,6 +267,7 @@ EU_QUERY = {"query": {"bool": {"must": [{"terms": {"type": ["1", "2", "8"]}},
                                          {"terms": {"status": ["31094501", "31094502"]}}]}},
             "languages": ["en"], "sort": {"order": "DESC", "field": "startDate"}}
 EU_PAGE = 50   # calls asked for per search text
+EU_CASCADE_CALL = "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/competitive-calls-cs/"
 
 
 def _eu_search(url: str, text: str) -> bytes:
@@ -307,8 +308,16 @@ def parse_eu(data: bytes, today: date) -> list[Found]:
         deadlines = sorted(d for d in map(_eu_date, meta.get("deadlineDate") or []) if d)
         deadline = next((d for d in deadlines if d >= today), deadlines[-1] if deadlines else None)
         programme = first("callTitle")
+        external_id, url = f"eu:{identifier}", first("url") or result.get("url")
+        # A cascade-funding call (type 8, run by a project with EU money, e.g. FuseNet): the
+        # portal gives every call of the project the project's link and identifier, and
+        # its title is the programme's. The call's own page and name are its callccm2Id
+        # and callTitle.
+        if str(first("type")) == "8" and (call_id := first("callccm2Id")):
+            external_id, url = f"{external_id}:{call_id}", f"{EU_CASCADE_CALL}{call_id}"
+            title, programme = _short(programme, 300) or title, title
         found.append(Found(
-            external_id=f"eu:{identifier}"[:500], title=title, url=safe_url(first("url") or result.get("url")),
+            external_id=external_id[:500], title=title, url=safe_url(url),
             description=_long(f"{identifier}" + (f" — {programme}" if programme else "")),
             organiser="EU Funding & Tenders", deadline=deadline, kind="call",
             dated=_eu_date(first("startDate"))))
