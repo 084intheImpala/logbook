@@ -1,0 +1,146 @@
+{#- The box sheet of a place (routers/manifestos.py place_sheet, manifestos.contents): what is kept in it, and in
+    each of its boxes / drawers, each on its own printed page: the bulk sets' boxes with their pieces, the manifestos
+    filed there and loose samples. Not saved: printed (or saved as PDF) by the browser, like the manifesto sheet
+    (samples/sleeve.html), with the same side panel. Standalone, always light. -#}
+<!doctype html>
+<html lang="{{ get_lang(request) }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="only light">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ place.label }} — Logbook</title>
+  <style>
+    @page { size: A4; margin: 10mm 10mm 14mm;
+            @bottom-right { content: counter(page) " / " counter(pages); font: 8pt ui-sans-serif, system-ui, sans-serif;
+                            color: #4b5563; vertical-align: top; padding-top: 3mm; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #e5e7eb; color: #111827; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+           font: 9pt/1.35 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .sheet { max-width: 210mm; margin: 16px auto; padding: 10mm; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+    .toolbar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: center;
+               align-items: center; padding: 10px 16px; background: #f9fafb; border-bottom: 1px solid #d1d5db; font-size: 10pt; }
+    .toolbar button, .toolbar a { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid #d1d5db;
+               background: #fff; color: #374151; text-decoration: none; cursor: pointer; }
+    .toolbar button { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; }
+    .toolbar .hint { color: #6b7280; font-size: 9pt; }
+    .toolbar nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .toolbar nav a { padding: 3px 10px; }
+    .toolbar nav a.here { border-color: #2563eb; color: #1d4ed8; font-weight: 600; }
+    @media screen and (min-width: 1100px) {
+      .layout { display: grid; grid-template-columns: minmax(0, 210mm) 18rem; grid-template-areas: "sheet panel";
+                gap: 20px; justify-content: center; align-items: start; padding: 16px; }
+      .layout > .sheet { grid-area: sheet; margin: 0; }
+      .layout > .toolbar { grid-area: panel; top: 16px; flex-direction: column; flex-wrap: nowrap; align-items: stretch;
+                           gap: 10px; padding: 14px; border: 1px solid #d1d5db; border-radius: 12px; }
+      .toolbar > a, .toolbar > button { text-align: center; }
+      .toolbar nav { flex-direction: column; align-items: stretch; padding-top: 10px; border-top: 1px solid #e5e7eb; }
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .muted { color: #6b7280; }
+    header.top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px;
+                 border-bottom: 2px solid #111827; padding-bottom: 4px; margin-bottom: 6px; }
+    h1 { margin: 0; font-size: 15pt; line-height: 1.15; }
+    h2 { margin: 0 0 4px; font-size: 12pt; border-bottom: 1px solid #9ca3af; padding-bottom: 2px; }
+    h3 { margin: 8px 0 3px; font-size: 9.5pt; color: #374151; }
+    .meta { text-align: right; color: #6b7280; white-space: nowrap; }
+    section.place + section.place { margin-top: 8mm; }
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; font-weight: 600; color: #4b5563; font-size: 8pt; border-bottom: 1px solid #9ca3af; padding: 2px 4px; }
+    td { border-bottom: 1px solid #e5e7eb; padding: 3px 4px; vertical-align: top; overflow-wrap: anywhere; }
+    tr { break-inside: avoid; }
+    td.n { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .code { font-weight: 700; font-size: 10pt; }
+    .empty { color: #6b7280; font-style: italic; margin: 4px 0; }
+    @media print {
+      body { background: #fff; }
+      .toolbar { display: none; }
+      .sheet { max-width: none; margin: 0; padding: 0; box-shadow: none; }
+      /* a place's boxes: one printed page each, to put in the box */
+      section.place.box { break-before: page; margin-top: 0; }
+      section.place.box:first-of-type { break-before: auto; }   /* the place had nothing of its own */
+    }
+  </style>
+</head>
+<body>
+<div class="layout">
+<div class="toolbar">
+  <button type="button" onclick="window.print()">{{ _("Print / save as PDF") }}</button>
+  <a href="/manifestos/#places">{{ _("All places") }}</a>
+  {% if parent %}<a href="/manifestos/places/{{ parent.id }}">{{ _("Everything in {place}", place=parent.name) }}</a>{% endif %}
+  {% if boxes %}
+  <span class="hint">{{ _("Each box or drawer is printed on a page of its own.") }}</span>
+  <nav>{% for b in boxes %}<a href="/manifestos/places/{{ b.id }}">{{ b.name }}</a>{% endfor %}</nav>
+  {% endif %}
+</div>
+
+<div class="sheet" id="sheet">
+  <header class="top">
+    <h1>{{ place.label }}</h1>
+    <div class="meta">{{ _("Printed {date}", date=printed_at.strftime('%Y-%m-%d')) }}</div>
+  </header>
+
+  {% for sec in sections %}
+  {% set p = sec.place %}
+  {% set nothing = not (sec.sets or sec.manifestos or sec.samples or sec.hidden) %}
+  {#- the place itself, when it has boxes and nothing of its own, needs no section #}
+  {% if not (loop.first and boxes and nothing) %}
+  <section class="place{{ ' box' if not loop.first }}" id="place-{{ p.id }}">
+    {% if not loop.first %}<h2>{{ p.label }}</h2>{% endif %}
+    {% if nothing %}<p class="empty">{{ _("Nothing is recorded as kept here.") }}</p>{% endif %}
+
+    {% if sec.sets %}
+    <h3>{{ _("Bulk sets") }}</h3>
+    <table>
+      <thead><tr>
+        <th>{{ _("Set") }}</th><th>{{ _("Material") }}</th><th>{{ _("Where in it") }}</th>
+        <th>{{ _("In the box") }}</th><th>{{ _("Taken out") }}</th>
+      </tr></thead>
+      <tbody>
+        {% for r in sec.sets %}{% set s = r.set %}
+        <tr>
+          <td><span class="mono code">{{ s.code }}</span></td>
+          <td>{{ s.material }}
+            {%- if s.orientation %} · {{ s.orientation }}{% endif %}
+            {%- if s.thickness_um %} · {{ '%g'|format(s.thickness_um) }} µm{% endif %}
+            {%- if s.polishing %} · {{ _(polishing.get(s.polishing, s.polishing)) }}{% endif %}
+            {%- if s.size %}<div class="muted">{{ s.size }}</div>{% endif %}</td>
+          <td>{{ s.storage_note or '—' }}</td>
+          <td class="n"><b>{{ r.in_box }}</b> <span class="muted">{{ _("of {n}", n=s.initial_count if s.count_known else "?") }}</span></td>
+          <td>{% for piece in r.out %}<span class="mono">{{ piece.code }}</span>{{ ", " if not loop.last }}{% else %}—{% endfor %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if sec.manifestos %}
+    <h3>{{ _("Manifestos") }}</h3>
+    <table>
+      <tbody>
+        {% for r in sec.manifestos %}
+        <tr><td>{{ r.manifesto.title }}</td>
+          <td class="n muted">{{ _("1 sample") if r.count == 1 else _("{n} samples", n=r.count) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if sec.samples or sec.hidden %}
+    <h3>{{ _("Loose samples") }}</h3>
+    <table>
+      <tbody>
+        {% for s in sec.samples %}
+        <tr><td><span class="mono code">{{ s.title }}</span></td><td>{{ s.label or '' }}</td>
+          <td class="muted">{{ s.researcher or '—' }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if sec.hidden %}<p class="muted">{{ _("And {n} you can't see.", n=sec.hidden) }}</p>{% endif %}
+    {% endif %}
+  </section>
+  {% endif %}
+  {% endfor %}
+</div>
+</div>
+</body>
+</html>

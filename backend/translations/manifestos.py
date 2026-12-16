@@ -81,4 +81,12 @@ PT = {
     # Activity log
     "Samples moved to another manifesto": "Amostras passadas para outro manifesto",
     "Manifesto deleted": "Manifesto apagado",
+    # Box sheet of a place (manifestos/place_sheet.html)
+    "Box sheet": "Folha da caixa",
+    "Everything in {place}": "Tudo em {place}",
+    "Each box or drawer is printed on a page of its own.": "Cada caixa ou gaveta é impressa numa página só sua.",
+    "Nothing is recorded as kept here.": "Não há registo de nada guardado aqui.",
+    "Where in it": "Onde, lá dentro",
+    "Loose samples": "Amostras soltas",
+    "And {n} you can't see.": "E {n} que não pode ver.",
 }
