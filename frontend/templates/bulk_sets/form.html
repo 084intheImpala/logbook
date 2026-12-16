@@ -25,7 +25,9 @@
   <section id="inventory" class="mb-6 bg-white rounded-xl border border-gray-200 shadow-sm p-6">
     <div class="flex flex-wrap items-baseline gap-x-6 gap-y-1 mb-4">
       <h2 class="text-lg font-semibold text-gray-900">{{ _("Inventory") }}</h2>
-      <span class="text-sm text-gray-700"><span class="text-2xl font-bold">{{ in_box }}</span> {{ _("of {n} in the box", n=bulk_set.initial_count) }}</span>
+      <span class="text-sm text-gray-700"><span class="text-2xl font-bold">{{ in_box }}</span> {{ _("in the box") }}</span>
+      <span class="text-sm text-gray-500">{% if bulk_set.count_known %}{{ _("{n} delivered", n=bulk_set.initial_count) }}{% else %}<span id="count-unknown" class="text-amber-700">{{ _("delivered: ? (not known)") }}</span>{% endif %} · {{ _("{n} out as samples", n=out|length) }}
+        {%- if bulk_set.missing_count %} · <span id="missing" class="text-amber-700">{{ _("{n} missing", n=bulk_set.missing_count) }}</span>{% endif %}</span>
       {% if bulk_set.team %}<span class="text-sm text-gray-500">{{ _("belonging to {team}", team=bulk_set.team.name) }}</span>{% endif %}
       {% if bulk_set.storage %}<span id="storage" class="text-sm text-gray-700">📦 {{ bulk_set.storage }}</span>{% endif %}
       {% if back %}<span class="text-xs text-gray-500">{{ _("({n} of them used and put back)", n=back|length) }}</span>{% endif %}
@@ -70,7 +72,7 @@
           <input type="number" name="piece" min="1" max="{{ bulk_set.initial_count }}" placeholder="{{ _("lowest free") }}" class="w-28 border border-gray-300 rounded-lg px-2 py-1.5 text-sm">
         </div>
         <button class="bg-white border border-gray-300 text-gray-700 text-sm font-medium px-4 py-1.5 rounded-lg hover:bg-gray-100">{{ _("Link to this set") }}</button>
-        <p class="basis-full text-xs text-gray-500">{{ _("A bulk sample recorded before this set was added: it becomes one of the set's pieces, out of the box, and keeps its ID, owner and history. It uses up one unused piece.") }}</p>
+        <p class="basis-full text-xs text-gray-500">{{ _("A bulk sample recorded before this set was added: it becomes one of the set's pieces, out of the box, and keeps its ID, owner and history. It comes off the missing pieces (or, with none missing, the unused ones).") }}</p>
       </form>
     </details>
     {% elif bulk_set.team %}
@@ -131,6 +133,14 @@
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Pieces it came with") }} <span class="text-red-500">*</span></label>
           <input name="initial_count" type="number" min="0" required value="{{ v.initial_count if v else '' }}" class="{{ input_cls }}">
+          <input type="hidden" name="count_known" value="0">
+          <label class="mt-1 flex items-center gap-1.5 text-xs text-gray-600"><input type="checkbox" name="count_known" value="1" class="rounded" {% if not v or v.count_known %}checked{% endif %}> {{ _("Known (from a delivery sheet)") }}</label>
+          <p class="text-xs text-gray-400 mt-1">{{ _("Not known: give the pieces seen; the pages show it as “of ?”.") }}</p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Missing pieces") }}</label>
+          <input name="missing_count" type="number" min="0" value="{{ v.missing_count if v else 0 }}" class="{{ input_cls }}">
+          <p class="text-xs text-gray-400 mt-1">{{ _("Delivered, but neither in the box nor in the logbook (lost, or taken without being recorded). They don't count as in the box.") }}</p>
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Team") }}</label>

@@ -11,7 +11,11 @@ A bulk sample already in the logbook (from before the set was added) can be link
 of its pieces (`link`): it keeps its own ID, gets the lowest free number and uses up one unused piece;
 `unlink` undoes it. Put back in the box, a linked sample is always kept (it was never the box's to delete).
 
-In the box = the set's initial count − the pieces out (in_box false). Taking and putting back is for
+Pieces delivered but not found (lost, or taken without being recorded) are `missing_count`: they are not in
+the box. A sample already in the logbook that is linked to the set was such a piece: linking takes it off the
+missing count (or, with none missing, off the unused pieces); unlinking puts it back on the missing count.
+
+In the box = the set's initial count − the pieces out (in_box false) − the missing ones. Taking and putting back is for
 the set's team and admins; whoever added the set, its team and admins change its details.
 """
 import re
@@ -113,13 +117,13 @@ async def counts(db: AsyncSession) -> dict[int, dict]:
 
 
 def in_box(bulk_set: BulkSet, out: int) -> int:
-    """How many are in the box: those never taken out and the used ones put back."""
-    return max(bulk_set.initial_count - out, 0)
+    """How many are in the box: those never taken out and the used ones put back, less the missing ones."""
+    return max(bulk_set.initial_count - out - (bulk_set.missing_count or 0), 0)
 
 
 def fresh(bulk_set: BulkSet, made: int) -> int:
     """How many never-used pieces are in the box (`made`: the set's pieces that are samples)."""
-    return max(bulk_set.initial_count - made, 0)
+    return max(bulk_set.initial_count - made - (bulk_set.missing_count or 0), 0)
 
 
 async def used(db: AsyncSession, sample: Sample) -> bool:
@@ -187,7 +191,8 @@ def linked(piece: Sample) -> bool:
 
 async def link(db: AsyncSession, user: User, bulk_set: BulkSet, sample: Sample, number: int | None = None) -> int:
     """Make `sample` (a bulk sample already in the logbook) one of the set's pieces, out of the box, keeping
-    its ID and owner: piece `number`, or the lowest free one. It uses up one unused piece. Logged. Flushed,
+    its ID and owner: piece `number`, or the lowest free one. It was out of the box already: it comes off the
+    missing count, or with none missing uses up one unused piece. Logged. Flushed,
     not committed; returns the number. Raises BulkError. (The caller checks the user may edit the sample.)"""
     if not can_use(user, bulk_set):
         raise BulkError("Only the {team} team can add pieces to this set.",
@@ -200,7 +205,8 @@ async def link(db: AsyncSession, user: User, bulk_set: BulkSet, sample: Sample, 
     if sample.cut_step_id is not None:
         raise BulkError("{sample} was cut from another sample: link that one instead.", sample=sample.code)
     existing = await pieces(db, bulk_set.id)
-    if fresh(bulk_set, len(existing)) < 1:
+    from_missing = (bulk_set.missing_count or 0) > 0
+    if not from_missing and fresh(bulk_set, len(existing)) < 1:
         raise BulkError("No unused piece is left in the box: raise the number of pieces the set came with first.")
     taken = {s.bulk_piece_no for s in existing}
     if number is None:
@@ -211,6 +217,8 @@ async def link(db: AsyncSession, user: User, bulk_set: BulkSet, sample: Sample, 
         raise BulkError("Piece {n} of {code} is already in the logbook.", n=number, code=bulk_set.code)
     sample.bulk_set_id, sample.bulk_piece_no, sample.in_box = bulk_set.id, number, False
     sample.bulk_set = bulk_set
+    if from_missing:
+        bulk_set.missing_count -= 1
     await db.flush()
     log_activity(db, user, "bulk_linked", sample.code, sample.owner_id, f"{bulk_set.code}, piece {number}")
     return number
@@ -218,7 +226,8 @@ async def link(db: AsyncSession, user: User, bulk_set: BulkSet, sample: Sample, 
 
 async def unlink(db: AsyncSession, user: User, piece: Sample) -> BulkSet:
     """Undo `link`: the sample stays as it is, no longer a piece of the set (its unused piece is back in the
-    count). Only for linked samples, not pieces taken out of the box. Logged. Flushed; returns the set."""
+    count). Only for linked samples, not pieces taken out of the box. It isn't in the box, so it goes on the
+    missing count. Logged. Flushed; returns the set."""
     bulk_set = piece.bulk_set
     if bulk_set is None or not linked(piece):
         raise BulkError("{sample} isn't a sample linked to a bulk set.", sample=piece.code)
@@ -227,6 +236,7 @@ async def unlink(db: AsyncSession, user: User, piece: Sample) -> BulkSet:
                         team=bulk_set.team.name if bulk_set.team else "?")
     log_activity(db, user, "bulk_unlinked", piece.code, piece.owner_id, bulk_set.code)
     piece.bulk_set_id, piece.bulk_piece_no, piece.in_box, piece.bulk_set = None, None, False, None
+    bulk_set.missing_count = (bulk_set.missing_count or 0) + 1
     await db.flush()
     return bulk_set
 
@@ -282,9 +292,18 @@ async def apply(db: AsyncSession, bulk_set: BulkSet, data: dict) -> BulkError | 
     made = len(await pieces(db, bulk_set.id)) if bulk_set.id else 0
     if int(raw) < made:
         return BulkError("{n} pieces are already out of the box (or were used): the set had at least that many.", n=made)
+    missing = str(data.get("missing_count", bulk_set.missing_count or 0)).strip() or "0"
+    if not missing.isdigit() or int(missing) > int(raw) - made:
+        return BulkError("Missing pieces: from 0 to {n} (the pieces it came with, less those in the logbook).",
+                         n=int(raw) - made)
     team_id = str(data.get("team_id", bulk_set.team_id or "")).strip()
     team = await db.get(Team, int(team_id)) if team_id.isdigit() else None
     bulk_set.code, bulk_set.material, bulk_set.initial_count = code, material[:100], int(raw)
+    bulk_set.missing_count = int(missing)
+    if str(data.get("count_known", "")).strip():   # sent (the form always sends it): is the count known?
+        bulk_set.count_known = str(data["count_known"]).strip().lower() not in ("0", "false", "no", "off")
+        if not bulk_set.count_known:
+            bulk_set.missing_count = 0   # nothing to be missing from: the count is what was seen
     bulk_set.team_id = team.id if team else None
     for key, size in (("orientation", 50), ("size", 100), ("supplier", 120), ("batch_no", 100), ("storage", 200)):
         if key in data:
@@ -330,3 +349,81 @@ async def history(db: AsyncSession, piece_ids) -> dict[int, dict]:
         for pid, n, target in rows.all():
             out[pid]["membranes"].append({"sample": target, "count": n})
     return out
+
+
+# ── A bulk piece that can't be placed: which set could it be from? ────────────
+
+UNKNOWN_SET_TAG = "unknown bulk set"   # on a bulk sample from no set that could be found (owned by the team)
+
+
+def _norm(text) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(text or "").lower())
+
+
+def _orientation(text) -> str:
+    """(010), 010, <010>, "010 " → 010; (-201) → -201."""
+    return re.sub(r"[^0-9-]", "", str(text or ""))
+
+
+def suggest(sets: list[BulkSet], dopant: str = "", orientation: str = "", thickness_um=None, written: str = "",
+            limit: int = 10) -> list[tuple[BulkSet, list[str]]]:
+    """The sets a piece could come from, best first, with why each matches: its material/dopant (`dopant`
+    is looked for in the set's material, e.g. "Fe" or "undoped"), its orientation, its thickness (±15%), and
+    what is written on the piece or its box, compared with the set's code (faded labels: a close match counts).
+    A set that contradicts what is known (another orientation, another dopant) is left out."""
+    from difflib import SequenceMatcher
+    want_dop, want_ori, want_txt = _norm(dopant), _orientation(orientation), _norm(written)
+    thick = _float(thickness_um)
+    out = []
+    for s in sets:
+        score, why = 0.0, []
+        material = _norm(s.material)
+        if want_dop:
+            if want_dop in material:
+                score += 2
+                why.append(s.material)
+            elif "doping unknown" in (s.material or "") or "?" in (s.material or ""):
+                score += 0.5
+                why.append("doping not known")
+            else:
+                continue
+        if want_ori:
+            if s.orientation and _orientation(s.orientation) == want_ori:
+                score += 2
+                why.append(s.orientation)
+            elif s.orientation:
+                continue
+            else:
+                score += 0.25
+                why.append("orientation not known")
+        if thick and s.thickness_um:
+            if abs(s.thickness_um - thick) <= 0.15 * s.thickness_um:
+                score += 1
+                why.append(f"{s.thickness_um:g} µm")
+        if want_txt:
+            code = _norm(s.code)
+            ratio = max(SequenceMatcher(None, want_txt, code).ratio(),
+                        1.0 if want_txt in code or code in want_txt else 0.0)
+            if ratio >= 0.5:
+                score += 3 * ratio
+                why.append(f"“{written.strip()}” ≈ {s.code}")
+        if score > 0:
+            out.append((score, s, why))
+    out.sort(key=lambda x: (-x[0], x[1].code))
+    return [(s, why) for _, s, why in out[:limit]]
+
+
+async def found(db: AsyncSession, user: User, bulk_set: BulkSet) -> Sample:
+    """A piece of the set turned up outside its box (it was one of the missing ones, or the set's count
+    wasn't known): record it as a piece, kept by the set's team, out of the box. Raises BulkError."""
+    if not can_use(user, bulk_set):
+        raise BulkError("Only the {team} team can add pieces to this set.",
+                        team=bulk_set.team.name if bulk_set.team else "?")
+    if bulk_set.missing_count:
+        bulk_set.missing_count -= 1          # it was missing: now it's a sample, not in the box
+    elif not bulk_set.count_known:
+        bulk_set.initial_count += 1          # one more piece of a set whose count wasn't known
+    elif fresh(bulk_set, len(await pieces(db, bulk_set.id))) < 1:
+        raise BulkError("No unused piece is left in the box: raise the number of pieces the set came with first.")
+    [piece] = await take(db, user, bulk_set, 1, None, keep_in_team=bulk_set.team_id is not None)
+    return piece

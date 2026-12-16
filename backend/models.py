@@ -146,6 +146,10 @@ class BulkSet(Base):
     storage: Mapped[str | None] = mapped_column(String(200))    # where the box is, e.g. Box A, sleeve 010
     notes: Mapped[str | None] = mapped_column(Text)
     initial_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    # Delivered but not in the box and not in the logbook (lost, or taken without being recorded)
+    missing_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    # False: how many it came with isn't known (no sheet); initial_count is then the pieces seen, shown "of ?"
+    count_known: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     received_on: Mapped[date | None] = mapped_column(Date)
     team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id", ondelete="SET NULL"), index=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
