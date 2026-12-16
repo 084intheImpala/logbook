@@ -162,12 +162,12 @@ uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 ## Data model
 
 ```
-Substrate         (shared library: material, orientation, thickness, polishing, spec files)
-BulkSet           (a box of bulk pieces: code, material, orientation, thickness, polishing, size, supplier, batch,
+Substrate         (shared library of kinds: material, orientation, thickness, polishing, spec files)
+ └── BulkSet      (a box of pieces of that kind: code, material, orientation, thickness, polishing, size, supplier, batch,
                    how many pieces it came with, the team whose box it is, spec files)
 Project           (collaboration or commercial supplier: name, institution or company, code used in its samples' IDs, contact)
 Sample            (generated ID, type, optional label and tags; belongs to a researcher, or to a team;
-                   can be marked missing or destroyed; a bulk piece names its BulkSet, number, and in_box;
+                   can be marked missing or destroyed; a piece out of a box names its BulkSet, number, and in_box;
                    a loose one (on no manifesto) can name the StoragePlace it is kept in)
  ├── ProcessStep  (can repeat types, e.g. two annealings; planned or done)
  │    ├── MembraneSource (Add membranes: the bulk piece the membranes came from, how many)
@@ -281,62 +281,80 @@ and clearing go to the Activity log (`sample_condition`). In the database
 export has `condition` and `condition_on` columns, and `sample.json`, Import
 and Update from a file carry all three (`POST /samples/{id}/condition`).
 
-### Substrate library
+### Substrate library and its boxes (Catalogue → Substrates)
 
-The **Substrates** tab of the **Catalogue** lists the substrates samples are made from, with
-thickness, orientation, polishing, size, supplier, batch number, notes and spec files
-(PDF or photos). Anyone can add one; whoever added it and admins can edit
-it. A substrate used by any sample can't be deleted.
+The **Substrates** tab of the **Catalogue** lists the **kinds** of substrate samples are on (e.g. *Sapphire wafer*,
+*Gallium oxide*, *MgO (100)*), with material, thickness, orientation, polishing, size, supplier, batch number, notes and
+spec files (PDF or photos). Anyone can add one; whoever added it and admins can edit it. A substrate used by any
+sample, or with boxes, can't be deleted.
 
-### Bulk sets (Catalogue → Bulk sets)
-
-The **Bulk sets** tab of the **Catalogue** keeps the boxes of bulk pieces (e.g. a set of LiNbO₃
-crystals cut into 40 pieces). Each set has a **code**, typed as written on the box (e.g. `LN-24-03`),
-the same specs as a substrate (material, orientation, thickness, polishing, size of a piece,
-supplier, batch number, notes, spec files), when it arrived, **where it is stored** (a place from the list, as for manifestos, e.g.
-*Marco Peres' office › Box A*, then where in it as free text, e.g. "sleeve 010": shown on the set's page,
+Under each kind are its **boxes** (a table of them on the list, and on the kind's page; **+ Add box** on each kind):
+the pieces of that substrate the lab has, how many are left in each box and who took the others. A box (a "bulk
+set" in the code, `models.BulkSet`, pages at `/bulk-sets/{id}`; the old `/bulk-sets/` list redirects to the
+Substrates tab) is e.g. a set of LiNbO₃ crystals cut into 40 pieces, a sealed bag of MgO substrates, or a box of
+wafers. Each box has the **substrate** of the library it holds, a **code**, typed as written on the box (e.g.
+`LN-24-03`), exactly what is in it (material with its doping, e.g. *β-Ga₂O₃ (Fe-doped)*: empty, the substrate's
+material; orientation, thickness, polishing, size of a piece, supplier, batch number, notes, spec files), when it
+arrived, **where it is stored** (a place from the list, as for manifestos, e.g.
+*Marco Peres' office › Box A*, then where in it as free text, e.g. "sleeve 010": shown on the box's page,
 the list and every piece's page, so pieces are easy to find; renaming the place renames it here too, and a
-place can't be deleted while a set is kept there), **how many pieces it came with**, and the **team** whose box it is (WBS by default). The code can't be someone's initials, a
-project's or team's prefix, or look like a generated sample ID; it is fixed once a piece is taken out.
+place can't be deleted while a box is kept there), **how many pieces it came with**, and the **team** whose box it is (WBS by default). The code can't be someone's initials, a
+project's or team's prefix, or look like a generated sample ID; it is fixed once a piece is taken out. Boxes not
+under a substrate yet are listed apart at the end of the tab.
 
 The pieces still in the box are just a count: they belong to the team, ready to use. The
-set's page shows **"12 in the box"**, with how many were delivered, how many are out as samples and
+box's page shows **"12 in the box"**, with how many were delivered, how many are out as samples and
 how many are **missing**, then the pieces out of the box (each a link to its sample) with their owner
 and a short history (their implantations, where their membranes went).
 
-**Missing pieces** (a field of the set): delivered, but neither in the box nor in the logbook (lost, or
+**Missing pieces** (a field of the box): delivered, but neither in the box nor in the logbook (lost, or
 taken without being recorded). They don't count as in the box and can't be taken out; when one turns
 up, lower the number. When **how many it came with isn't known** (no delivery sheet), untick "Known" next
 to the count and give the pieces seen: the pages then show "1 of ?".
 
-- **Take out of the box** (members of the set's team, and admins): how many, and for whom
-  (yourself, someone else, or kept by the team). Each piece becomes a **bulk sample** with its own
-  timeline, its ID the set's code and a number (`LN-24-03-1`, `-2`, …, the lowest free numbers).
+- **Take out of the box** (members of the box's team, and admins): how many, for whom
+  (yourself, someone else, or kept by the team), and **to be** what. Whether a piece is used as it is or gets a
+  film is decided here, not when the box is added. Each piece becomes a sample on the box's substrate, with its
+  own timeline:
+  - **used as it is**: a **bulk sample**, its ID the box's code and a number (`LN-24-03-1`, `-2`, …, the lowest
+    free numbers);
+  - **grown on**: a **thin-film sample** with its owner's usual ID (`ASS-2026-012`; kept by the team, the team's
+    prefix), still piece *n* of the box. Only for a box under a substrate.
+
   It is logged.
-- **Put back in the box** (on the piece's page; its owner, if in the set's team, or an admin):
+- **Put back in the box** (on the piece's page; its owner, if in the box's team, or an admin):
   a piece with nothing recorded on it (no entries, files, studies, or membranes taken from it) is
   **deleted**, and its number is free again. A **used** piece stays in the logbook with its history,
   owned by the team and marked "back in the box"; it counts as in the box again and can be taken out
   again by name. A piece that was cut can't go back.
-- **A piece already in the logbook?** (on the set's page; the set's team and admins, who can edit the
-  sample): a bulk sample recorded before the set was added is **linked** to it as one of its pieces.
+- **A piece already in the logbook?** (on the box's page; the box's team and admins, who can edit the
+  sample): a bulk sample recorded before the box was added is **linked** to it as one of its pieces.
   It keeps its own ID, owner and history, and gets the lowest free number (or the one typed). It was
-  out of the box already, so it comes off the missing pieces (with none missing, off the unused ones). Put back in the box, a linked sample is always kept. **Unlink** undoes it (the sample is missing from the set again). Logged.
+  out of the box already, so it comes off the missing pieces (with none missing, off the unused ones). Put back in the box, a linked sample is always kept. **Unlink** undoes it (the sample is missing from the box again). Logged.
 
-**A piece you can't place?** (button on the Bulk sets list, `/bulk-sets/find`): for a bulk piece whose
-box or set isn't known (e.g. someone making devices from membranes). Say what is known (material or
+**A piece you can't place?** (button on the Substrates tab, `/bulk-sets/find`): for a bulk piece whose
+box isn't known (e.g. someone making devices from membranes). Say what is known (material or
 dopant, orientation, thickness, anything written on it or its box, even faded) and the page suggests
-the sets it could be from, best first, with what matches; sets that contradict it (another orientation
-or dopant) are left out, empty sets included. **It's a piece of this set** records it as one of the
-set's pieces, kept by its team (it comes off the missing pieces; a set whose count isn't known grows by
+the boxes it could be from, best first, with what matches; boxes that contradict it (another orientation
+or dopant) are left out, empty ones included. **It's a piece of this set** records it as one of the
+box's pieces, kept by its team (it comes off the missing pieces; a box whose count isn't known grows by
 one). **None of these?** adds it as a bulk sample of the team (WBS), tagged `unknown bulk set`, with what
 was known in its description and no library substrate needed; it is tracked from then on. Its
 implantations and membranes go on its page as dated steps: exfoliating and implanting again, cycle after
 cycle, is just more steps in date order (an earlier cycle found later slots in by its date).
 
-In the box = pieces it came with − pieces out − missing pieces. A set with pieces in the logbook can't be deleted.
-Its record is written to `uploads/bulk-sets/<code>/bulk_set.json` with its files (details, in the
-box, and each piece's ID, number, owner and `in_box`).
+In the box = pieces it came with − pieces out − missing pieces. A box with pieces in the logbook can't be deleted.
+Its record is written to `uploads/bulk-sets/<code>/bulk_set.json` with its files (format 5: details, its
+`substrate`, in the box, and each piece's ID, number, `sample_type`, owner and `in_box`).
+
+Migration `0047` (`bulk_sets.substrate_id`) made **one general kind per material** (`MERGES` in the migration):
+the library's Ga₂O₃ entries were merged into *Gallium oxide*, the sapphire ones (e.g. *Sapphire wafer*) into a new
+*Sapphire*, amorphous SiO₂ (*Fused Silica*, *Quartz Glass*) into *Fused silica*, and crystalline quartz into *Quartz*
+(Si/SiO₂ wafers, an oxide on silicon, were left alone). A general kind keeps no specs of its own: they are on its
+boxes. The samples on the old entries moved to the general one, with the entry they were on and its specs
+written at the end of their description (e.g. "Substrate: Sapphire wafer (c-plane, 1000; 650 µm; single-side polished;
+100 mm diameter; Siegert Wafer)"; an entry kept as the general one did the same for its own samples), their files followed, every set of those materials became a box of it, and the
+pieces already out got their box's kind as their substrate.
 
 ### Membranes: the Add membranes step
 
@@ -752,7 +770,7 @@ Unknown fields are errors, so typos don't get lost.
 | `year` | The year in its ID. If left out: the year of its first dated entry, or else this year. Samples in one import are numbered in date order. |
 | `sample_type` | `thin_film` (default), `bulk` or `project`. |
 | `substrate` | A thin film or bulk sample's substrate, by its name under Catalogue → Substrates (add missing ones there first; the Import page links to the forms). |
-| `bulk_set` | A bulk sample that is a piece out of a [bulk set](#bulk-sets-catalogue--bulk-sets)'s box: `{"code": "LN-24-03", "piece": 4}`, or just the code for the lowest free number. Its ID is the set's code and number, it needs no `substrate`, and only the set's team (and admins) can import it; no more than are left in the box. |
+| `bulk_set` | A bulk sample that is a piece out of a box ([bulk set](#substrate-library-and-its-boxes-catalogue--substrates)): `{"code": "LN-24-03", "piece": 4}`, or just the code for the lowest free number. Its ID is the set's code and number, it needs no `substrate` (it gets the box's), and only the set's team (and admins) can import it; no more than are left in the box. |
 | `project` | A project sample's project, by code or name; a project sample also needs a `description`. |
 | `label`, `film_material`, `substrate_dimensions`, `external_id`, `description`, `tags`, `visibility`, `is_reference` | As on the sample form. `visibility` is `personal`, `team` (default) or `public`. |
 | `condition`, `condition_on`, `condition_note` | Only for a sample that is no longer there: `missing` or `destroyed`, the date (default today) and what happened. |
@@ -1559,12 +1577,12 @@ lists the routes; which scope each needs is in the AGENTS.md.
 
 | Request | |
 |---|---|
-| `GET /api/v1/bulk-sets` | the sets: code, material, team, pieces it came with, in the box (catalogue) |
+| `GET /api/v1/bulk-sets` | the sets (boxes): code, `substrate` (the library kind), material, team, pieces it came with, in the box (catalogue) |
 | `GET /api/v1/bulk-sets/{id}` | one set as its `bulk_set.json`: details, files, its pieces and their owners (catalogue) |
-| `POST /api/v1/bulk-sets` | `code`, `material`, `initial_count` (needed), `team` (name or id), `orientation`, `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `place` (where the box is: id or label from the list; empty: none), `storage_note` (where in it; `storage` also accepted), `missing_count`, `count_known` (false: shown "of ?"), `received_on`, `notes`, `files` (catalogue write) |
+| `POST /api/v1/bulk-sets` | `code`, `initial_count` (needed), `substrate` (the library kind it holds: name or id), `material` (exactly what is in it; default the substrate's), `team` (name or id), `orientation`, `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `place` (where the box is: id or label from the list; empty: none), `storage_note` (where in it; `storage` also accepted), `missing_count`, `count_known` (false: shown "of ?"), `received_on`, `notes`, `files` (catalogue write) |
 | `POST /api/v1/bulk-sets/{id}` | change what's sent; its team, whoever added it, or an admin (catalogue write) |
 | `POST /api/v1/bulk-sets/{id}/delete` | with its files; 409 while a piece is in the logbook (catalogue write + delete) |
-| `POST /api/v1/bulk-sets/{id}/take` | `count` unused pieces and/or `returned` (IDs of used pieces back in the box), for `owner` (id, username, or `team`; default you); the set's team and admins (samples write) |
+| `POST /api/v1/bulk-sets/{id}/take` | `count` unused pieces and/or `returned` (IDs of used pieces back in the box), for `owner` (id, username, or `team`; default you), `as` `bulk` (default: bulk samples `<code>-<n>`) or `film` (thin-film samples with the owner's usual ID, on the box's substrate); the set's team and admins (samples write) |
 | `POST /api/v1/bulk-sets/{id}/link` | link a bulk sample already in the logbook as one of the set's pieces, keeping its ID: `sample` (ID or id), `piece` (default the lowest free); the set's team and admins, who can edit the sample (samples write) |
 | `POST /api/v1/samples/{id}/unlink` | undo a link (only linked samples, not pieces taken out of the box) (samples write) |
 | `GET /api/v1/storage-places` | the places samples are kept in, each followed by its boxes: id, name, parent_id, `label` (*Room 2.14 › Box A*) (catalogue) |

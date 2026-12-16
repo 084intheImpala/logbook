@@ -1,4 +1,5 @@
-"""Catalogue → Bulk sets: boxes of bulk pieces, their inventory (backend/bulk_sets.py)."""
+"""Boxes of substrate pieces ("bulk sets"), listed under their kind on Catalogue → Substrates: a box's page, its
+inventory (backend/bulk_sets.py)."""
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
@@ -8,13 +9,13 @@ from backend import manifestos, bulk_sets
 from backend.auth import can_view, in_owner_team, is_owner, load_sample, require_login
 from backend.database import get_db
 from backend.i18n import t
-from backend.models import POLISHING, Attachment, BulkSet, Sample, Team, User
+from backend.models import POLISHING, Attachment, BulkSet, Sample, Substrate, Team, User
 from backend.templating import templates
 from backend.utils import chosen_files, save_upload
 
 router = APIRouter(prefix="/bulk-sets", tags=["bulk sets"])
 
-FIELDS = ("code", "material", "orientation", "thickness_um", "polishing", "size", "supplier", "batch_no", "storage_note", "notes",
+FIELDS = ("code", "substrate_id", "material", "orientation", "thickness_um", "polishing", "size", "supplier", "batch_no", "storage_note", "notes",
           "initial_count", "missing_count", "count_known", "received_on", "team_id")
 
 
@@ -45,7 +46,7 @@ def _default_team(teams: list[Team], user: User) -> int | None:
 
 
 async def _page(request: Request, db: AsyncSession, user: User, bulk_set: BulkSet | None, error: str | None = None,
-                status_code: int = 200):
+                status_code: int = 200, kind: int | None = None):
     teams = await _teams(db)
     pieces = await bulk_sets.pieces(db, bulk_set.id) if bulk_set and bulk_set.id else []
     out = [p for p in pieces if not p.in_box]
@@ -62,28 +63,23 @@ async def _page(request: Request, db: AsyncSession, user: User, bulk_set: BulkSe
         "viewable": {p.id for p in pieces if can_view(user, p)},
         "linked": {p.id for p in pieces if bulk_sets.linked(p)},
         "users": list((await db.execute(select(User).order_by(User.username))).scalars()),
+        "substrates": list((await db.execute(select(Substrate).order_by(Substrate.material, Substrate.name))).scalars()),
+        "kind": bulk_set.substrate_id if bulk_set else kind,
         "flash": request.session.pop("flash", None), "flash_error": request.session.pop("flash_error", None),
     }, status_code=status_code)
 
 
-@router.get("/", response_class=HTMLResponse)
-async def list_sets(request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
-    sets = list((await db.execute(select(BulkSet).order_by(BulkSet.code))).scalars())
-    counts = await bulk_sets.counts(db)
-    file_counts = dict((await db.execute(
-        select(Attachment.entity_id, func.count()).where(Attachment.entity_type == bulk_sets.FILES)
-        .group_by(Attachment.entity_id))).all())
-    return templates.TemplateResponse("bulk_sets/list.html", {
-        "request": request, "current_user": current_user, "sets": sets, "file_counts": file_counts,
-        "in_box": {s.id: bulk_sets.in_box(s, counts.get(s.id, {}).get("out", 0)) for s in sets},
-        "out": {s.id: counts.get(s.id, {}).get("out", 0) for s in sets}, "polishing": POLISHING,
-        "flash": request.session.pop("flash", None), "flash_error": request.session.pop("flash_error", None),
-    })
+@router.get("/")
+async def list_sets(current_user: User = Depends(require_login)):
+    """The boxes are listed under their kind on the Substrates tab."""
+    return RedirectResponse("/substrates/#boxes", status_code=303)
 
 
 @router.get("/new", response_class=HTMLResponse)
-async def new_form(request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
-    return await _page(request, db, current_user, None)
+async def new_form(request: Request, substrate: str = "", db: AsyncSession = Depends(get_db),
+                   current_user: User = Depends(require_login)):
+    """A new box, of the kind given (`substrate`: its id, from the kind's "Add box")."""
+    return await _page(request, db, current_user, None, kind=int(substrate) if substrate.isdigit() else None)
 
 
 async def _save(request: Request, db: AsyncSession, user: User, bulk_set: BulkSet, files) -> RedirectResponse | HTMLResponse:
@@ -94,14 +90,14 @@ async def _save(request: Request, db: AsyncSession, user: User, bulk_set: BulkSe
     error = await bulk_sets.apply(db, bulk_set, data)
     if error is not None:   # nothing was changed yet
         return await _page(request, db, user, bulk_set if bulk_set.id else None, t(request, error.text, **error.values),
-                           status_code=400)
+                           status_code=400, kind=int(data["substrate_id"]) if data["substrate_id"].isdigit() else None)
     if not bulk_set.id:
         db.add(bulk_set)
     await db.flush()
     for f in chosen_files(files):
         await save_upload(f, bulk_sets.FILES, bulk_set.id, db, uploaded_by=user.username)
     await db.commit()
-    request.session["flash"] = t(request, "Bulk set {code} saved.", code=bulk_set.code)
+    request.session["flash"] = t(request, "Box {code} saved.", code=bulk_set.code)
     return RedirectResponse(f"/bulk-sets/{bulk_set.id}", status_code=303)
 
 
@@ -208,22 +204,23 @@ async def delete(request: Request, set_id: int, db: AsyncSession = Depends(get_d
         request.session["flash_error"] = t(request, error.text, **error.values)
         return RedirectResponse(f"/bulk-sets/{set_id}", status_code=303)
     await db.commit()
-    request.session["flash"] = t(request, "Bulk set {code} deleted.", code=code)
-    return RedirectResponse("/bulk-sets/", status_code=303)
+    request.session["flash"] = t(request, "Box {code} deleted.", code=code)
+    return RedirectResponse("/substrates/#boxes", status_code=303)
 
 
 @router.post("/{set_id}/take")
 async def take(request: Request, set_id: int, count: str = Form("0"), owner: str = Form(""),
-               returned: list[int] = Form([]), db: AsyncSession = Depends(get_db),
+               returned: list[int] = Form([]), as_: str = Form("bulk", alias="as"), db: AsyncSession = Depends(get_db),
                current_user: User = Depends(require_login)):
     """Take pieces out of the box: `count` new ones and the used ones ticked in `returned`, for `owner`
-    (a user id, "team" to keep them in the set's team; default the person taking them)."""
+    (a user id, "team" to keep them in the set's team; default the person taking them), `as` "bulk" (used
+    as they are: bulk samples <code>-<n>) or "film" (to grow a film on: thin-film samples with the owner's ID)."""
     bulk_set = await get_set(db, set_id)
     person = await db.get(User, int(owner)) if owner.isdigit() else None
     back = [s for s in await bulk_sets.pieces(db, set_id) if s.id in set(returned)]
     try:
         made = await bulk_sets.take(db, current_user, bulk_set, int(count) if count.strip().isdigit() else 0,
-                                    person, keep_in_team=owner == "team", returned=back)
+                                    person, keep_in_team=owner == "team", returned=back, film=as_ == "film")
     except bulk_sets.BulkError as e:
         await db.rollback()
         request.session["flash_error"] = t(request, e.text, **e.values)

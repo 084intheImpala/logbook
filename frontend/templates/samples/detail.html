@@ -68,7 +68,7 @@
       {% endif %}
       {% if sample.bulk_set %}
       {% set bs = sample.bulk_set %}
-      <dt class="text-gray-400">{{ _("Bulk set") }}</dt>
+      <dt class="text-gray-400">{{ _("Box") }}</dt>
       <dd id="bulk-set" class="text-gray-700">
         <a href="/bulk-sets/{{ bs.id }}" class="font-mono text-blue-600 hover:underline">{{ bs.code }}</a>{% if sample.bulk_piece_no %}, {{ _("piece {n}", n=sample.bulk_piece_no) }}{% endif %}
         <span class="text-gray-500">— {{ bs.material }}
@@ -122,7 +122,7 @@
         {% endif %}
       </dd>
       {% endif %}
-      {#- where it is: missing / destroyed, its manifesto's place, its bulk set's box, or not known #}
+      {#- where it is: missing / destroyed, its manifesto's place, its box, or not known #}
       <dt class="text-gray-400">{{ _("Kept in") }}</dt>
       <dd id="kept-in" class="text-gray-700">
         {% if sample.condition %}<span class="font-medium text-red-700">{{ _(sample.condition_label) }}</span>
@@ -131,7 +131,7 @@
           <a href="/manifestos/{{ manifesto.id }}" class="text-blue-600 hover:underline">{{ _("manifesto “{title}”", title=manifesto.title) }}</a>
           {% if manifesto.outdated %}<span class="text-xs text-amber-700">({{ _("needs printing again") }})</span>{% endif %}
         {% elif sample.place %}{{ sample.place.label }} <span class="text-xs text-gray-400">({{ _("loose, no manifesto") }})</span>
-        {% elif sample.bulk_set and sample.in_box %}{{ _("In the box of bulk set {code}", code=sample.bulk_set.code) }}
+        {% elif sample.bulk_set and sample.in_box %}{{ _("In box {code}", code=sample.bulk_set.code) }}
           {%- if sample.bulk_set.storage %} · {{ sample.bulk_set.storage }}{% endif %}
         {% else %}<span class="text-gray-400">{{ _("Not known") }}</span>
         {% endif %}

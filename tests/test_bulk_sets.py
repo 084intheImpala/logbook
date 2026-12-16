@@ -60,7 +60,7 @@ def test_add_a_set_and_list_it(world):
     r = c.post("/bulk-sets/new", data={"code": the_code.lower(), "material": "LiNbO3", "orientation": "Z-cut",
                                        "initial_count": "40", "team_id": str(team.id), "size": "10×10 mm"})
     assert r.status_code == 303, r.text
-    page = c.get("/bulk-sets/").text
+    page = c.get("/substrates/").text
     assert the_code in page and "LiNbO3" in page and "40" in page
     set_id = int(r.headers["location"].rsplit("/", 1)[1])
     assert get(BulkSet, set_id).code == the_code   # typed in lower case, kept as on the box

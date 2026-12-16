@@ -2,7 +2,7 @@
    and its path to CATALOGUE_PATHS in base.html (so the sidebar item stays highlighted on it) #}
 {% from "_tabs.html" import tabs %}
 {% set path = request.url.path %}
-{{ tabs([("/substrates/", _("Substrates"), path.startswith("/substrates")),
-         ("/bulk-sets/", _("Bulk sets"), path.startswith("/bulk-sets")),
+{#- boxes of pieces (/bulk-sets/…) are listed under their substrate #}
+{{ tabs([("/substrates/", _("Substrates"), path.startswith(("/substrates", "/bulk-sets"))),
          ("/manifestos/", _("Manifestos"), path.startswith("/manifestos")),
          ("/projects/", _("Partners"), path.startswith("/projects"))], heading=_("Catalogue")) }}

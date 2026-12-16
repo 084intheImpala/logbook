@@ -1,11 +1,14 @@
-"""Bulk sets: boxes of bulk pieces (Catalogue → Bulk sets, routers/bulk_sets.py; models.BulkSet).
+"""Boxes of substrate pieces, "bulk sets" in the code (routers/bulk_sets.py; models.BulkSet). They live in the
+substrate library: each box holds one kind (`substrate_id`, e.g. Gallium oxide), and Catalogue → Substrates lists
+each kind with its boxes.
 
-A set has its code, as written on the box, the material's specs and how many pieces it came with,
-and belongs to a team (e.g. WBS): the pieces in the box are the team's, ready to use. They are a
-count, not samples. Taking pieces out makes each one a bulk sample <code>-<n> (the lowest numbers
-free), owned by a person or kept by the team, with a timeline of its own (an implantation, the
-membranes taken from it…). A piece can go back in the box: an unused one is deleted, which frees
-its number; a used one stays a sample, owned by the team, marked in_box, and can be taken out again.
+A box has its code, as written on it, the specs of what is in it (doping, orientation, size…) and how many pieces
+it came with, and belongs to a team (e.g. WBS): the pieces in the box are the team's, ready to use. They are a
+count, not samples. Taking pieces out makes each one a sample, on the box's kind of substrate, owned by a person
+or kept by the team: used as it is, a bulk sample <code>-<n> (the lowest numbers free), with a timeline of its own
+(an implantation, the membranes taken from it…); to grow a film on, a thin-film sample with its owner's usual ID
+(<initials>-<year>-<n>), still piece <n> of the box. A piece can go back in the box: an unused one is deleted,
+which frees its number; a used one stays a sample, owned by the team, marked in_box, and can be taken out again.
 
 A bulk sample already in the logbook (from before the set was added) can be linked to the set as one
 of its pieces (`link`): it keeps its own ID, gets the lowest free number and uses up one unused piece;
@@ -25,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.activity import log as log_activity
 from backend.models import (Analysis, Attachment, BulkSet, MembraneSource, ProcessStep, Project, Sample, StoragePlace, StudySample,
-                            Team, User)
+                            Substrate, Team, User)
 from backend.sample_ids import retired_codes
 
 CODE_RE = re.compile(r"^[A-Z0-9](?:[A-Z0-9-]{0,18}[A-Z0-9])?$")
@@ -142,10 +145,11 @@ async def used(db: AsyncSession, sample: Sample) -> bool:
 
 
 async def take(db: AsyncSession, user: User, bulk_set: BulkSet, count: int, owner: User | None,
-               keep_in_team: bool = False, returned: list[Sample] = ()) -> list[Sample]:
+               keep_in_team: bool = False, returned: list[Sample] = (), film: bool = False) -> list[Sample]:
     """Take `count` new pieces out of the box, and the used pieces in `returned` (put back earlier), for
     `owner` (default `user`) or, `keep_in_team`, for the set's team. New pieces get the lowest free
-    numbers. Logged. Flushed, not committed. Raises BulkError."""
+    numbers, and the box's kind as their substrate: bulk samples <code>-<n>, or with `film` thin-film
+    samples with the owner's (or the team's) usual ID. Logged. Flushed, not committed. Raises BulkError."""
     if not can_use(user, bulk_set):
         raise BulkError("Only the {team} team can take pieces out of this box.",
                         team=bulk_set.team.name if bulk_set.team else "?")
@@ -161,18 +165,40 @@ async def take(db: AsyncSession, user: User, bulk_set: BulkSet, count: int, owne
     if keep_in_team and bulk_set.team_id is None:
         raise BulkError("This set has no team to keep the pieces.")
     owner = None if keep_in_team else (owner or user)
+    initials = None
+    if film and count:
+        if bulk_set.substrate_id is None:
+            raise BulkError("Choose which substrate of the library this box holds first: a thin-film sample needs it.")
+        if owner:
+            initials = owner.initials
+            if not initials:
+                raise BulkError("{name} hasn't set their initials yet, so their samples can't get an ID.",
+                                name=owner.display_name)
+        else:
+            from backend.sample_import import team_prefix
+            initials = team_prefix(bulk_set.team) if bulk_set.team else None
+            if not initials:
+                raise BulkError("The team name {name} can't be used for sample IDs (it needs 2 to 6 letters or digits).",
+                                name=bulk_set.team.name if bulk_set.team else "?")
     taken_numbers = {s.bulk_piece_no for s in existing}
     taken_codes = set((await db.execute(select(Sample.code).where(Sample.code.like(f"{bulk_set.code}-%")))).scalars())
     taken_codes |= await retired_codes(db)
     made, n = [], 0
     while len(made) < count:
         n += 1
-        if n in taken_numbers or piece_code(bulk_set, n) in taken_codes:
+        if n in taken_numbers or (not film and piece_code(bulk_set, n) in taken_codes):
             continue
-        piece = Sample(code=piece_code(bulk_set, n), sample_type="bulk", bulk_set_id=bulk_set.id, bulk_piece_no=n,
-                       substrate_dimensions=bulk_set.size, visibility="team")
+        if film:
+            from backend.sample_ids import next_code
+            piece = Sample(code=await next_code(db, initials), sample_type="thin_film")
+        else:
+            piece = Sample(code=piece_code(bulk_set, n), sample_type="bulk")
+        piece.bulk_set_id, piece.bulk_piece_no, piece.substrate_id = bulk_set.id, n, bulk_set.substrate_id
+        piece.substrate_dimensions, piece.visibility = bulk_set.size, "team"
         db.add(piece)
         made.append(piece)
+        if film:
+            await db.flush()   # the next ID is worked out from those given
     for piece in made + list(returned):
         piece.in_box = False
         piece.owner_id, piece.owner_team_id = (owner.id, None) if owner else (None, bulk_set.team_id)
@@ -185,8 +211,10 @@ async def take(db: AsyncSession, user: User, bulk_set: BulkSet, count: int, owne
 
 
 def linked(piece: Sample) -> bool:
-    """Is this piece a sample that was already in the logbook, linked to the set (its own ID kept)?"""
-    return bool(piece.bulk_set and piece.code != piece_code(piece.bulk_set, piece.bulk_piece_no))
+    """Is this piece a sample that was already in the logbook, linked to the set (its own ID kept)?
+    (A thin-film piece has its owner's ID, but was taken out of the box: not linked.)"""
+    return bool(piece.bulk_set and piece.sample_type == "bulk"
+                and piece.code != piece_code(piece.bulk_set, piece.bulk_piece_no))
 
 
 async def link(db: AsyncSession, user: User, bulk_set: BulkSet, sample: Sample, number: int | None = None) -> int:
@@ -283,7 +311,15 @@ async def apply(db: AsyncSession, bulk_set: BulkSet, data: dict) -> BulkError | 
         return error
     if bulk_set.id and code != bulk_set.code and await pieces(db, bulk_set.id):
         return BulkError("Pieces were taken out of this set already: its code can't change.")
+    kind = bulk_set.substrate
+    if "substrate_id" in data:   # the library kind the box holds (resolved by the caller), or "" for none
+        raw_kind = str(data["substrate_id"] or "").strip()
+        kind = await db.get(Substrate, int(raw_kind)) if raw_kind.isdigit() else None
+        if raw_kind and kind is None:
+            return BulkError("No such substrate in the library.")
     material = str(data.get("material", bulk_set.material or "")).strip()
+    if not material and kind:
+        material = kind.material
     if not material:
         return BulkError("Say what the material is.")
     raw = str(data.get("initial_count", bulk_set.initial_count if bulk_set.initial_count is not None else "")).strip()
@@ -298,6 +334,12 @@ async def apply(db: AsyncSession, bulk_set: BulkSet, data: dict) -> BulkError | 
                          n=int(raw) - made)
     team_id = str(data.get("team_id", bulk_set.team_id or "")).strip()
     team = await db.get(Team, int(team_id)) if team_id.isdigit() else None
+    if bulk_set.id and (kind.id if kind else None) != bulk_set.substrate_id:
+        # its pieces were on the box's kind: they follow it to the new one
+        for piece in await pieces(db, bulk_set.id):
+            if piece.substrate_id in (None, bulk_set.substrate_id):
+                piece.substrate_id = kind.id if kind else None
+    bulk_set.substrate_id, bulk_set.substrate = (kind.id, kind) if kind else (None, None)
     bulk_set.code, bulk_set.material, bulk_set.initial_count = code, material[:100], int(raw)
     bulk_set.missing_count = int(missing)
     if str(data.get("count_known", "")).strip():   # sent (the form always sends it): is the count known?

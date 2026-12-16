@@ -1,0 +1,31 @@
+{#- A kind's boxes of pieces (backend/bulk_sets.py): code, what exactly is in it, where, whose, how many are left #}
+{% macro boxes_table(rows, in_box, out) %}
+<table class="w-full text-sm">
+  <thead>
+    <tr class="text-left text-xs text-gray-500 border-b border-gray-100">
+      <th class="py-1 pr-3 font-medium">{{ _("Box") }}</th>
+      <th class="py-1 pr-3 font-medium">{{ _("Material") }}</th>
+      <th class="py-1 pr-3 font-medium">{{ _("Orientation") }}</th>
+      <th class="py-1 pr-3 font-medium">{{ _("Size") }}</th>
+      <th class="py-1 pr-3 font-medium">{{ _("Stored in") }}</th>
+      <th class="py-1 pr-3 font-medium">{{ _("Team") }}</th>
+      <th class="py-1 pr-3 font-medium">{{ _("In the box") }}</th>
+      <th class="py-1 pr-3 font-medium">{{ _("Taken out") }}</th>
+    </tr>
+  </thead>
+  <tbody class="divide-y divide-gray-50">
+    {% for b in rows %}
+    <tr class="box-row">
+      <td class="py-1.5 pr-3 whitespace-nowrap"><a href="/bulk-sets/{{ b.id }}" class="font-mono font-semibold text-blue-600 hover:underline">{{ b.code }}</a></td>
+      <td class="py-1.5 pr-3 text-gray-700">{{ b.material }}</td>
+      <td class="py-1.5 pr-3 text-gray-600">{{ b.orientation or '—' }}</td>
+      <td class="py-1.5 pr-3 text-gray-600">{{ b.size or '—' }}</td>
+      <td class="py-1.5 pr-3 text-gray-600">{{ b.storage or '—' }}</td>
+      <td class="py-1.5 pr-3 text-gray-600">{{ b.team.name if b.team else '—' }}</td>
+      <td class="py-1.5 pr-3 text-gray-700 whitespace-nowrap"><span class="font-semibold">{{ in_box[b.id] }}</span> <span class="text-gray-400">{{ _("of {n}", n=b.initial_count if b.count_known else "?") }}</span></td>
+      <td class="py-1.5 pr-3 text-gray-600">{{ out[b.id] }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}

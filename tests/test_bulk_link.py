@@ -132,7 +132,7 @@ def test_where_the_set_is_stored_shows_on_its_pages_and_pieces(world):
     assert r.status_code == 303, r.text
     set_id = int(r.headers["location"].rsplit("/", 1)[1])
     assert get(BulkSet, set_id).storage == "Box A, sleeve 010"
-    assert "Box A, sleeve 010" in c.get("/bulk-sets/").text
+    assert "Box A, sleeve 010" in c.get("/substrates/").text
     assert "Box A, sleeve 010" in c.get(f"/bulk-sets/{set_id}").text
     c.post(f"/bulk-sets/{set_id}/take", data={"count": "1"})
     piece = pieces(get(BulkSet, set_id))[0]
@@ -220,7 +220,7 @@ def test_missing_pieces_are_not_in_the_box(world):
                                          "missing_count": "1", "team_id": str(team.id)})
     assert get(BulkSet, set_id).missing_count == 1
     assert "1 em falta" in c.get(f"/bulk-sets/{set_id}").text
-    assert "em falta" not in c.get("/bulk-sets/").text
+    assert "em falta" not in c.get("/substrates/").text
     doc = json.loads((settings.UPLOAD_DIR / "bulk-sets" / "MISS-1" / "bulk_set.json").read_text())
     assert doc["missing"] == 1 and doc["in_box"] == 4
     api = _api(_make_key(member))
@@ -250,7 +250,7 @@ def test_a_set_whose_count_is_not_known_shows_of_question_mark(world):
     assert r.status_code == 303, r.text
     set_id = int(r.headers["location"].rsplit("/", 1)[1])
     assert get(BulkSet, set_id).count_known is False
-    assert "de ?" in c.get("/bulk-sets/").text
+    assert "de ?" in c.get("/substrates/").text
     assert 'id="count-unknown"' in c.get(f"/bulk-sets/{set_id}").text
     # The checkbox ticked (hidden 0, then 1): known again
     c.post(f"/bulk-sets/{set_id}", data={"code": "UNK-1", "material": "Ga2O3", "initial_count": "2",
@@ -280,7 +280,7 @@ def test_a_bulk_sets_box_is_kept_in_a_place_from_the_list(world):
     assert r.status_code == 303, r.text
     set_id = int(r.headers["location"].rsplit("/", 1)[1])
     assert get(BulkSet, set_id).storage == "Office 6 › Box A, sleeve 010"
-    assert "Office 6 › Box A, sleeve 010" in c.get("/bulk-sets/").text
+    assert "Office 6 › Box A, sleeve 010" in c.get("/substrates/").text
     # the place can't go while the box is kept there; renamed, the set follows (and its file)
     listed = c.get("/manifestos/").text
     assert f'action="/manifestos/places/{box}/delete"' not in listed

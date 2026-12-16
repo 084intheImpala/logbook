@@ -45,7 +45,7 @@ STUDY_FORMAT = 5   # 2: references have an id; a note can be about one; 3: statu
 PROCEDURE_FILE_NAME = "procedure.json"
 PROCEDURE_FORMAT = 1
 BULK_SET_FILE_NAME = "bulk_set.json"   # in uploads/bulk-sets/<code>/, with the set's files
-BULK_SET_FORMAT = 4   # 2: storage (where the box is); 3: missing, count_known; 4: place (storage = place, then where in it)
+BULK_SET_FORMAT = 5   # 2: storage (where the box is); 3: missing, count_known; 4: place (storage = place, then where in it); 5: substrate (the library kind the box holds), sample_type of each piece
 
 # What changed since the last write: ("sample" | "step" | "analysis" | "study" |
 # "study_note", id); ("study_title", id) for a study whose own details changed
@@ -390,7 +390,8 @@ async def bulk_set_documents(db, set_ids: list[int] | None) -> list[tuple[BulkSe
         mine = pieces.get(s.id, [])
         out.append((s, {
             "format": BULK_SET_FORMAT, "written_at": datetime.now().replace(microsecond=0),
-            "id": s.id, "code": s.code, "material": s.material, "orientation": s.orientation,
+            "id": s.id, "code": s.code, "substrate": s.substrate.name if s.substrate else None,
+            "material": s.material, "orientation": s.orientation,
             "thickness_um": s.thickness_um, "polishing": s.polishing, "size": s.size, "supplier": s.supplier,
             "batch_no": s.batch_no, "storage": s.storage,
             "place": s.place.label if s.place else None, "storage_note": s.storage_note, "notes": s.notes, "received_on": s.received_on,
@@ -398,7 +399,7 @@ async def bulk_set_documents(db, set_ids: list[int] | None) -> list[tuple[BulkSe
             # In the box = initial_count − the pieces out (in_box false) − the missing ones
             "initial_count": s.initial_count, "count_known": s.count_known, "missing": s.missing_count,
             "in_box": max(s.initial_count - sum(not p.in_box for p in mine) - (s.missing_count or 0), 0),
-            "pieces": [{"code": p.code, "piece": p.bulk_piece_no, "in_box": p.in_box,
+            "pieces": [{"code": p.code, "piece": p.bulk_piece_no, "sample_type": p.sample_type, "in_box": p.in_box,
                         "owner": _person(p.owner), "owner_team": p.owner_team.name if p.owner_team else None,
                         "condition": p.condition} for p in mine],
             "files": [_attachment(a) for a in files.get(s.id, [])],
