@@ -17,7 +17,7 @@ PT = {
     "Back": "Voltar",
     "Already kept elsewhere:": "Já guardadas noutro sítio:",
     "in “{title}”, {storage}": "em “{title}”, {storage}",
-    "Move them here (the manifestos they leave will need printing again)":
+    "Move them here (any manifestos they leave will need printing again)":
         "Passá-las para aqui (os manifestos de onde saem terão de ser impressos de novo)",
     "Not saved on the Manifestos list": "Não guardado na lista de Manifestos",
     "Choose where these samples will be kept.": "Escolha onde vão ficar guardadas estas amostras.",
@@ -40,15 +40,24 @@ PT = {
     "{place} is still in use: move what is kept there first.": "{place} ainda está a ser usado: mude primeiro o que lá está guardado.",
     "Place {place} added.": "Sítio {place} adicionado.",
     "Place {place} deleted.": "Sítio {place} apagado.",
+    "Place renamed: {place}.": "Sítio com novo nome: {place}.",
     "A manifesto needs at least one sample.": "Um manifesto precisa de pelo menos uma amostra.",
     "{n} of these samples are already kept elsewhere: confirm to move them here.":
         "{n} destas amostras já estão guardadas noutro sítio: confirme para as passar para aqui.",
     # A saved one
     "All manifestos": "Todos os manifestos",
     "Change the samples": "Mudar as amostras",
-    "Samples were taken out of it or changed since it was printed: print it again.":
-        "Foram tiradas ou mudadas amostras desde que foi impresso: imprima-o de novo.",
-    "Edit the title or where it is kept": "Editar o título ou onde está guardado",
+    "Samples were added, taken out or moved since it was printed: print it again.":
+        "Foram acrescentadas, tiradas ou mudadas amostras desde que foi impresso: imprima-o de novo.",
+    "Its title changed since it was printed; the samples on the paper are still right.":
+        "O título mudou desde que foi impresso; as amostras no papel continuam certas.",
+    "Samples were added, taken out or moved since it was printed.":
+        "Foram acrescentadas, tiradas ou mudadas amostras desde que foi impresso.",
+    "Not printed yet.": "Ainda não impresso.",
+    "Paper": "Papel",
+    "changed since printed": "mudou desde que foi impresso",
+    "not printed yet": "ainda não impresso",
+    "up to date": "em dia",
     "Delete this manifesto? Its samples will no longer be filed anywhere.":
         "Apagar este manifesto? As suas amostras deixam de estar arquivadas em algum sítio.",
     "Delete manifesto": "Apagar manifesto",
@@ -58,7 +67,14 @@ PT = {
     "filed with manifesto “{title}”, {storage}": "arquivada com o manifesto “{title}”, {storage}",
     "In the box of bulk set {code}": "Na caixa do conjunto bulk {code}",
     "Not known": "Não se sabe",
-    "print a manifesto with it to record where it is kept": "imprima um manifesto com ela para registar onde está guardada",
+    "loose, no manifesto": "solta, sem manifesto",
+    "Change where it is kept": "Mudar onde está guardada",
+    "It will leave manifesto “{title}”, which will then need printing again.":
+        "Vai sair do manifesto “{title}”, que terá de ser impresso de novo.",
+    "Kept in {place}.": "Guardada em {place}.",
+    "Where it is kept: not known.": "Onde está guardada: não se sabe.",
+    "It left manifesto “{title}”, which needs printing again.": "Saiu do manifesto “{title}”, que tem de ser impresso de novo.",
+    "loose, in {storage}": "solta, em {storage}",
     # Activity log
     "Samples moved to another manifesto": "Amostras passadas para outro manifesto",
     "Manifesto deleted": "Manifesto apagado",

@@ -29,6 +29,7 @@
         <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Title") }}</th>
         <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Samples") }}</th>
         <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Printed") }}</th>
+        <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Paper") }}</th>
         <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("By") }}</th>
       </tr>
     </thead>
@@ -39,8 +40,8 @@
         <td class="px-4 py-2"><a href="/manifestos/{{ m.id }}" class="text-blue-600 hover:underline">{{ m.title }}</a>
           {% if m.notes %}<div class="text-xs text-gray-500">{{ m.notes }}</div>{% endif %}</td>
         <td class="px-4 py-2 text-gray-700">{{ counts.get(m.id, 0) }}</td>
-        <td class="px-4 py-2 text-gray-700">{{ m.printed_at.strftime('%Y-%m-%d') if m.printed_at else '—' }}
-          {% if m.outdated %}<span class="ml-1 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">{{ _("needs printing again") }}</span>{% endif %}</td>
+        <td class="px-4 py-2 text-gray-700">{{ m.printed_at.strftime('%Y-%m-%d') if m.printed_at else '—' }}</td>
+        <td class="px-4 py-2">{% include "manifestos/_status.html" %}</td>
         <td class="px-4 py-2 text-gray-500">{{ m.created_by.display_name if m.created_by else '—' }}</td>
       </tr>
       {% endfor %}
@@ -61,11 +62,20 @@
     {% for p in places %}
     <li class="flex items-center justify-between py-1.5 {{ 'pl-6 text-gray-600' if p.parent_id else 'font-medium text-gray-800' }}">
       <span>{% if p.parent_id %}› {% endif %}{{ p.name }}</span>
-      {% if p.id not in used_places %}
-      <form method="post" action="/manifestos/places/{{ p.id }}/delete">
-        <button class="text-xs text-red-600 hover:underline">{{ _("Delete") }}</button>
-      </form>
-      {% endif %}
+      <span class="flex items-center gap-3">
+        <details class="relative">
+          <summary class="text-xs text-blue-600 hover:underline cursor-pointer list-none">{{ _("Rename") }}</summary>
+          <form method="post" action="/manifestos/places/{{ p.id }}/edit" class="absolute right-0 z-10 mt-1 flex gap-1 bg-white border border-gray-200 rounded-lg shadow p-2">
+            <input type="text" name="name" value="{{ p.name }}" required class="border border-gray-300 rounded px-2 py-1 text-sm w-56">
+            <button class="text-xs bg-blue-600 text-white px-2 rounded">{{ _("Save") }}</button>
+          </form>
+        </details>
+        {% if p.id not in used_places %}
+        <form method="post" action="/manifestos/places/{{ p.id }}/delete">
+          <button class="text-xs text-red-600 hover:underline">{{ _("Delete") }}</button>
+        </form>
+        {% endif %}
+      </span>
     </li>
     {% endfor %}
   </ul>

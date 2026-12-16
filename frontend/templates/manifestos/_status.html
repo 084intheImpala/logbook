@@ -1,0 +1,13 @@
+{#- How a manifesto's paper compares with it (Manifesto.status), for `m` -#}
+{%- set st = m.status -%}
+{%- if st == "outdated" -%}
+<span class="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-300 rounded px-1.5 py-0.5"
+      title="{{ _("Samples were added, taken out or moved since it was printed.") }}">{{ _("needs printing again") }}</span>
+{%- elif st == "changed" -%}
+<span class="text-xs font-medium text-sky-800 bg-sky-50 border border-sky-200 rounded px-1.5 py-0.5"
+      title="{{ _("Its title changed since it was printed; the samples on the paper are still right.") }}">{{ _("changed since printed") }}</span>
+{%- elif st == "not_printed" -%}
+<span class="text-xs font-medium text-gray-600 bg-gray-50 border border-gray-200 rounded px-1.5 py-0.5">{{ _("not printed yet") }}</span>
+{%- else -%}
+<span class="text-xs text-green-700">{{ _("up to date") }}</span>
+{%- endif -%}

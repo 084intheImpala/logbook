@@ -24,7 +24,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.activity import log as log_activity
-from backend.models import (Analysis, Attachment, BulkSet, MembraneSource, ProcessStep, Project, Sample, StudySample,
+from backend.models import (Analysis, Attachment, BulkSet, MembraneSource, ProcessStep, Project, Sample, StoragePlace, StudySample,
                             Team, User)
 from backend.sample_ids import retired_codes
 
@@ -305,9 +305,14 @@ async def apply(db: AsyncSession, bulk_set: BulkSet, data: dict) -> BulkError | 
         if not bulk_set.count_known:
             bulk_set.missing_count = 0   # nothing to be missing from: the count is what was seen
     bulk_set.team_id = team.id if team else None
-    for key, size in (("orientation", 50), ("size", 100), ("supplier", 120), ("batch_no", 100), ("storage", 200)):
+    if "storage" in data and "storage_note" not in data:   # the API's older name for where in the place
+        data = {**data, "storage_note": data["storage"]}
+    for key, size in (("orientation", 50), ("size", 100), ("supplier", 120), ("batch_no", 100), ("storage_note", 200)):
         if key in data:
             setattr(bulk_set, key, str(data[key] or "").strip()[:size] or None)
+    if "place_id" in data:   # a place from the list (resolved by the caller), or "" for none
+        place = await db.get(StoragePlace, int(data["place_id"])) if str(data["place_id"] or "").isdigit() else None
+        bulk_set.place_id, bulk_set.place = (place.id, place) if place else (None, None)
     if "notes" in data:
         bulk_set.notes = str(data["notes"] or "").strip() or None
     if "thickness_um" in data:

@@ -4,7 +4,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend import bulk_sets
+from backend import manifestos, bulk_sets
 from backend.auth import can_view, in_owner_team, is_owner, load_sample, require_login
 from backend.database import get_db
 from backend.i18n import t
@@ -14,7 +14,7 @@ from backend.utils import chosen_files, save_upload
 
 router = APIRouter(prefix="/bulk-sets", tags=["bulk sets"])
 
-FIELDS = ("code", "material", "orientation", "thickness_um", "polishing", "size", "supplier", "batch_no", "storage", "notes",
+FIELDS = ("code", "material", "orientation", "thickness_um", "polishing", "size", "supplier", "batch_no", "storage_note", "notes",
           "initial_count", "missing_count", "count_known", "received_on", "team_id")
 
 
@@ -52,7 +52,7 @@ async def _page(request: Request, db: AsyncSession, user: User, bulk_set: BulkSe
     return templates.TemplateResponse("bulk_sets/form.html", {
         "request": request, "current_user": user, "bulk_set": bulk_set, "error": error,
         "attachments": await _attachments(db, bulk_set.id) if bulk_set and bulk_set.id else [],
-        "polishing": POLISHING, "teams": teams, "default_team": _default_team(teams, user),
+        "polishing": POLISHING, "teams": teams, "places": await manifestos.places(db), "default_team": _default_team(teams, user),
         "can_edit": bulk_set is None or not bulk_set.id or bulk_sets.can_edit(user, bulk_set),
         "can_use": bool(bulk_set and bulk_set.id and bulk_sets.can_use(user, bulk_set)),
         "out": out, "back": [p for p in pieces if p.in_box],
@@ -88,7 +88,10 @@ async def new_form(request: Request, db: AsyncSession = Depends(get_db), current
 
 async def _save(request: Request, db: AsyncSession, user: User, bulk_set: BulkSet, files) -> RedirectResponse | HTMLResponse:
     form = await request.form()
-    error = await bulk_sets.apply(db, bulk_set, {k: str(form.get(k, "")) for k in FIELDS})
+    data = {k: str(form.get(k, "")) for k in FIELDS}
+    place = await manifestos.chosen_place(db, form.get("place"), form.get("sub_place"))
+    data["place_id"] = str(place.id) if place else ""
+    error = await bulk_sets.apply(db, bulk_set, data)
     if error is not None:   # nothing was changed yet
         return await _page(request, db, user, bulk_set if bulk_set.id else None, t(request, error.text, **error.values),
                            status_code=400)

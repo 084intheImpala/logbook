@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "manifestos/_place.html" import place_fields with context %}
 {% block title %}{{ bulk_set.code if bulk_set else _("New bulk set") }} — Logbook{% endblock %}
 {% block content %}
 {% set input_cls = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-600" %}
@@ -180,8 +181,9 @@
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Stored in") }}</label>
-          <input name="storage" value="{{ v.storage or '' if v else '' }}" placeholder="{{ _("e.g. Box A, sleeve 010") }}" class="{{ input_cls }}">
-          <p class="text-xs text-gray-400 mt-1">{{ _("Where the pieces are kept, so they are easy to find.") }}</p>
+          <div id="set-place" class="flex flex-wrap gap-1 text-sm">{{ place_fields(places, v.place if v else none, required=False) }}</div>
+          <input name="storage_note" value="{{ v.storage_note or '' if v else '' }}" placeholder="{{ _("where in it, e.g. sleeve 010") }}" class="{{ input_cls }} mt-1">
+          <p class="text-xs text-gray-400 mt-1">{{ _("Where the pieces are kept, so they are easy to find. Places are listed on Catalogue → Manifestos.") }}</p>
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Received on") }}</label>

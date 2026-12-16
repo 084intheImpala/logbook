@@ -613,6 +613,7 @@ async def _page(request: Request, db: AsyncSession, sample_id: int, current_user
         "owner_user": (await db.get(User, sample.owner_id)) if sample.owner_id else None,
         **await _studies(db, current_user, sample, viewable),
         "manifesto": await manifestos.of_sample(db, sample.id),   # where it is kept
+        "places": await manifestos.places(db) if can_edit(current_user, sample) else [],
         "bookings": await bookings_of_sample(db, sample.id) if viewable else [], "now": datetime.now(),
         # A piece of a bulk set: where its membranes went, and whether this user may put it back in the box
         "membranes_given": await membranes.given(db, sample.id) if sample.sample_type == "bulk" else [],
