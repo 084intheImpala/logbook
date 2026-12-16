@@ -1572,7 +1572,7 @@ lists the routes; which scope each needs is in the AGENTS.md.
 | `POST /api/v1/samples/{id}/place` | where a loose sample is kept: `place` (id or label; empty: not known); a sample on a manifesto leaves it (`left_manifesto`) (samples write) |
 | `POST /api/v1/storage-places/{id}` | rename it: `name` (catalogue write) |
 | `POST /api/v1/storage-places/{id}/delete` | one nothing is kept in; 409 otherwise (catalogue write + delete) |
-| `GET /api/v1/manifestos` | the manifestos: title, `storage` (where kept, as a label), `place_id`, how many samples, `printed_at`, `status` (`not_printed`, `up_to_date`, `changed`: only the title, `outdated`: print it again) (catalogue) |
+| `GET /api/v1/manifestos` | the manifestos: title, `storage` (where kept, as a label), `place_id`, how many samples, `printed_at`, `status` (`not_printed`, `up_to_date`, `changed`: only the title, `outdated`: print it again); `place` (id or label): only those kept there or in its boxes (catalogue) |
 | `GET /api/v1/manifestos/{id}` | one, with its samples in order (`sample_list`; those you can't see only counted) (catalogue) |
 | `POST /api/v1/manifestos` | `samples` (ids, repeated, in order), `place` (needed: id or label, `>` for `›` is fine), `title`, `notes`, `printed` (its paper is printed already); samples in another manifesto: 409 listing them, unless `move` (catalogue write) |
 | `POST /api/v1/manifestos/{id}` | change what's sent; `samples` replaces the list; `printed` when printed again; a new title marks it `changed` (catalogue write) |
@@ -2014,7 +2014,8 @@ Manifestos tab: anyone can add a place, or a box or drawer in one (one level), r
 follow; short names such as initials keep the label short: *ASS + DME office › ASS desk*), and delete one
 nothing is kept in. Then
 **Save and print** saves it on the **Catalogue → Manifestos** list and opens the print
-dialog. The place isn't printed on the sheet: it is on the list and on each sample's page. A sample is kept in one place, so
+dialog. The place isn't printed on the sheet: it is on the list and on each sample's page. With manifestos in more than one
+place, **Kept in** above the list shows only those kept in one place (choosing a place takes in its boxes and drawers). A sample is kept in one place, so
 it is in one manifesto at most: if some of the ticked samples are already in another, the page
 warns, listing each with that manifesto and its place, and they move only when *Move them here* is
 ticked. The manifesto they leave is then marked **needs printing again** (on the list and its page),

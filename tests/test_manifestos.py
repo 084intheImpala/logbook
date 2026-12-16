@@ -231,3 +231,33 @@ def test_a_loose_sample_is_kept_in_a_place_without_a_manifesto(world):
     assert r.status_code == 200 and r.json() == {"sample": b.code, "place": "Office 9 › Drawer 9", "left_manifesto": mid}
     assert api.post(f"/api/v1/samples/{b.id}/place", data={"place": ""}).json()["place"] is None
     assert "Não se sabe" in client.get(f"/samples/{b.id}").text
+
+
+def test_the_list_is_filtered_by_place_with_its_boxes(world):
+    owner = world.user("mani9")
+    client = world.client(owner)
+    a, b, c = (world.sample(owner, label=f"filter {n}") for n in "abc")
+    lab = _place(world, "Filter lab")
+    shelf = _place(world, "Filter shelf", inside=lab)
+    attic = _place(world, "Filter attic")
+    in_lab = _new_id(client.post("/manifestos/save", data={"ids": [a.id], "title": "On the bench", "place": lab}))
+    on_shelf = _new_id(client.post("/manifestos/save", data={"ids": [b.id], "title": "On the shelf", "place": lab,
+                                                              "sub_place": shelf}))
+    upstairs = _new_id(client.post("/manifestos/save", data={"ids": [c.id], "title": "Upstairs", "place": attic}))
+
+    page = client.get("/manifestos/").text
+    assert 'id="place-filter"' in page and "Todos os sítios" in page
+    assert f'value="{shelf}"' in page and all(f"/manifestos/{m}\"" in page for m in (in_lab, on_shelf, upstairs))
+
+    page = client.get(f"/manifestos/?place={lab}").text   # the place takes in its boxes
+    assert f"/manifestos/{in_lab}\"" in page and f"/manifestos/{on_shelf}\"" in page
+    assert f"/manifestos/{upstairs}\"" not in page and f'value="{lab}" selected' in page
+    page = client.get(f"/manifestos/?place={shelf}").text
+    assert f"/manifestos/{on_shelf}\"" in page and f"/manifestos/{in_lab}\"" not in page
+    empty = _place(world, "Filter cellar")
+    assert "Não há manifestos guardados aí." in client.get(f"/manifestos/?place={empty}").text
+
+    api = _api(_make_key(owner))
+    listed = {m["id"] for m in api.get("/api/v1/manifestos", params={"place": "Filter lab"}).json()["manifestos"]}
+    assert listed == {in_lab, on_shelf}
+    assert api.get("/api/v1/manifestos", params={"place": "Nowhere"}).status_code == 404

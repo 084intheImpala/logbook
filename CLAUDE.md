@@ -92,7 +92,7 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   the manifesto is saved when printed ("Save and print" on the sheet, `/manifestos/save`) with its place (`StoragePlace`,
   a list with one level of boxes/drawers, two dropdowns `manifestos/_place.html`; `Manifesto.storage` is its label);
   a sample is in one manifesto at most (`elsewhere` warns, `move` to confirm), the one it leaves gets `outdated` (a new title only `changed`: `Manifesto.status`) (also on
-  sample delete). Sample page/printout "Kept in" row: missing/destroyed, manifesto storage, loose place
+  sample delete). The list filters by place (`?place=`, with its boxes: `manifestos.within`; API `place`). Sample page/printout "Kept in" row: missing/destroyed, manifesto storage, loose place
   (`Sample.place_id`, `POST /samples/{id}/place`, `manifestos.keep_loose`), bulk box, or not known.
   `sample.json` `manifesto`, `place` (FORMAT 15). API `/api/v1/manifestos` (catalogue). Migration 0042 revises 0041 (bulk-missing).
 - **Studies** (`routers/studies.py`, permissions and note order in `studies.py`, `models.Study*`): several samples
