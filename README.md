@@ -288,8 +288,12 @@ The **Substrates** tab of the **Catalogue** lists the **kinds** of substrate sam
 spec files (PDF or photos). Anyone can add one; whoever added it and admins can edit it. A substrate used by any
 sample, or with boxes, can't be deleted.
 
-Under each kind are its **boxes** (a table of them on the list, and on the kind's page; **+ Add box** on each kind):
-the pieces of that substrate the lab has, how many are left in each box and who took the others. A box (a "bulk
+Under each kind are its **boxes** (on the list, closed to begin with: ▸ or "*n* boxes · *m* pieces in them" opens a
+kind's, **Open all** / **Close all** do every kind; on the kind's page; **+ Add box** on each kind). The **filter** above
+the list keeps the kinds and boxes whose name, material, code, orientation, size, place, team, supplier or batch
+has every word typed (a one-letter word only as a word of its own: "box e" is *Box E*), opening the kinds whose
+boxes it found; **Only boxes with pieces in them** hides the empty ones. The boxes say which
+pieces of that substrate the lab has, how many are left in each box and who took the others. A box (a "bulk
 set" in the code, `models.BulkSet`, pages at `/bulk-sets/{id}`; the old `/bulk-sets/` list redirects to the
 Substrates tab) is e.g. a set of LiNbO₃ crystals cut into 40 pieces, a sealed bag of MgO substrates, or a box of
 wafers. Each box has the **substrate** of the library it holds, a **code**, typed as written on the box (e.g.
