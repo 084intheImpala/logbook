@@ -190,4 +190,8 @@ PT = {
         '"membranes_from": não há a amostra bulk {code} que possa ver (uma peça no ficheiro precisa do seu número "piece")',
     '"membranes_from" is only for an "{type}" step': '"membranes_from" é só para um passo "{type}"',
     'an "{type}" step needs "membranes_from": {example}': 'um passo "{type}" precisa de "membranes_from": {example}',
+    # POLISHING (models.py), as shown on a box sheet
+    "Single side": "Polida numa face",
+    "Double side": "Polida nas duas faces",
+    "Unpolished": "Não polida",
 }

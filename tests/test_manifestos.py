@@ -261,3 +261,60 @@ def test_the_list_is_filtered_by_place_with_its_boxes(world):
     listed = {m["id"] for m in api.get("/api/v1/manifestos", params={"place": "Filter lab"}).json()["manifestos"]}
     assert listed == {in_lab, on_shelf}
     assert api.get("/api/v1/manifestos", params={"place": "Nowhere"}).status_code == 404
+
+
+def test_a_place_has_a_box_sheet_of_what_is_kept_in_it(world):
+    """/manifestos/places/{id}: the bulk sets' boxes, manifestos and loose samples kept in a place and in each of its
+    boxes, a printed page per box; loose samples the viewer can't see are only counted."""
+    from backend.models import BulkSet
+
+    def bulk_set(world, team, n, **extra):   # codes of its own: test_bulk_sets' counter may be imported twice
+        async def make():
+            async with AsyncSessionLocal() as db:
+                s = BulkSet(code=f"BOXSHEET-{len(made) + 1}", material="LiNbO3", initial_count=n, team_id=team.id, **extra)
+                db.add(s)
+                await db.commit()
+                made.append(s)
+                return s
+        return run(make())
+    made = []
+    owner, other = world.user("boxer"), world.user("boxnosy")
+    client = world.client(owner)
+    office = _place(world, "Office B1")
+    box_a, box_b = _place(world, "Box A1", inside=office), _place(world, "Box B1", inside=office)
+    team = world.team("boxteam", members=[owner])
+    kept = bulk_set(world, team, n=6, place_id=box_a, storage_note="sleeve 010", polishing="single", size="5 × 5 mm")
+    unknown = bulk_set(world, team, n=1, place_id=box_a, count_known=False)
+    loose = world.sample(owner, label="loose one", place_id=box_b)
+    world.sample(other, place_id=box_b)   # personal: not this viewer's
+    filed = world.sample(owner)
+    _new_id(client.post("/manifestos/save", data={"ids": [filed.id], "title": "Filed in A", "place": office,
+                                                  "sub_place": box_a}))
+
+    page = client.get(f"/manifestos/places/{box_a}").text
+    assert kept.code in page and "sleeve 010" in page and "5 × 5 mm" in page
+    assert "Polida numa face" in page and "de 6" in page and unknown.code in page and "de ?" in page
+    assert "Filed in A" in page and loose.code not in page
+
+    # the office: its boxes, each a section (a page when printed), and links to each
+    page = client.get(f"/manifestos/places/{office}").text
+    assert page.count('class="place box"') == 2 and kept.code in page and loose.code in page and "loose one" in page
+    assert "E 1 que não pode ver." in page
+    assert f'href="/manifestos/places/{box_a}"' in page and f'href="/manifestos/places/{box_b}"' in page
+    # a box links back up; the list of places links to each sheet
+    assert f'href="/manifestos/places/{office}"' in client.get(f"/manifestos/places/{box_b}").text
+    assert f'href="/manifestos/places/{box_b}"' in client.get("/manifestos/").text
+    assert client.get("/manifestos/places/999999").status_code == 404
+
+
+def test_the_manifesto_controls_are_a_panel_beside_the_sheet(world):
+    owner = world.user("panel")
+    client = world.client(owner)
+    a = world.sample(owner)
+    desk = _place(world, "Desk P1")
+    mid = _new_id(client.post("/manifestos/save", data={"ids": [a.id], "title": "Panel", "place": desk}))
+    page = client.get(f"/manifestos/{mid}").text
+    # the controls and the sheet side by side in one layout (a bar on top in narrow windows)
+    layout = page.index('<div class="layout">')
+    assert layout < page.index('<div class="toolbar">') < page.index('<div class="sheet" id="sheet">')
+    assert 'grid-template-areas: "sheet panel"' in page

@@ -235,3 +235,34 @@ async def remove(db: AsyncSession, manifesto: Manifesto) -> None:
     await db.execute(delete(ManifestoSample).where(ManifestoSample.manifesto_id == manifesto.id))
     await db.delete(manifesto)
     await db.flush()
+
+
+async def contents(db: AsyncSession, user: User, place: StoragePlace) -> list[dict]:
+    """What is kept in a place, for its box sheet (/manifestos/places/{id}): a section for the place itself, then one
+    for each box / drawer in it (a box has none of its own). Each section: `place`, `sets` (the bulk sets' boxes kept
+    there, by code and note: `set`, `in_box`, `out` = its pieces that are samples, out of the box), `manifestos`
+    (with `count`) and `samples` (kept loose: those the viewer can see; `hidden` counts the others)."""
+    from backend import bulk_sets
+    from backend.auth import can_view
+    every = await places(db)
+    ids = [place.id] + [p.id for p in every if p.parent_id == place.id]
+    by_id = {p.id: p for p in every}
+    sections = {i: {"place": by_id.get(i, place), "sets": [], "manifestos": [], "samples": [], "hidden": 0} for i in ids}
+    piece_counts = await bulk_sets.counts(db)
+    for s in (await db.execute(select(BulkSet).where(BulkSet.place_id.in_(ids)))).scalars():
+        out = [p for p in await bulk_sets.pieces(db, s.id) if not p.in_box]
+        sections[s.place_id]["sets"].append({"set": s, "out": out,
+                                             "in_box": bulk_sets.in_box(s, piece_counts.get(s.id, {}).get("out", 0))})
+    manifesto_counts = await counts(db)
+    for m in (await db.execute(select(Manifesto).where(Manifesto.place_id.in_(ids)))).scalars():
+        sections[m.place_id]["manifestos"].append({"manifesto": m, "count": manifesto_counts.get(m.id, 0)})
+    for s in (await db.execute(select(Sample).where(Sample.place_id.in_(ids)))).scalars():
+        if can_view(user, s):
+            sections[s.place_id]["samples"].append(s)
+        else:
+            sections[s.place_id]["hidden"] += 1
+    for sec in sections.values():
+        sec["sets"].sort(key=lambda r: ((r["set"].storage_note or "").lower(), r["set"].code))
+        sec["manifestos"].sort(key=lambda r: r["manifesto"].title.lower())
+        sec["samples"].sort(key=lambda s: s.code or "")
+    return [sections[i] for i in ids]
