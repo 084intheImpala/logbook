@@ -38,7 +38,7 @@
       <tr class="hover:bg-gray-50">
         <td class="px-4 py-2 text-gray-700">{{ m.storage }}</td>
         <td class="px-4 py-2"><a href="/manifestos/{{ m.id }}" class="text-blue-600 hover:underline">{{ m.title }}</a>
-          {% if m.notes %}<div class="text-xs text-gray-500">{{ m.notes }}</div>{% endif %}</td>
+          {% if m.notes %}<div class="text-xs text-gray-500 whitespace-pre-line">{{ m.notes }}</div>{% endif %}</td>
         <td class="px-4 py-2 text-gray-700">{{ counts.get(m.id, 0) }}</td>
         <td class="px-4 py-2 text-gray-700">{{ m.printed_at.strftime('%Y-%m-%d') if m.printed_at else '—' }}</td>
         <td class="px-4 py-2">{% include "manifestos/_status.html" %}</td>

@@ -164,6 +164,10 @@ def test_the_title_and_place_are_edited_on_its_page(world):
     client.post(f"/manifestos/{mid}/edit", data={"title": "First name", "place": shelf, "notes": "top left"})
     assert "imprima-o de novo" not in client.get(f"/manifestos/{mid}").text
     assert "Shelf 7" in client.get(f"/samples/{a.id}").text
+    # the notes are a box of several lines, kept as typed
+    client.post(f"/manifestos/{mid}/edit", data={"title": "First name", "place": shelf, "notes": "top left\nsecond line"})
+    page = client.get(f"/manifestos/{mid}").text
+    assert '<textarea name="notes" rows="4">top left\nsecond line</textarea>' in page
     # a new title: changed, but the paper's samples are still right (no reprint needed)
     r = client.post(f"/manifestos/{mid}/edit", data={"title": "Better name", "place": shelf})
     assert r.status_code == 303

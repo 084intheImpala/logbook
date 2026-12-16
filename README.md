@@ -1946,7 +1946,7 @@ ticked. The manifesto they leave is then marked **needs printing again** (on the
 as its paper no longer says what is there; deleting a sample does the same. A saved manifesto's page
 (`/manifestos/{id}`) shows its sheet as the samples are now, with **Print / save as PDF** (printed
 again: no longer outdated), **Change the samples** (the sheet page again, saving into the same
-manifesto), its title, place and notes in the top bar to edit and **Save**. Each manifesto's paper is *up to date*,
+manifesto), its title, place and notes in the top bar to edit (a line each, the notes in a box of several lines) and **Save**. Each manifesto's paper is *up to date*,
 *changed since printed* (only its title changed: the samples on the paper are still right, no reprint
 needed), *needs printing again* (samples were added, taken out or moved) or *not printed yet*
 (`Manifesto.status`; a column on the list; the place and notes aren't printed), and **Delete manifesto** (whoever made it, or an admin; its
