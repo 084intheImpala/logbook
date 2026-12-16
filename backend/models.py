@@ -143,7 +143,10 @@ class BulkSet(Base):
     size: Mapped[str | None] = mapped_column(String(100))       # of each piece, e.g. 10 × 10 mm
     supplier: Mapped[str | None] = mapped_column(String(120))
     batch_no: Mapped[str | None] = mapped_column(String(100))
-    storage: Mapped[str | None] = mapped_column(String(200))    # where the box is, e.g. Box A, sleeve 010
+    # Where the box is: a place from the list (Catalogue → Manifestos, Places), and where in it (e.g. sleeve 010)
+    place_id: Mapped[int | None] = mapped_column(ForeignKey("storage_places.id", ondelete="RESTRICT"), index=True)
+    place: Mapped["StoragePlace | None"] = relationship("StoragePlace", lazy="selectin")
+    storage_note: Mapped[str | None] = mapped_column("storage", String(200))
     notes: Mapped[str | None] = mapped_column(Text)
     initial_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     # Delivered but not in the box and not in the logbook (lost, or taken without being recorded)
@@ -157,6 +160,12 @@ class BulkSet(Base):
 
     team: Mapped["Team | None"] = relationship("Team", lazy="selectin")
     created_by: Mapped["User | None"] = relationship("User", lazy="selectin")
+
+    @property
+    def storage(self) -> str | None:
+        """Where the box is, as shown: the place's label, then where in it ("Marco Peres' office › Box A, sleeve 010")."""
+        parts = [p for p in ((self.place.label if self.place else None), self.storage_note) if p]
+        return ", ".join(parts) or None
 
 
 class Manifesto(Base):
@@ -172,11 +181,20 @@ class Manifesto(Base):
     notes: Mapped[str | None] = mapped_column(Text)
     printed_at: Mapped[datetime | None] = mapped_column(DateTime)
     outdated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    # its title changed since it was printed: the paper's samples are still right, only the heading differs
+    changed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     created_by: Mapped["User | None"] = relationship("User", lazy="selectin")
     place: Mapped["StoragePlace"] = relationship("StoragePlace", lazy="selectin")
+
+    @property
+    def status(self) -> str:
+        """not_printed, outdated (the samples changed: print it again), changed (only its title), or up_to_date."""
+        if self.printed_at is None:
+            return "not_printed"
+        return "outdated" if self.outdated else "changed" if self.changed else "up_to_date"
 
     @property
     def storage(self) -> str:
@@ -280,6 +298,9 @@ class Sample(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     bulk_set: Mapped["BulkSet | None"] = relationship("BulkSet", lazy="selectin")
+    # Where it is kept when it isn't filed with a manifesto (a manifesto's place comes first): a loose sample
+    place_id: Mapped[int | None] = mapped_column(ForeignKey("storage_places.id", ondelete="RESTRICT"), index=True)
+    place: Mapped["StoragePlace | None"] = relationship("StoragePlace", lazy="selectin")
     owner: Mapped["User | None"] = relationship(
         "User", back_populates="samples", foreign_keys=[owner_id], lazy="selectin")
     requested_by: Mapped["User | None"] = relationship("User", foreign_keys=[requested_by_id], lazy="selectin")

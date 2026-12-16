@@ -7,11 +7,11 @@ Before that happens the page warns (`elsewhere`) and asks to confirm.
 """
 from datetime import datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend import activity
-from backend.models import Manifesto, ManifestoSample, Sample, StoragePlace, User
+from backend.models import BulkSet, Manifesto, ManifestoSample, Sample, StoragePlace, User
 
 
 class Problem(Exception):
@@ -45,15 +45,19 @@ async def of_sample(db: AsyncSession, sample_id: int) -> Manifesto | None:
 
 
 async def elsewhere(db: AsyncSession, ids: list[int], manifesto_id: int | None = None) -> list[dict]:
-    """The samples among `ids` already filed in another manifesto than `manifesto_id`: [{sample, manifesto}],
-    in the order of `ids`."""
+    """The samples among `ids` already kept elsewhere: filed in another manifesto than `manifesto_id`, or kept
+    loose in a place: [{sample, manifesto (None if loose), place}], in the order of `ids`."""
     if not ids:
         return []
     query = (select(Sample, Manifesto).join(ManifestoSample, ManifestoSample.sample_id == Sample.id)
              .join(Manifesto, Manifesto.id == ManifestoSample.manifesto_id).where(Sample.id.in_(ids)))
     if manifesto_id:
         query = query.where(Manifesto.id != manifesto_id)
-    found = {s.id: {"sample": s, "manifesto": m} for s, m in (await db.execute(query)).all()}
+    found = {s.id: {"sample": s, "manifesto": m, "place": m.place} for s, m in (await db.execute(query)).all()}
+    filed = set((await db.execute(select(ManifestoSample.sample_id).where(ManifestoSample.sample_id.in_(ids)))).scalars())
+    for s in (await db.execute(select(Sample).where(Sample.id.in_(ids), Sample.place_id.is_not(None)))).scalars():
+        if s.id not in filed:
+            found[s.id] = {"sample": s, "manifesto": None, "place": s.place}
     return [found[i] for i in ids if i in found]
 
 
@@ -111,9 +115,48 @@ async def add_place(db: AsyncSession, name: str, parent_id: int | None = None) -
     return place
 
 
+def retitle(manifesto: Manifesto, title: str) -> None:
+    """A new title. Once printed, it is marked changed (not outdated: the samples on its paper are still right)."""
+    title = (title or "").strip()[:200]
+    if title and title != manifesto.title:
+        manifesto.title = title
+        if manifesto.printed_at:
+            manifesto.changed = True
+
+
+async def keep_loose(db: AsyncSession, user: User, sample: Sample, place: StoragePlace | None) -> Manifesto | None:
+    """Keep the sample loose in `place` (None: not known). Filed with a manifesto, it leaves it (that one then
+    needs printing again), which is returned."""
+    left = await of_sample(db, sample.id)
+    if left is not None and place is not None:
+        await db.execute(delete(ManifestoSample).where(ManifestoSample.sample_id == sample.id))
+        left.outdated = True
+        activity.log(db, user, "manifesto_moved", sample.code or f"#{sample.id}",
+                     detail=f"“{left.title}” ({left.storage}) → {place.label}")
+    sample.place_id, sample.place = (place.id, place) if place else (None, None)
+    await db.flush()
+    return left if place is not None else None
+
+
+async def rename_place(db: AsyncSession, place: StoragePlace, name: str) -> None:
+    """A new name for a place (its manifestos, and their samples' pages, follow)."""
+    name = " ".join((name or "").split())[:120]
+    if not name:
+        raise Problem("Give the place a name.")
+    same_level = (await db.execute(select(StoragePlace).where(
+        StoragePlace.parent_id.is_(None) if place.parent_id is None else StoragePlace.parent_id == place.parent_id,
+        StoragePlace.id != place.id))).scalars()
+    if any(p.name.lower() == name.lower() for p in same_level):
+        raise Problem("There is already a place called {name} there.", name=name)
+    place.name = name
+    await db.flush()
+
+
 async def remove_place(db: AsyncSession, place: StoragePlace) -> None:
     """Delete a place nothing is kept in (no manifesto, no box in it)."""
     used = (await db.execute(select(func.count()).select_from(Manifesto).where(Manifesto.place_id == place.id))).scalar()
+    used += (await db.execute(select(func.count()).select_from(Sample).where(Sample.place_id == place.id))).scalar()
+    used += (await db.execute(select(func.count()).select_from(BulkSet).where(BulkSet.place_id == place.id))).scalar()
     inner = (await db.execute(select(func.count()).select_from(StoragePlace).where(StoragePlace.parent_id == place.id))).scalar()
     if used or inner:
         raise Problem("{place} is still in use: move what is kept there first.", place=place.label)
@@ -154,7 +197,10 @@ async def save(db: AsyncSession, user: User, ids: list[int], title: str, place: 
         manifesto.outdated = True   # its paper no longer matches (printed again below if `printed`)
     moved_from: dict[int, list[str]] = {}
     for o in others:
-        moved_from.setdefault(o["manifesto"].id, []).append(o["sample"].code or f"#{o['sample'].id}")
+        if o["manifesto"] is not None:
+            moved_from.setdefault(o["manifesto"].id, []).append(o["sample"].code or f"#{o['sample'].id}")
+    # filed with this manifesto, a sample is kept where it is: no place of its own
+    await db.execute(update(Sample).where(Sample.id.in_(ids)).values(place_id=None))
     await db.execute(delete(ManifestoSample).where(ManifestoSample.sample_id.in_(ids)))
     await db.execute(delete(ManifestoSample).where(ManifestoSample.manifesto_id == manifesto.id))
     await db.flush()
@@ -167,7 +213,7 @@ async def save(db: AsyncSession, user: User, ids: list[int], title: str, place: 
                      detail=f"“{other.title}” ({other.storage}) → “{manifesto.title}” ({manifesto.storage})")
     if printed:
         manifesto.printed_at = datetime.now().replace(microsecond=0)
-        manifesto.outdated = False
+        manifesto.outdated = manifesto.changed = False
     await db.flush()
     return manifesto
 
@@ -175,7 +221,7 @@ async def save(db: AsyncSession, user: User, ids: list[int], title: str, place: 
 async def printed(db: AsyncSession, manifesto: Manifesto) -> None:
     """It was printed again: its paper says what is in it."""
     manifesto.printed_at = datetime.now().replace(microsecond=0)
-    manifesto.outdated = False
+    manifesto.outdated = manifesto.changed = False
     await db.flush()
 
 

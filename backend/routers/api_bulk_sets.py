@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend import bulk_sets, membranes
+from backend import manifestos, bulk_sets, membranes
 from backend.api_keys import forbid, require_api_key, scope
 from backend.auth import in_owner_team, is_owner
 from backend.choices import LOCATION_LIST, remember
@@ -45,6 +45,7 @@ async def list_sets(db: AsyncSession = Depends(get_db), user: User = Depends(sco
     sets = (await db.execute(select(BulkSet).order_by(BulkSet.code))).scalars().all()
     return {"bulk_sets": [{
         "id": s.id, "code": s.code, "material": s.material, "orientation": s.orientation, "size": s.size, "storage": s.storage,
+        "place": s.place.label if s.place else None, "storage_note": s.storage_note,
         "team": s.team.name if s.team else None, "initial_count": s.initial_count, "count_known": s.count_known, "missing": s.missing_count,
         "in_box": bulk_sets.in_box(s, counts.get(s.id, {}).get("out", 0)),
         "url": f"{_base()}/bulk-sets/{s.id}"} for s in sets]}
@@ -56,9 +57,16 @@ async def get_set(set_id: int, db: AsyncSession = Depends(get_db), user: User = 
     return await _record(db, await bulk_set_routes.get_set(db, set_id))
 
 
-async def _fields(request: Request) -> dict:
+async def _fields(request: Request, db: AsyncSession) -> dict:
     form = await request.form()
-    return {k: str(form[k]) for k in bulk_set_routes.FIELDS if k in form and k != "team_id"}
+    data = {k: str(form[k]) for k in (*bulk_set_routes.FIELDS, "storage") if k in form and k != "team_id"}
+    if "place" in form:   # id or label ("Marco Peres' office › Box A"); empty: none
+        ref = str(form["place"]).strip()
+        place = await manifestos.find_place(db, ref) if ref else None
+        if ref and place is None:
+            raise HTTPException(status_code=404, detail=f"No place {ref}")
+        data["place_id"] = str(place.id) if place else ""
+    return data
 
 
 async def _team(db: AsyncSession, ref: str | None, data: dict) -> None:
@@ -78,9 +86,10 @@ async def create_set(request: Request, team: str | None = Form(None), files: lis
                      db: AsyncSession = Depends(get_db), user: User = Depends(scope("catalogue", "write"))):
     """A new bulk set: `code` (as on the box; its pieces are <code>-1, -2…), `material`, `initial_count`
     (pieces it came with), `team` (name or id: the box is theirs), and optionally `orientation`,
-    `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `storage` (where the box is, e.g. "Box A, sleeve 010"), `missing_count` (delivered but not in the box nor
+    `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `place` (where the box is: a place from the list, id or label, e.g. "Marco Peres' office › Box A"),
+    `storage_note` (where in it, e.g. "sleeve 010"; `storage` is taken as this too), `missing_count` (delivered but not in the box nor
     in the logbook), `count_known` (false: how many it came with isn't known, shown "of ?"), `received_on` (YYYY-MM-DD), `notes`, `files`."""
-    data = await _fields(request)
+    data = await _fields(request, db)
     await _team(db, team, data)
     bulk_set = BulkSet(created_by_id=user.id)
     if (error := await bulk_sets.apply(db, bulk_set, data)) is not None:
@@ -101,7 +110,7 @@ async def edit_set(request: Request, set_id: int, team: str | None = Form(None),
     bulk_set = await bulk_set_routes.get_set(db, set_id)
     if not bulk_sets.can_edit(user, bulk_set):
         forbid("Only the set's team, whoever added it, or an admin can change it.")
-    data = await _fields(request)
+    data = await _fields(request, db)
     await _team(db, team, data)
     if (error := await bulk_sets.apply(db, bulk_set, data)) is not None:
         raise _error(error)

@@ -154,8 +154,9 @@ PT = {
     "Missing pieces: from 0 to {n} (the pieces it came with, less those in the logbook).": "Peças em falta: de 0 a {n} (as peças com que veio, menos as que estão no logbook).",
     "linked": "ligada",
     "Stored in": "Guardado em",
-    "e.g. Box A, sleeve 010": "p. ex. Caixa A, bolsa 010",
-    "Where the pieces are kept, so they are easy to find.": "Onde as peças estão guardadas, para serem fáceis de encontrar.",
+    "where in it, e.g. sleeve 010": "onde, lá dentro, p. ex. bolsa 010",
+    "Where the pieces are kept, so they are easy to find. Places are listed on Catalogue → Manifestos.":
+        "Onde as peças estão guardadas, para serem fáceis de encontrar. Os sítios estão em Catálogo → Manifestos.",
     "The set is stored in: {place}": "O conjunto está guardado em: {place}",
     "Unlink": "Desligar",
     "Unlink {sample} from this set? The sample stays as it is.": "Desligar {sample} deste conjunto? A amostra fica como está.",

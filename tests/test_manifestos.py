@@ -49,7 +49,8 @@ def test_printing_saves_it_with_where_the_samples_are_kept(world):
 
     mid = _new_id(client.post("/manifestos/save", data={"ids": [b.id, a.id], "title": "Box 1", "place": office, "sub_place": drawer}))
     page = client.get(f"/manifestos/{mid}?print=1").text
-    assert "window.print()" in page and "Office 1 › Drawer 2" in page and "Box 1" in page
+    assert "window.print()" in page and "Box 1" in page
+    assert "sheet-storage" not in page   # the place isn't printed on the sheet
     assert f"/manifestos/{mid}/print" in page and "Mudar as amostras" in page
     listing = client.get("/manifestos/").text
     assert "Office 1 › Drawer 2" in listing and f"/manifestos/{mid}" in listing and ">2<" in listing
@@ -88,6 +89,7 @@ def test_samples_kept_elsewhere_warn_then_move_and_the_old_one_needs_reprinting(
     old = client.get(f"/manifestos/{first}").text
     assert "imprima-o de novo" in old
     assert "tem de ser impresso de novo" in client.get("/manifestos/").text
+    assert "em dia" in client.get("/manifestos/").text   # the new one
     client.post(f"/manifestos/{first}/print")
     assert "imprima-o de novo" not in client.get(f"/manifestos/{first}").text
 
@@ -135,6 +137,9 @@ def test_the_api_lists_creates_and_refuses_to_move_without_saying_so(world):
     assert listed[first["id"]]["outdated"] is True and listed[first["id"]]["samples"] == 0
     r = api.post(f"/api/v1/manifestos/{first['id']}", data={"place": "Lab 9"})
     assert r.status_code == 200 and r.json()["storage"] == "Lab 9"
+    api.post(f"/api/v1/manifestos/{first['id']}", data={"printed": "true", "samples": [b.id], "move": "true"})
+    r = api.post(f"/api/v1/manifestos/{first['id']}", data={"title": "Paper two"})
+    assert r.json()["title"] == "Paper two" and r.json()["status"] == "changed" and r.json()["outdated"] is False
     assert api.post(f"/api/v1/manifestos/{first['id']}/delete").status_code == 200
 
 
@@ -142,3 +147,83 @@ async def _chosen(place_id, sub_id):
     from backend import manifestos
     async with AsyncSessionLocal() as db:
         return (await manifestos.chosen_place(db, place_id, sub_id)).id
+
+
+def test_the_title_and_place_are_edited_on_its_page(world):
+    owner = world.user("mani7")
+    client = world.client(owner)
+    a = world.sample(owner)
+    desk, shelf = _place(world, "Desk 7"), _place(world, "Shelf 7")
+    mid = _new_id(client.post("/manifestos/save", data={"ids": [a.id], "title": "First name", "place": desk}))
+    page = client.get(f"/manifestos/{mid}").text
+    form = page[page.index('id="manifesto-details"'):]
+    assert f'action="/manifestos/{mid}/edit"' in form and 'name="title" id="sleeve-title" value="First name"' in form
+    assert "<details" not in page
+
+    # notes or the place (not printed): the paper still matches
+    client.post(f"/manifestos/{mid}/edit", data={"title": "First name", "place": shelf, "notes": "top left"})
+    assert "imprima-o de novo" not in client.get(f"/manifestos/{mid}").text
+    assert "Shelf 7" in client.get(f"/samples/{a.id}").text
+    # a new title: changed, but the paper's samples are still right (no reprint needed)
+    r = client.post(f"/manifestos/{mid}/edit", data={"title": "Better name", "place": shelf})
+    assert r.status_code == 303
+    page = client.get(f"/manifestos/{mid}").text
+    assert "Better name" in page and "O título mudou" in page and "imprima-o de novo" not in page
+    assert "mudou desde que foi impresso" in client.get("/manifestos/").text
+    client.post(f"/manifestos/{mid}/print")
+    assert "O título mudou" not in client.get(f"/manifestos/{mid}").text
+    assert "Better name" in client.get("/manifestos/").text
+
+
+def test_a_place_is_renamed_and_its_manifestos_follow(world):
+    owner = world.user("mani8")
+    client = world.client(owner)
+    a = world.sample(owner)
+    office = _place(world, "A very long office name 8")
+    desk = _place(world, "Somebody's desk 8", inside=office)
+    _place(world, "Taken 8")
+    mid = _new_id(client.post("/manifestos/save", data={"ids": [a.id], "title": "T8", "place": office, "sub_place": desk}))
+    assert f"/manifestos/places/{office}/edit" in client.get("/manifestos/").text
+    client.post(f"/manifestos/places/{office}/edit", data={"name": "XY office"})
+    client.post(f"/manifestos/places/{desk}/edit", data={"name": "XY desk"})
+    assert "XY office › XY desk" in client.get(f"/samples/{a.id}").text
+    client.post(f"/manifestos/places/{office}/edit", data={"name": "taken 8"})   # another place's name
+    assert "XY office › XY desk" in client.get("/manifestos/").text
+    api = _api(_make_key(owner))
+    r = api.post(f"/api/v1/storage-places/{desk}", data={"name": "XY drawer"})
+    assert r.status_code == 200 and r.json()["label"] == "XY office › XY drawer"
+
+
+def test_a_loose_sample_is_kept_in_a_place_without_a_manifesto(world):
+    owner, other = world.user("mani9"), world.user("mani10")
+    client = world.client(owner)
+    a, b = world.sample(owner), world.sample(owner)
+    office = _place(world, "Office 9")
+    drawer = _place(world, "Drawer 9", inside=office)
+
+    page = client.get(f"/samples/{a.id}").text
+    assert f'action="/samples/{a.id}/place"' in page and "Não se sabe" in page
+    assert world.client(other).post(f"/samples/{a.id}/place", data={"place": office}).status_code == 403
+    r = client.post(f"/samples/{a.id}/place", data={"place": office, "sub_place": drawer})
+    assert r.status_code == 303
+    kept = client.get(f"/samples/{a.id}").text
+    kept = kept[kept.index('id="kept-in"'):][:600]
+    assert "Office 9 › Drawer 9" in kept and "solta, sem manifesto" in kept
+    assert client.post(f"/manifestos/places/{drawer}/delete").status_code == 303   # in use: stays
+    assert "Office 9 › Drawer 9" in client.get(f"/samples/{a.id}").text
+
+    # filing it with a manifesto warns (it's kept loose elsewhere) and then clears its own place
+    sheet = client.get(f"/samples/sleeve?ids={a.id}&ids={b.id}").text
+    assert "solta, em Office 9 › Drawer 9" in sheet
+    mid = _new_id(client.post("/manifestos/save", data={"ids": [a.id, b.id], "title": "M9", "place": office, "move": "1"}))
+    kept = client.get(f"/samples/{a.id}").text
+    assert "manifesto “M9”" in kept and "solta, sem manifesto" not in kept
+
+    # kept loose again: it leaves the manifesto, which needs printing again
+    client.post(f"/samples/{a.id}/place", data={"place": office, "sub_place": drawer})
+    assert "imprima-o de novo" in client.get(f"/manifestos/{mid}").text
+    api = _api(_make_key(owner))
+    r = api.post(f"/api/v1/samples/{b.id}/place", data={"place": "Office 9 > Drawer 9"})
+    assert r.status_code == 200 and r.json() == {"sample": b.code, "place": "Office 9 › Drawer 9", "left_manifesto": mid}
+    assert api.post(f"/api/v1/samples/{b.id}/place", data={"place": ""}).json()["place"] is None
+    assert "Não se sabe" in client.get(f"/samples/{b.id}").text
