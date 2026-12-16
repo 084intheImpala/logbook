@@ -13,9 +13,10 @@
       <th class="py-1 pr-3 font-medium">{{ _("Taken out") }}</th>
     </tr>
   </thead>
-  <tbody class="divide-y divide-gray-50">
+  <tbody>
     {% for b in rows %}
-    <tr class="box-row">
+    <tr class="box-row border-t border-gray-100" data-in-box="{{ in_box[b.id] }}"
+        data-text="{{ [b.code, b.material, b.orientation, b.size, b.storage, b.team.name if b.team else '', b.supplier, b.batch_no]|select|join(' ')|lower }}">
       <td class="py-1.5 pr-3 whitespace-nowrap"><a href="/bulk-sets/{{ b.id }}" class="font-mono font-semibold text-blue-600 hover:underline">{{ b.code }}</a></td>
       <td class="py-1.5 pr-3 text-gray-700">{{ b.material }}</td>
       <td class="py-1.5 pr-3 text-gray-600">{{ b.orientation or '—' }}</td>
