@@ -1,5 +1,7 @@
 """Catalogue → Manifestos: printed sheets of samples filed together, and where each is kept (backend/manifestos.py).
 A manifesto is made on the sheet page (routers/sleeve.py) and saved when printed."""
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
@@ -9,7 +11,7 @@ from backend import activity, manifestos
 from backend.auth import load_sample, require_login
 from backend.database import get_db
 from backend.i18n import t
-from backend.models import BulkSet, Manifesto, Sample, StoragePlace, User
+from backend.models import POLISHING, BulkSet, Manifesto, Sample, StoragePlace, User
 from backend.routers import sleeve
 from backend.templating import templates
 
@@ -128,6 +130,22 @@ async def add_place(request: Request, name: str = Form(""), parent_id: str = For
     await db.commit()
     request.session["flash"] = t(request, "Place {place} added.", place=label)
     return RedirectResponse("/manifestos/#places", status_code=303)
+
+
+@router.get("/places/{place_id}", response_class=HTMLResponse)
+async def place_sheet(request: Request, place_id: int, db: AsyncSession = Depends(get_db),
+                      current_user: User = Depends(require_login)):
+    """The box sheet of a place: what is kept in it (bulk sets' boxes with their pieces, manifestos, loose samples),
+    and in each of its boxes / drawers, each on its own printed page. Printed by the browser, not saved."""
+    place = await db.get(StoragePlace, place_id)
+    if place is None:
+        raise HTTPException(status_code=404, detail="Place not found")
+    sections = await manifestos.contents(db, current_user, place)
+    return templates.TemplateResponse("manifestos/place_sheet.html", {
+        "request": request, "current_user": current_user, "place": place, "sections": sections,
+        "boxes": [s["place"] for s in sections[1:]], "parent": place.parent, "polishing": POLISHING,
+        "printed_at": datetime.now(),
+    })
 
 
 @router.post("/places/{place_id}/edit")

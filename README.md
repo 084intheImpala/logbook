@@ -2040,12 +2040,20 @@ ticked. The manifesto they leave is then marked **needs printing again** (on the
 as its paper no longer says what is there; deleting a sample does the same. A saved manifesto's page
 (`/manifestos/{id}`) shows its sheet as the samples are now, with **Print / save as PDF** (printed
 again: no longer outdated), **Change the samples** (the sheet page again, saving into the same
-manifesto), its title, place and notes in the top bar to edit (a line each, the notes in a box of several lines) and **Save**. Each manifesto's paper is *up to date*,
+manifesto), its title, place and notes to edit (in a panel to the right of the sheet, sticking as it scrolls; a bar on top in a narrow window) (a line each, the notes in a box of several lines) and **Save**. Each manifesto's paper is *up to date*,
 *changed since printed* (only its title changed: the samples on the paper are still right, no reprint
 needed), *needs printing again* (samples were added, taken out or moved) or *not printed yet*
 (`Manifesto.status`; a column on the list; the place and notes aren't printed), and **Delete manifesto** (whoever made it, or an admin; its
 samples are then filed nowhere). Printing without saving (the browser's own Print) adds *Not saved on
 the Manifestos list* to the paper.
+
+**Box sheet of a place.** **Box sheet**, next to each place in the Places section, opens a printable
+page (`/manifestos/places/{id}`, `manifestos.contents`, `manifestos/place_sheet.html`) of what is kept there: the
+boxes of substrates (code, substrate and material, orientation, thickness, polishing, size, where in it, pieces in the box *of*
+delivered, the pieces taken out), the manifestos filed there (with how many samples) and loose samples (those you
+can't see only counted). A place with boxes or drawers lists each in a section of its own, printed on a page of
+its own (to put one in each box: e.g. *Marco Peres' office* prints Box A–D); the side panel links to each box, and a
+box back to its place. It isn't saved: print it again when what is in the box changes.
 
 **Where a sample is kept.** Every sample page has a **Kept in** row (also on the printable record):
 *Missing* / *Destroyed* if so marked; else its manifesto's place, with a link to it; else the place it is

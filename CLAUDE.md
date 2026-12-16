@@ -98,6 +98,8 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   a sample is in one manifesto at most (`elsewhere` warns, `move` to confirm), the one it leaves gets `outdated` (a new title only `changed`: `Manifesto.status`) (also on
   sample delete). The list filters by place (`?place=`, with its boxes: `manifestos.within`; API `place`). Sample page/printout "Kept in" row: missing/destroyed, manifesto storage, loose place
   (`Sample.place_id`, `POST /samples/{id}/place`, `manifestos.keep_loose`), bulk box, or not known.
+  Box sheet of a place (`/manifestos/places/{id}`, `manifestos.contents`, `manifestos/place_sheet.html`): bulk sets' boxes,
+  manifestos and loose samples kept there, a printed page per box. Sheet controls are a side panel (`.layout` in `sleeve.html`).
   `sample.json` `manifesto`, `place` (FORMAT 15). API `/api/v1/manifestos` (catalogue). Migration 0042 revises 0041 (bulk-missing).
 - **Studies** (`routers/studies.py`, permissions and note order in `studies.py`, `models.Study*`): several samples
   (only ones the user can see; listed per viewer), references (DOI looked up at doi.org by `doi.py`, stubbed in

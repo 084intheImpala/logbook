@@ -235,4 +235,9 @@ PT = {
     "No boxes of it yet. Add one to keep count of the pieces in it.":
         "Ainda não há caixas dele. Adicione uma para saber quantas peças restam.",
     "Can't delete '{name}': it has boxes.": "Não é possível apagar '{name}': tem caixas.",
+    # POLISHING (models.py), as shown on a box sheet
+    "Single side": "Polida numa face",
+    "Double side": "Polida nas duas faces",
+    "Unpolished": "Não polida",
+    "Boxes of substrates": "Caixas de substratos",
 }
