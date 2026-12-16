@@ -14,9 +14,9 @@ from backend.utils import public_url
 
 
 def _routers():
-    from backend.routers import api, api_bulk_sets, api_catalogue, api_entries, api_files, api_people, api_samples
+    from backend.routers import api, api_bulk_sets, api_catalogue, api_manifestos, api_entries, api_files, api_people, api_samples
     return (api.router, api_entries.router, api_samples.router, api_files.router, api_catalogue.router,
-            api_bulk_sets.router, api_people.router)
+            api_bulk_sets.router, api_manifestos.router, api_people.router)
 
 
 def routes() -> list[tuple[str, str, tuple, str]]:

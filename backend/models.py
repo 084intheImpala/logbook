@@ -159,6 +159,58 @@ class BulkSet(Base):
     created_by: Mapped["User | None"] = relationship("User", lazy="selectin")
 
 
+class Manifesto(Base):
+    """A printed manifesto (Catalogue → Manifestos, backend/manifestos.py): the samples filed together in one
+    sleeve, box or bag, and where it is kept. Saved when it is printed. A sample is in one manifesto at
+    most (it is kept in one place): filed in another, it leaves this one, which is then `outdated`
+    (its paper no longer says what is there) until printed again."""
+    __tablename__ = "manifestos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    place_id: Mapped[int] = mapped_column(ForeignKey("storage_places.id", ondelete="RESTRICT"), index=True)
+    notes: Mapped[str | None] = mapped_column(Text)
+    printed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    outdated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    created_by: Mapped["User | None"] = relationship("User", lazy="selectin")
+    place: Mapped["StoragePlace"] = relationship("StoragePlace", lazy="selectin")
+
+    @property
+    def storage(self) -> str:
+        """Where it is kept, in words: "Marco Peres' office › Box A"."""
+        return self.place.label if self.place else ""
+
+
+class StoragePlace(Base):
+    """A place samples are kept in (Catalogue → Manifestos, Places), chosen from a list so each place is written
+    one way: a room, desk or cupboard, or a box / drawer inside one (`parent`, one level)."""
+    __tablename__ = "storage_places"
+    __table_args__ = (UniqueConstraint("parent_id", "name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("storage_places.id", ondelete="RESTRICT"), index=True)
+
+    parent: Mapped["StoragePlace | None"] = relationship("StoragePlace", remote_side="StoragePlace.id", lazy="joined", join_depth=1)
+
+    @property
+    def label(self) -> str:
+        return f"{self.parent.name} › {self.name}" if self.parent else self.name
+
+
+class ManifestoSample(Base):
+    """A sample filed with a manifesto, in the manifesto's order. Unique per sample: one place at a time."""
+    __tablename__ = "manifesto_samples"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    manifesto_id: Mapped[int] = mapped_column(ForeignKey("manifestos.id", ondelete="CASCADE"), index=True)
+    sample_id: Mapped[int] = mapped_column(ForeignKey("samples.id", ondelete="CASCADE"), unique=True)
+    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
 class Project(Base):
     """A collaboration project with a university or research centre that sends
     us samples (one institution can have several), or a commercial supplier we

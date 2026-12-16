@@ -51,6 +51,8 @@ ACTIONS = {
     "bulk_returned": "Piece put back in a bulk set's box",
     "bulk_linked": "Sample linked to a bulk set as one of its pieces",
     "bulk_unlinked": "Sample no longer a piece of a bulk set",
+    "manifesto_moved": "Samples moved to another manifesto",
+    "manifesto_deleted": "Manifesto deleted",
     "project_deleted": "Partner project deleted",
     "procedure_deleted": "Procedure deleted",
     "procedure_owner_added": "Procedure co-owner added",

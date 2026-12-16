@@ -121,6 +121,20 @@
         {% endif %}
       </dd>
       {% endif %}
+      {#- where it is: missing / destroyed, its manifesto's place, its bulk set's box, or not known #}
+      <dt class="text-gray-400">{{ _("Kept in") }}</dt>
+      <dd id="kept-in" class="text-gray-700">
+        {% if sample.condition %}<span class="font-medium text-red-700">{{ _(sample.condition_label) }}</span>
+          {%- if manifesto %} <span class="text-xs text-gray-500">({{ _("filed with manifesto “{title}”, {storage}", title=manifesto.title, storage=manifesto.storage) }})</span>{% endif %}
+        {% elif manifesto %}{{ manifesto.storage }} ·
+          <a href="/manifestos/{{ manifesto.id }}" class="text-blue-600 hover:underline">{{ _("manifesto “{title}”", title=manifesto.title) }}</a>
+          {% if manifesto.outdated %}<span class="text-xs text-amber-700">({{ _("needs printing again") }})</span>{% endif %}
+        {% elif sample.bulk_set and sample.in_box %}{{ _("In the box of bulk set {code}", code=sample.bulk_set.code) }}
+          {%- if sample.bulk_set.storage %} · {{ sample.bulk_set.storage }}{% endif %}
+        {% else %}<span class="text-gray-400">{{ _("Not known") }}</span>
+          <span class="text-xs text-gray-400">· {{ _("print a manifesto with it to record where it is kept") }}</span>
+        {% endif %}
+      </dd>
       {% if can_view %}
       <dt class="text-gray-400">{{ _("Bookings") }}</dt>
       <dd id="bookings" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-gray-700">
