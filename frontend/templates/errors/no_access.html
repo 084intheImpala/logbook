@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ _("No access") }} — Logbook{% endblock %}
+{% block content %}
+{# A page in an area (backend/access.py) this account can't use #}
+<div class="max-w-md mx-auto mt-16 bg-white rounded-xl border border-gray-200 shadow-sm p-6 text-center space-y-3">
+  <div class="mx-auto w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center">
+    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+  </div>
+  <h1 class="text-lg font-semibold text-gray-900">{{ _("Your account can't open this page") }}</h1>
+  <p class="text-sm text-gray-600">{{ _("This page is part of {area}, which your account doesn't have yet.", area=_(ACCESS_AREAS[area])) }}</p>
+  <div class="flex justify-center gap-2 pt-2">
+    <a href="/profile?ask={{ area }}#access" class="bg-blue-600 text-white text-sm px-4 py-2 rounded-lg hover:bg-blue-700">{{ _("Ask for access") }}</a>
+    <a href="{{ home }}" class="border border-gray-300 text-gray-700 text-sm px-4 py-2 rounded-lg hover:bg-gray-50">{{ _("Back") }}</a>
+  </div>
+</div>
+{% endblock %}

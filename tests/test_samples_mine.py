@@ -125,7 +125,7 @@ def test_the_sidebar_has_no_search_tab(lab):
     html = lab["client"].get("/samples/").text
     assert 'href="/search"' not in html
     # headed by the logbook's name only (it isn't only for thin films)
-    assert '<div class="text-lg font-semibold">CTN Logbook</div>' in html and "Thin Films" not in html
+    assert '<span class="text-lg font-semibold tracking-tight">CTN Logbook</span>' in html and "Thin Films" not in html
     nav = html[html.index("<nav"):html.index("</nav>")]
     assert "💡" not in nav and nav.count("<svg") >= 8   # every item a line icon in the text's colour, no emoji
 

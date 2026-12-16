@@ -16,8 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.models import DAY_END, DAY_START, Booking, BookingSample, Equipment, Sample, User
 
 LAB_TZ = ZoneInfo("Europe/Lisbon")
-# A new piece of equipment's colour on the calendar, in turn (also in migration 0027)
-COLOURS = ["#2563eb", "#16a34a", "#d97706", "#dc2626", "#7c3aed", "#0891b2", "#db2777", "#65a30d"]
+# A new piece of equipment's colour on the calendar, in turn: the palette's 600 shades (base.html), white text
+# readable on each. Existing equipment keeps its colour (migration 0027 had the old list).
+COLOURS = ["#4f46e5", "#0e7693", "#b623c7", "#a55a05", "#047c5a", "#7c3aed", "#d51944", "#475569"]
 # DAY_START, DAY_END (models): the hours the week view shows (bookings outside them are
 # clipped to its edges), and what an "All day" booking covers
 

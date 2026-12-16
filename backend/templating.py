@@ -19,3 +19,5 @@ templates.env.filters["markdown"] = render_markdown
 templates.env.tests["photo"] = is_photo   # {% if att is photo %}
 templates.env.globals["PHOTO_TYPES"] = sorted(PHOTO_TYPES)
 templates.env.globals["table_rows"] = table_rows   # a table field's rows, for the entry form (params.py)
+from backend.models import ACCESS_AREAS   # noqa: E402
+templates.env.globals["ACCESS_AREAS"] = ACCESS_AREAS   # the parts of the logbook an account may use (access.py)

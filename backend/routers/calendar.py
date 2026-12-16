@@ -98,6 +98,8 @@ async def read(tr, db: AsyncSession, user: User, booking: Booking | None, form):
     ("user_id"; others can't, the field is ignored)."""
     values = {k: (form.get(k) or "").strip() for k in ("equipment_id", "start", "end", "purpose", "samples",
                                                        "all_day", "day", "user_id")}
+    if not user.has_area("lab"):   # without Lab records there are no samples to name (backend/access.py)
+        values["samples"] = ""
     booker = booking.user if booking is not None else user
     if user.is_admin and values["user_id"].isdigit():
         booker = await db.get(User, int(values["user_id"]))
@@ -175,8 +177,9 @@ async def book(db: AsyncSession, actor: User, booker: User, equipment: Equipment
 async def change(db: AsyncSession, actor: User, booking: Booking, booker: User, equipment: Equipment, start, end,
                  purpose: str, samples, note=None) -> None:
     """Change the booking as `actor` (checked by `read`); not yet committed."""
-    # Samples already on it that this user can't see stay on it
-    hidden = [link.sample for link in booking.sample_links if not can_view(actor, link.sample)]
+    # Samples already on it that this user can't see (or can't name: no Lab records) stay on it
+    hidden = [link.sample for link in booking.sample_links
+              if not actor.has_area("lab") or not can_view(actor, link.sample)]
     handed = booker.id != booking.user_id
     if handed:
         # Given to someone else (admins only): to the old booker it's cancelled, as it was

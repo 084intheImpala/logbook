@@ -1,16 +1,17 @@
 import asyncio
 from contextlib import asynccontextmanager, suppress
-from fastapi import FastAPI, Request, Form
+from fastapi import Depends, FastAPI, Request, Form
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from backend.config import settings
-from backend.database import AsyncSessionLocal
+from backend.database import AsyncSessionLocal, get_db
+from sqlalchemy.ext.asyncio import AsyncSession
 from backend.migrate import migrate
 from backend.routers import samples, steps, analyses, files, attach, admin, search, substrates, suggestions, projects, teams, approvals, team, activity, devices, studies, procedures, sample_import, sleeve, calendar, equipment, sample_files, opportunities, api, api_keys, lists, api_entries, api_samples, api_files, api_catalogue, api_people, api_bulk_sets, api_manifestos, bulk_sets, membranes, manifestos
 from backend.routers import auth as auth_router
-from backend.auth import RequiresLoginException, RequiresProfileException
+from backend.auth import get_current_user, NoAccessException, RequiresLoginException, RequiresProfileException
 from backend.seed import seed_types
 from backend.trash import empty_daily
 from backend.opportunities import loop as opportunities_loop
@@ -103,9 +104,21 @@ async def requires_profile_handler(request: Request, exc: RequiresProfileExcepti
     return RedirectResponse(url="/profile", status_code=302)
 
 
+@app.exception_handler(NoAccessException)
+async def no_access_handler(request: Request, exc: NoAccessException):
+    """A page in an area (backend/access.py) the user can't use: say so, and offer to ask for it."""
+    from backend.access import home
+    from backend.templating import templates
+    return templates.TemplateResponse("errors/no_access.html", {
+        "request": request, "current_user": exc.user, "area": exc.area, "home": home(exc.user),
+    }, status_code=403)
+
+
 @app.get("/")
-async def root():
-    return RedirectResponse("/samples/")
+async def root(request: Request, db: AsyncSession = Depends(get_db)):
+    from backend.access import home
+    user = await get_current_user(request, db)
+    return RedirectResponse(home(user) if user else "/samples/")
 
 
 @app.post("/lang")

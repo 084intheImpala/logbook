@@ -1,3 +1,4 @@
+import re
 from backend.config import settings
 from datetime import date, datetime, timezone
 from fastapi import APIRouter, Depends, Request, Form
@@ -6,8 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 
 from backend.database import get_db
-from backend.models import User, Sample, Project
+from backend.models import (ACCESS_AREAS, OPPORTUNITY_AUDIENCES, OPPORTUNITY_FIELDS, ApiKey, AreaRequest, Project,
+                            Sample, Team, User)
+from backend.activity import log as log_activity
 from backend.auth import hash_password, verify_password, require_login
+from backend import access
 from backend.sample_ids import INITIALS_RE, normalize_initials
 from backend.i18n import t
 
@@ -18,11 +22,11 @@ from backend.templating import templates
 @router.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request):
     if request.session.get("user_id"):
-        return RedirectResponse("/samples/", status_code=302)
+        return RedirectResponse("/", status_code=302)
     return templates.TemplateResponse("auth/login.html", {
         "request": request,
         "error": None,
-        "next": request.query_params.get("next", "/samples/"),
+        "next": request.query_params.get("next", ""),
     })
 
 
@@ -31,7 +35,7 @@ async def login(
     request: Request,
     username: str = Form(...),
     password: str = Form(...),
-    next: str = Form("/samples/"),
+    next: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(select(User).where(User.username == username))
@@ -45,7 +49,7 @@ async def login(
     request.session["user_id"] = user.id
     if user.must_change_password:
         return RedirectResponse("/change-password", status_code=303)
-    return RedirectResponse(next if next.startswith("/") else "/samples/", status_code=303)
+    return RedirectResponse(access.safe_next(user, next), status_code=303)
 
 
 @router.post("/logout")
@@ -103,17 +107,22 @@ async def change_password(
     db_user.must_change_password = False
     await db.commit()
     request.session.pop("magic_login", None)
-    return RedirectResponse("/samples/" if db_user.initials else "/profile", status_code=303)
+    needs_profile = not db_user.initials and db_user.has_area("lab")
+    return RedirectResponse("/profile" if needs_profile else access.home(db_user), status_code=303)
 
 
 # ---------------------------------------------------------------------------
 # Profile: display name and the initials used in sample IDs
 # ---------------------------------------------------------------------------
 
-async def validate_profile(request: Request, db: AsyncSession, user: User, name: str, initials: str) -> str | None:
-    """Return an error message, or None if `name`/`initials` can be saved for `user`."""
+async def validate_profile(request: Request, db: AsyncSession, user: User, name: str, initials: str,
+                           need_initials: bool = True) -> str | None:
+    """Return an error message, or None if `name`/`initials` can be saved for `user`. Without
+    `need_initials` (someone without Lab records: no sample IDs), initials may be left empty."""
     if not name.strip():
         return t(request, "Please enter your name.")
+    if not initials and not need_initials:
+        return None
     if not INITIALS_RE.match(initials):
         return t(request, "Initials must be 2 to 4 letters (A–Z).")
     taken = (await db.execute(
@@ -127,8 +136,57 @@ async def validate_profile(request: Request, db: AsyncSession, user: User, name:
     return None
 
 
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+async def validate_email(request: Request, db: AsyncSession, user: User, email: str) -> str | None:
+    """Return an error message, or None if `email` (normalised, may be empty) can be `user`'s."""
+    if not email:
+        return t(request, "An admin needs an email address.") if user.is_admin else None
+    if not EMAIL_RE.match(email):
+        return t(request, "Invalid email address: {email}", email=email)
+    if (await db.execute(select(User).where(User.email == email, User.id != user.id))).scalar_one_or_none():
+        return t(request, "Email '{email}' is already registered to another user.", email=email)
+    return None
+
+
 async def has_samples(db: AsyncSession, user: User) -> bool:
     return (await db.execute(select(func.count()).where(Sample.owner_id == user.id))).scalar() > 0
+
+
+async def _profile(request: Request, db: AsyncSession, user: User, error: str | None = None, **values):
+    """The profile page: details, team(s), access (and asking for more), account and settings."""
+    now = datetime.now()
+    keys = (await db.execute(select(func.count()).select_from(ApiKey).where(
+        ApiKey.user_id == user.id, ApiKey.revoked_at.is_(None),
+        (ApiKey.expires_at.is_(None)) | (ApiKey.expires_at > now)))).scalar() or 0
+    requests = list((await db.execute(select(AreaRequest).where(AreaRequest.user_id == user.id)
+                                      .order_by(AreaRequest.created_at.desc()).limit(5))).scalars())
+    teams = list((await db.execute(select(Team).where(Team.id.in_([m.team_id for m in user.memberships]))
+                  .order_by(Team.name))).scalars())
+    asked = request.query_params.get("ask", "")
+    return templates.TemplateResponse("auth/profile.html", {
+        "request": request,
+        "current_user": user,
+        "error": error,
+        "name": values.get("name", user.name or ""),
+        "initials": values.get("initials", user.initials or ""),
+        "email": values.get("email", user.email or ""),
+        "initials_locked": bool(user.initials) and await has_samples(db, user),
+        "first_time": not user.initials and user.has_area("lab"),
+        "year": date.today().year,
+        "teams": teams,
+        "coordinates": {m.team_id for m in user.memberships if m.is_coordinator},
+        "missing": [k for k in ACCESS_AREAS if not user.has_area(k)],
+        "asked": asked,
+        "pending": next((r for r in requests if r.status == "pending"), None),
+        "requests": requests,
+        "key_count": keys,
+        "fields": OPPORTUNITY_FIELDS,
+        "audiences": OPPORTUNITY_AUDIENCES,
+        "flash": request.session.pop("flash", None),
+        "flash_error": request.session.pop("flash_error", None),
+    }, status_code=400 if error else 200)
 
 
 @router.get("/profile", response_class=HTMLResponse)
@@ -137,15 +195,7 @@ async def profile_page(
     user: User = Depends(require_login),
     db: AsyncSession = Depends(get_db),
 ):
-    return templates.TemplateResponse("auth/profile.html", {
-        "request": request,
-        "current_user": user,
-        "error": None,
-        "name": user.name or "",
-        "initials": user.initials or "",
-        "initials_locked": bool(user.initials) and await has_samples(db, user),
-        "year": date.today().year,
-    })
+    return await _profile(request, db, user)
 
 
 @router.post("/profile")
@@ -153,27 +203,60 @@ async def save_profile(
     request: Request,
     name: str = Form(""),
     initials: str = Form(""),
+    email: str | None = Form(None),
     user: User = Depends(require_login),
     db: AsyncSession = Depends(get_db),
 ):
+    first_time = not user.initials and user.has_area("lab")
     # Initials are part of existing sample IDs, so only admins change them later.
     locked = bool(user.initials) and await has_samples(db, user)
     initials = user.initials if locked else normalize_initials(initials)
-    error = await validate_profile(request, db, user, name, initials)
+    # The first-time form has no e-mail field: the address stays as it is
+    email = (user.email or "") if email is None else email.strip().lower()
+    error = (await validate_profile(request, db, user, name, initials, need_initials=user.has_area("lab"))
+             or await validate_email(request, db, user, email))
     if error:
-        return templates.TemplateResponse("auth/profile.html", {
-            "request": request,
-            "current_user": user,
-            "error": error,
-            "name": name,
-            "initials": initials,
-            "initials_locked": locked,
-            "year": date.today().year,
-        }, status_code=400)
+        return await _profile(request, db, user, error, name=name, initials=initials, email=email)
     user.name = name.strip()
-    user.initials = initials
+    user.initials = initials or None
+    if email != (user.email or ""):
+        log_activity(db, user, "user_changed", user.username, user,
+                     f"e-mail: {user.email or '—'} → {email or '—'}")
+        user.email = email or None
     await db.commit()
-    return RedirectResponse("/samples/", status_code=303)
+    if first_time:
+        return RedirectResponse(access.home(user), status_code=303)
+    request.session["flash"] = t(request, "Your profile is saved.")
+    return RedirectResponse("/profile", status_code=303)
+
+
+@router.post("/profile/access-request")
+async def ask_for_access(
+    request: Request,
+    user: User = Depends(require_login),
+    db: AsyncSession = Depends(get_db),
+):
+    """Ask for parts of the logbook you can't use yet: admins and your team's coordinators decide."""
+    form = await request.form()
+    req = await access.ask(db, user, form.getlist("areas"), form.get("message", ""))
+    if req is None:
+        request.session["flash_error"] = t(request, "Tick what you would like to use.")
+    else:
+        request.session["flash"] = t(request, "Your request is sent. You'll get an e-mail with the answer.")
+        await access.tell_deciders(request, db, req)
+    return RedirectResponse("/profile#access", status_code=303)
+
+
+@router.post("/profile/access-request/{request_id}/withdraw")
+async def withdraw_access_request(
+    request: Request,
+    request_id: int,
+    user: User = Depends(require_login),
+    db: AsyncSession = Depends(get_db),
+):
+    await access.withdraw(db, user, request_id)
+    request.session["flash"] = t(request, "Request withdrawn.")
+    return RedirectResponse("/profile#access", status_code=303)
 
 @router.get("/magic", response_class=HTMLResponse)
 async def magic_login(

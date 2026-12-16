@@ -15,12 +15,13 @@ from fastapi import Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.access import clean, labels
 from backend.activity import log as log_activity
 from backend.auth import hash_password
 from backend.config import settings
 from backend.email_utils import send_welcome_email
 from backend.i18n import t
-from backend.models import Team, TeamMember, User
+from backend.models import ALL_AREAS, Team, TeamMember, User
 from backend.sample_ids import normalize_initials
 
 
@@ -45,11 +46,12 @@ def _with_note(detail: str, note: str | None) -> str | None:
 async def create_account(request: Request, db: AsyncSession, username: str, name: str, email: str,
                          is_admin: bool = False, team: Team | None = None,
                          actor: User | None = None, initials: str = "",
-                         note: str | None = None) -> tuple[User | None, str | None]:
+                         note: str | None = None, areas=None) -> tuple[User | None, str | None]:
     """Create a user with a temporary password and email them their credentials
     (or show the password in the flash message if email isn't set up). They join
     `team` if given. With no `email`, an account nobody logs in to (see above):
     it needs a name and initials. `note` goes in the activity log's detail (the API's key).
+    `areas`: the parts of the logbook they may use (access.py; None: all of them).
     Returns (the user, the temporary password if it was shown rather than e-mailed), or
     (None, None) after flashing why not."""
     from backend.routers.auth import validate_profile   # (routers.auth is imported after this module)
@@ -80,6 +82,7 @@ async def create_account(request: Request, db: AsyncSession, username: str, name
                 if not email else error)
             return None, None
 
+    access = ALL_AREAS if areas is None else ",".join(clean(areas))
     temp_password = _generate_password()
     new_user = User(
         username=username,
@@ -89,12 +92,15 @@ async def create_account(request: Request, db: AsyncSession, username: str, name
         hashed_password=hash_password(temp_password if email else secrets.token_urlsafe(32)),
         is_admin=is_admin,
         must_change_password=True,
+        access=access,
     )
     db.add(new_user)
     await db.flush()  # get new_user.id
     if team is not None:
         db.add(TeamMember(team_id=team.id, user_id=new_user.id))
     details = [f"team: {team.name}"] if team else []
+    if access != ALL_AREAS:
+        details.append(f"can use: {labels(access)}")
     if not email:
         details.append("no email, no login")
         log_activity(db, actor, "user_created", username, new_user, _with_note(", ".join(details), note))

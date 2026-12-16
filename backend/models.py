@@ -5,6 +5,12 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from backend.database import Base
 
 
+# The parts of the logbook an account may use (User.access; rules in backend/access.py). Lab records is
+# everything about samples: samples, studies, catalogue, procedures, files.
+ACCESS_AREAS = {"lab": "Lab records", "calendar": "Calendar", "opportunities": "Opportunities"}
+ALL_AREAS = ",".join(ACCESS_AREAS)
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -28,6 +34,9 @@ class User(Base):
     # gets the logbook's forwarded e-mail. With nobody chosen, all admins do.
     reviews_opportunities: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     forwards_mail: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    # The parts of the logbook this person may use: comma-separated keys of ACCESS_AREAS (backend/access.py).
+    # Admins always have all of them.
+    access: Mapped[str] = mapped_column(String(100), default=ALL_AREAS, server_default=ALL_AREAS, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     samples: Mapped[list["Sample"]] = relationship("Sample", back_populates="owner", foreign_keys="Sample.owner_id")
@@ -53,6 +62,19 @@ class User(Base):
     def can_review_opportunities(self) -> bool:
         """May publish and dismiss opportunities: the chosen reviewers, and admins."""
         return self.is_admin or self.reviews_opportunities
+
+    @property
+    def areas(self) -> list[str]:
+        """The keys of ACCESS_AREAS this person may use, in their order."""
+        given = set((self.access or "").split(","))
+        return [k for k in ACCESS_AREAS if self.is_admin or k in given]
+
+    def has_area(self, key: str) -> bool:
+        return key in self.areas
+
+    @property
+    def full_access(self) -> bool:
+        return len(self.areas) == len(ACCESS_AREAS)
 
     @property
     def is_coordinator(self) -> bool:
@@ -514,6 +536,30 @@ class AccessRequest(Base):
     sample: Mapped["Sample"] = relationship("Sample", lazy="selectin")
     user: Mapped["User"] = relationship("User", foreign_keys=[user_id], lazy="selectin")
     decided_by: Mapped["User | None"] = relationship("User", foreign_keys=[decided_by_id], lazy="selectin")
+
+
+class AreaRequest(Base):
+    """Someone asks for parts of the logbook they can't use yet (ACCESS_AREAS). Admins decide,
+    and so do coordinators of the person's team(s) (see access.can_decide)."""
+    __tablename__ = "area_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    areas: Mapped[str] = mapped_column(String(100), nullable=False)   # comma-separated keys asked for
+    message: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(10), default="pending", nullable=False)   # pending | approved | denied | withdrawn
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime)
+    note: Mapped[str | None] = mapped_column(Text)   # the decider's answer, shown to the requester
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id], lazy="selectin")
+    decided_by: Mapped["User | None"] = relationship("User", foreign_keys=[decided_by_id], lazy="selectin")
+
+    @property
+    def area_list(self) -> list[str]:
+        given = set(self.areas.split(","))
+        return [k for k in ACCESS_AREAS if k in given]
 
 
 class ActivityLog(Base):

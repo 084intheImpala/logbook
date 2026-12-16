@@ -36,6 +36,7 @@ ACTIONS = {
     "team_deleted": "Team deleted",
     "user_deleted": "Account deleted",
     "admin_set": "Admin rights changed",
+    "access_changed": "Access areas changed",
     "user_changed": "Account details changed",
     "type_renamed": "Step / analysis type renamed",
     "type_deleted": "Step / analysis type deleted",

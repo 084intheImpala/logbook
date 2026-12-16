@@ -32,7 +32,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend import approvals, list_values, recode
+from backend import access, approvals, list_values, recode
 from backend import opportunities as opps
 from backend.activity import log as log_activity
 from backend.api_keys import need_admin, require_api_key, scope, via_api
@@ -86,9 +86,10 @@ def _base() -> str:
 
 @router.get("/me")
 async def me(request: Request, user: User = Depends(scope(None))):
-    """Who the key belongs to, and what it may do: `scopes` (topic → read / write) and `can_delete`."""
+    """Who the key belongs to, and what it may do: `scopes` (topic → read / write) and `can_delete`;
+    `areas`, the parts of the logbook its owner may use (a topic outside them doesn't work)."""
     key = request.state.api_key_obj
-    return {"user": _person(user), "is_admin": user.is_admin, "key": request.state.api_key,
+    return {"user": _person(user), "is_admin": user.is_admin, "areas": user.areas, "key": request.state.api_key,
             "scopes": key.scopes or {}, "can_delete": key.can_delete}
 
 
@@ -330,6 +331,10 @@ async def approvals_inbox(db: AsyncSession = Depends(get_db), user: User = Depen
                       "user": _person(r.user),
                       "sample": {"id": r.sample.id, "code": r.sample.code, "label": r.sample.label,
                                  "owner": _person(r.sample.owner)}} for r in requests],
+        # Requests for parts of the logbook (backend/access.py), for admins and the person's coordinators
+        "area_requests": [{"id": r.id, "areas": r.area_list, "message": r.message, "created_at": r.created_at,
+                           "user": _person(r.user), "has": r.user.areas}
+                          for r in await access.to_decide(db, user)],
     }
 
 
@@ -366,6 +371,23 @@ async def deny_request(request: Request, request_id: int, db: AsyncSession = Dep
     what = "edit access" if req.level == "edit" else "view access"
     await approvals.tell_decision(request, req.user, user, req.sample, what, False)
     return {"ok": True, "user": req.user.username, "level": req.level, "sample": req.sample.code}
+
+
+@router.post("/approvals/access/{request_id}/approve")
+async def approve_area_request(request: Request, request_id: int, note: str = Form(""),
+                               db: AsyncSession = Depends(get_db), user: User = Depends(scope("approvals", "write"))):
+    """Give someone the parts of the logbook they asked for; `note` is shown to them."""
+    req = await access.decide(db, user, request_id, True, note, log_note=via_api(request))
+    await access.tell_requester(request, req, user)
+    return {"ok": True, "user": req.user.username, "areas": req.user.areas}
+
+
+@router.post("/approvals/access/{request_id}/deny")
+async def deny_area_request(request: Request, request_id: int, note: str = Form(""),
+                            db: AsyncSession = Depends(get_db), user: User = Depends(scope("approvals", "write"))):
+    req = await access.decide(db, user, request_id, False, note, log_note=via_api(request))
+    await access.tell_requester(request, req, user)
+    return {"ok": True, "user": req.user.username, "areas": req.user.areas}
 
 
 # ── Opportunities ────────────────────────────────────────────────────────────
