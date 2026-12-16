@@ -219,7 +219,8 @@ def test_missing_pieces_are_not_in_the_box(world):
     c.post(f"/bulk-sets/{set_id}", data={"code": "MISS-1", "material": "Ga2O3", "initial_count": "6",
                                          "missing_count": "1", "team_id": str(team.id)})
     assert get(BulkSet, set_id).missing_count == 1
-    assert "1 em falta" in c.get("/bulk-sets/").text
+    assert "1 em falta" in c.get(f"/bulk-sets/{set_id}").text
+    assert "em falta" not in c.get("/bulk-sets/").text
     doc = json.loads((settings.UPLOAD_DIR / "bulk-sets" / "MISS-1" / "bulk_set.json").read_text())
     assert doc["missing"] == 1 and doc["in_box"] == 4
     api = _api(_make_key(member))
