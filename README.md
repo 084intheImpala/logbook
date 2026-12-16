@@ -1071,7 +1071,15 @@ for whatever the lists miss.
   portal** (kind `eu`: its search service,
   `https://api.tech.ec.europa.eu/search-api/prod/rest/search?apiKey=SEDIA`, the
   portal's own public key, no account; each keyword is one search, quotes for
-  a phrase; open and forthcoming calls, with their next deadline) or a web page watched for
+  a phrase; open and forthcoming calls, with their next deadline; a call a
+  funded project runs itself (cascade funding, e.g. FuseNet's) is listed under
+  its own name and page, not the project's), a **EURAXESS
+  search** (kind `euraxess`: make the search on
+  `euraxess.ec.europa.eu/jobs/search`, e.g. *Offer type: Funding*, and use its
+  address; every page of the listing is read, one offer each: title, funder,
+  country, summary, research field, and the deadline when it is a date; a
+  rolling or vague one is kept in the description, and offers whose dates are
+  all past are left out; the whole listing, not only the newest 50) or a web page watched for
   changes (only "the page changed", with the link: open it to see what is new;
   an error or refusal page served in its place, e.g. "403 - Disallowed by
   robots.txt" or a firewall's "Just a moment...", is not a change: it is shown
@@ -1089,7 +1097,9 @@ for whatever the lists miss.
   microelectronics, nanotechnology), the EuroNanoLab, E-MRS and Europractice
   feeds, and the NFFA-Europe Apply, ESRF news-for-users, ILL beamtime and
   HERCULES school pages; `0032` adds CERIC-ERIC (its feed, kept to calls,
-  schools and access, and its call-for-proposals page). All were checked by
+  schools and access, and its call-for-proposals page); `0042` adds **EURAXESS
+  funding offers** (`/jobs/search?f[0]=offer_type:funding`, about 120 offers)
+  and turns off the EURAXESS funding page watch of `0029`. All were checked by
   hand in December 2026.
   www.iaea.org can't be read by a program (it blocks them): follow it by
   newsletter.
