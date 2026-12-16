@@ -83,7 +83,7 @@ errors**, so a typo is never silently lost: use exactly the field names below.
 | `year` | The year in its ID. If left out: the year of its first dated entry, else this year. Samples are numbered in date order. |
 | `sample_type` | `thin_film` (default), `bulk` or `project`. |
 | `substrate` | A thin film or bulk sample's substrate, by its exact name in the Substrates library (listed below). If one is missing, the person adds it in the Logbook first (Catalogue → Substrates). |
-| `bulk_set` | A bulk sample that is a piece out of a bulk set's box (Catalogue → Bulk sets, listed below): `{"code": "LN-24-03", "piece": 4}`, or just the set's code for the lowest free number. Its ID is then the set's code and the number (`LN-24-03-4`), and it needs no `substrate`. Only the set's team can take pieces out of its box. |
+| `bulk_set` | A bulk sample that is a piece out of a box (a "bulk set": listed under its substrate on Catalogue → Substrates, and below): `{"code": "LN-24-03", "piece": 4}`, or just the box's code for the lowest free number. Its ID is then the box's code and the number (`LN-24-03-4`), and it needs no `substrate`: it is on the box's. Only the set's team can take pieces out of its box. |
 | `project` | A project sample's project, by code or name; a project sample also needs a `description`. |
 | `label`, `film_material`, `substrate_dimensions`, `external_id`, `description`, `tags` (a list), `is_reference` (true/false) | As on the sample form. |
 | `visibility` | `personal`, `team` (default) or `public`. |

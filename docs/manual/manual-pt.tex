@@ -141,7 +141,7 @@ A barra lateral à esquerda está arrumada por temas:
 \multicolumn{2}{@{}l}{\textbf{Amostras}} \\
 \menu{Amostras}       & As suas amostras (ou todas as do laboratório), das mais recentes para as mais antigas, com os pedaços agrupados sob a amostra de que foram cortados; também onde se pesquisa, agrupa, partilha e exporta (Secção~\ref{sec:search}). No topo: \ui{Importar}, \ui{Adicionar ficheiros} (as mesmas fotografias ou ficheiros em várias entradas de uma vez, Secção~\ref{sec:files}) e \ui{Nova amostra}. \\
 \menu{Estudos}        & Estudos que reúnem várias amostras, referências e notas (Secção~\ref{sec:studies}). \\
-\menu{Catálogo}       & As listas partilhadas, um separador cada: \ui{Substratos} (a biblioteca de substratos a partir dos quais se fazem as amostras), \ui{Conjuntos bulk} (caixas de peças bulk e o seu inventário, Secção~\ref{sec:bulk}) e \ui{Parceiros} (projetos e colaborações com outras instituições, e fornecedores de amostras comerciais). \\
+\menu{Catálogo}       & As listas partilhadas, um separador cada: \ui{Substratos} (a biblioteca dos tipos de substrato em que estão as amostras, cada um com as suas caixas de peças e o seu inventário, Secção~\ref{sec:bulk}) e \ui{Parceiros} (projetos e colaborações com outras instituições, e fornecedores de amostras comerciais). \\
 \midrule
 \multicolumn{2}{@{}l}{\textbf{Laboratório}} \\
 \menu{Calendário}     & Reservar tempo nos equipamentos (Secção~\ref{sec:calendar}). \\
@@ -482,8 +482,8 @@ sítio e as notas não saem no papel. E
 \ui{Apagar manifesto} (quem o fez ou um administrador).
 
 \textbf{Folha da caixa de um sítio.} \ui{Folha da caixa}, ao lado de cada sítio na secção
-\ui{Sítios}, abre uma página para imprimir com o que lá está guardado: as caixas dos conjuntos
-bulk (código, material, orientação, espessura, polimento, tamanho, onde estão lá dentro, quantas
+\ui{Sítios}, abre uma página para imprimir com o que lá está guardado: as caixas de substratos
+(código, substrato e material, orientação, espessura, polimento, tamanho, onde estão lá dentro, quantas
 peças estão na caixa \emph{de} quantas vieram, e as peças retiradas), os manifestos arquivados
 lá (com quantas amostras) e as amostras soltas (as que não pode ver são só contadas). Um sítio
 com caixas ou gavetas mostra cada uma numa secção sua, impressa numa página sua (para pôr uma em
@@ -1136,18 +1136,22 @@ mantém acesso de edição.
 
 \subsection{Biblioteca de substratos}
 
-Em \menu{Catálogo}, o separador \ui{Substratos} lista os substratos com material, espessura,
+Em \menu{Catálogo}, o separador \ui{Substratos} lista os \textbf{tipos} de substrato em que estão as amostras
+(\emph{Sapphire wafer}, \emph{Gallium oxide}, \emph{MgO (100)}\ldots) com material, espessura,
 orientação, polimento, tamanho, fornecedor, n.º de lote, notas e fichas técnicas.
 Qualquer pessoa pode acrescentar um; quem o acrescentou e os
-administradores podem editá-lo. Um substrato usado por alguma amostra não
+administradores podem editá-lo. Um substrato usado por alguma amostra, ou com caixas, não
 pode ser eliminado.
 
-\subsection{Conjuntos bulk}\label{sec:bulk}
+\subsection{As caixas de cada substrato}\label{sec:bulk}
 
-Em \menu{Catálogo}, o separador \ui{Conjuntos bulk} guarda as caixas de peças bulk
-(por exemplo, um conjunto de cristais de LiNbO$_3$ cortado em 40 peças). Cada
-conjunto tem um \textbf{código}, escrito tal como está na caixa (\sid{LN-24-03}),
-as mesmas características de um substrato (material, orientação, espessura,
+Por baixo de cada tipo estão as suas \textbf{caixas} (uma tabela na lista e na página do tipo; \ui{+ Adicionar
+caixa} em cada tipo): as peças desse substrato que o laboratório tem, quantas restam em cada caixa e quem
+levou as outras. Uma caixa (``conjunto bulk'' no código) é, por exemplo, um conjunto de cristais de LiNbO$_3$
+cortado em 40 peças, um saco selado de substratos de MgO ou uma caixa de wafers. Cada
+caixa tem o \textbf{substrato} da biblioteca que contém, um \textbf{código}, escrito tal como está na caixa (\sid{LN-24-03}),
+o que contém exatamente (o material com a dopagem, p.\ ex.\ \emph{$\beta$-Ga$_2$O$_3$ (dopado com Fe)}; vazio, o
+material do substrato; orientação, espessura,
 polimento, tamanho de cada peça, fornecedor, lote, notas, fichas técnicas), a
 data em que chegou, \textbf{onde está guardado} (um sítio da lista, como nos manifestos, p.\ ex.\
 \emph{Gabinete de Marco Peres › Caixa A}, e onde lá dentro, em texto livre, p.\ ex.\ ``bolsa 010'';
@@ -1155,7 +1159,11 @@ mostrado na página do conjunto, na lista e na página de cada peça, para as en
 nome do sítio muda-o aqui também, e um sítio não pode ser apagado enquanto lá estiver um conjunto), \textbf{quantas peças trazia} e a \textbf{equipa} a que a caixa
 pertence (por omissão, a WBS). O código não pode ser as iniciais de alguém, o
 prefixo de um projeto ou equipa, nem parecer um ID de amostra; fica fixo assim
-que se retira uma peça.
+que se retira uma peça. As caixas ainda sem substrato aparecem à parte, no fim do separador. O Ga$_2$O$_3$ é um só tipo,
+\emph{Gallium oxide}, a safira outro, \emph{Sapphire}, o SiO$_2$ amorfo (sílica fundida e vidro de quartzo) outro,
+\emph{Fused silica}, e o quartzo cristalino outro, \emph{Quartz}: a dopagem, a orientação e o tamanho estão em cada caixa. As
+amostras que estavam numa entrada antiga (p.\ ex.\ \emph{Sapphire wafer}) passaram para a geral, com o nome e as
+características da antiga no fim da descrição.
 
 As peças que estão na caixa são apenas uma contagem: pertencem à equipa, prontas
 a usar. A página do conjunto mostra ``12 na caixa'', quantas foram entregues,
@@ -1170,11 +1178,15 @@ sabe com quantas peças veio} (sem folha de entrega), desmarque \ui{Conhecido} j
 ao número e indique as peças vistas: as páginas mostram ``1 de ?''.
 
 \begin{itemize}
-  \item \ui{Retirar da caixa} (membros da equipa do conjunto e administradores):
-        quantas, e para quem (para si, para outra pessoa, ou ficam na equipa).
-        Cada peça passa a ser uma \textbf{amostra bulk} com a sua cronologia, com o
-        ID do conjunto e um número (\sid{LN-24-03-1}, \sid{-2}, \ldots, os
-        primeiros números livres). Fica no registo de atividade.
+  \item \ui{Retirar da caixa} (membros da equipa da caixa e administradores):
+        quantas, para quem (para si, para outra pessoa, ou ficam na equipa) e
+        \ui{para ser} o quê. Decide-se aqui, e não quando a caixa é adicionada, se a peça é usada tal
+        como está ou se recebe um filme. Cada peça passa a ser uma amostra no substrato da caixa, com a sua cronologia:
+        \ui{usada tal como está}, uma \textbf{amostra bulk} com o
+        código da caixa e um número (\sid{LN-24-03-1}, \sid{-2}, \ldots, os
+        primeiros números livres); \ui{para crescer um filme}, uma \textbf{amostra de filme fino} com o ID
+        habitual de quem a leva (\sid{ASS-2026-012}; se fica na equipa, o prefixo da equipa), que continua a ser
+        a peça $n$ da caixa (só numa caixa com substrato). Fica no registo de atividade.
   \item \ui{Devolver à caixa} (na página da peça; o seu dono, se for da equipa, ou
         um administrador): uma peça onde nada foi registado (sem entradas,
         ficheiros, estudos ou membranas tiradas dela) é \textbf{apagada} e o seu
@@ -1192,7 +1204,7 @@ ao número e indique as peças vistas: as páginas mostram ``1 de ?''.
         (a amostra volta a contar como em falta).
 \end{itemize}
 
-\textbf{Uma peça que não sabe de onde é?} (botão na lista de conjuntos bulk): para
+\textbf{Uma peça que não sabe de onde é?} (botão no separador \ui{Substratos}): para
 uma peça bulk de que não se sabe a caixa ou o conjunto (por exemplo, quem faz
 dispositivos a partir de membranas). Diga o que sabe (material ou dopante,
 orientação, espessura, o que está escrito nela ou na caixa, mesmo apagado) e a

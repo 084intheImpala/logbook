@@ -1,11 +1,13 @@
-"""Substrate library: shared specs that thin-film and bulk samples refer to."""
+"""Substrate library: the kinds of substrate that thin-film and bulk samples are on, each with its boxes of
+pieces (backend/bulk_sets.py, "bulk sets" in the code; a box's page is routers/bulk_sets.py)."""
 from fastapi import APIRouter, Depends, HTTPException, Request, Form, UploadFile, File
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database import get_db
-from backend.models import Substrate, Sample, Attachment, User, POLISHING
+from backend import bulk_sets
+from backend.models import BulkSet, Substrate, Sample, Attachment, User, POLISHING
 from backend.auth import require_login
 from backend.i18n import t
 from backend.utils import save_upload, delete_attachment, chosen_files
@@ -31,6 +33,17 @@ async def _attachments(db: AsyncSession, substrate_id: int) -> list[Attachment]:
         .where(Attachment.entity_type == "substrate", Attachment.entity_id == substrate_id)
         .order_by(Attachment.uploaded_at)
     )).scalars().all()
+
+
+async def boxes(db: AsyncSession, substrate_id: int | None = None) -> tuple[list[BulkSet], dict[int, int], dict[int, int]]:
+    """The boxes (all, or of one kind), by code, with how many pieces are in each and how many are out."""
+    query = select(BulkSet).order_by(BulkSet.code)
+    if substrate_id is not None:
+        query = query.where(BulkSet.substrate_id == substrate_id)
+    found = list((await db.execute(query)).scalars())
+    counts = await bulk_sets.counts(db)
+    out = {b.id: counts.get(b.id, {}).get("out", 0) for b in found}
+    return found, {b.id: bulk_sets.in_box(b, out[b.id]) for b in found}, out
 
 
 async def _get(db: AsyncSession, substrate_id: int) -> Substrate:
@@ -73,10 +86,15 @@ async def list_substrates(request: Request, db: AsyncSession = Depends(get_db),
     file_counts = dict((await db.execute(
         select(Attachment.entity_id, func.count()).where(Attachment.entity_type == "substrate")
         .group_by(Attachment.entity_id))).all())
+    all_boxes, in_box, out = await boxes(db)
+    by_kind: dict[int | None, list[BulkSet]] = {}
+    for box in all_boxes:
+        by_kind.setdefault(box.substrate_id, []).append(box)
     return templates.TemplateResponse("substrates/list.html", {
         "request": request,
         "current_user": current_user,
         "substrates": substrates,
+        "boxes": by_kind, "in_box": in_box, "out": out,
         "usage": await _usage(db),
         "file_counts": file_counts,
         "polishing": POLISHING,
@@ -128,8 +146,10 @@ async def substrate_detail(request: Request, substrate_id: int, db: AsyncSession
     substrate = await _get(db, substrate_id)
     samples = (await db.execute(
         select(Sample).where(Sample.substrate_id == substrate_id).order_by(Sample.code))).scalars().all()
+    kind_boxes, in_box, out = await boxes(db, substrate_id)
     return templates.TemplateResponse("substrates/form.html", {
         "request": request, "current_user": current_user, "substrate": substrate,
+        "boxes": kind_boxes, "in_box": in_box, "out": out,
         "attachments": await _attachments(db, substrate_id), "polishing": POLISHING,
         "can_edit": can_edit_substrate(current_user, substrate), "samples": samples,
     })
@@ -171,6 +191,9 @@ async def delete_substrate(request: Request, substrate_id: int, db: AsyncSession
     if not can_edit_substrate(current_user, substrate):
         raise HTTPException(status_code=403, detail="Only the person who added this substrate, or an admin, can delete it.")
     used = (await _usage(db)).get(substrate_id, 0)
+    if (await boxes(db, substrate_id))[0]:
+        request.session["flash_error"] = t(request, "Can't delete '{name}': it has boxes.", name=substrate.name)
+        return RedirectResponse("/substrates/", status_code=303)
     if used:
         request.session["flash_error"] = (
             t(request, "Can't delete '{name}': 1 sample uses it.", name=substrate.name) if used == 1 else

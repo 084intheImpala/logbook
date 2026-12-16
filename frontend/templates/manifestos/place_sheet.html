@@ -89,17 +89,17 @@
     {% if nothing %}<p class="empty">{{ _("Nothing is recorded as kept here.") }}</p>{% endif %}
 
     {% if sec.sets %}
-    <h3>{{ _("Bulk sets") }}</h3>
+    <h3>{{ _("Boxes of substrates") }}</h3>
     <table>
       <thead><tr>
-        <th>{{ _("Set") }}</th><th>{{ _("Material") }}</th><th>{{ _("Where in it") }}</th>
+        <th>{{ _("Box") }}</th><th>{{ _("Substrate") }}</th><th>{{ _("Where in it") }}</th>
         <th>{{ _("In the box") }}</th><th>{{ _("Taken out") }}</th>
       </tr></thead>
       <tbody>
         {% for r in sec.sets %}{% set s = r.set %}
         <tr>
           <td><span class="mono code">{{ s.code }}</span></td>
-          <td>{{ s.material }}
+          <td>{% if s.substrate %}{{ s.substrate.name }}: {% endif %}{{ s.material }}
             {%- if s.orientation %} · {{ s.orientation }}{% endif %}
             {%- if s.thickness_um %} · {{ '%g'|format(s.thickness_um) }} µm{% endif %}
             {%- if s.polishing %} · {{ _(polishing.get(s.polishing, s.polishing)) }}{% endif %}

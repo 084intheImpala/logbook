@@ -1,6 +1,6 @@
 """The API (see backend/routers/api.py for the rules every route follows): bulk sets and membranes.
 
-Bulk sets are boxes of bulk pieces in the Catalogue (backend/bulk_sets.py): their details are the
+Bulk sets are the boxes of pieces of the substrate library (backend/bulk_sets.py): their details are the
 catalogue topic; taking pieces out of the box, putting them back and adding membranes change samples,
 so they are the samples topic. Each route calls the same code as the pages, with the same rights.
 """
@@ -16,7 +16,7 @@ from backend.auth import in_owner_team, is_owner
 from backend.choices import LOCATION_LIST, remember
 from backend.database import get_db
 from backend.lineage import MEMBRANES_TYPE_NAME
-from backend.models import BulkSet, ProcessStep, ProcessStepType, Sample, Team, User
+from backend.models import BulkSet, ProcessStep, ProcessStepType, Sample, Substrate, Team, User
 from backend.params import parse_date
 from backend.performers import apply_performer
 from backend.routers import bulk_sets as bulk_set_routes
@@ -40,11 +40,12 @@ async def _record(db: AsyncSession, bulk_set: BulkSet) -> dict:
 
 @router.get("/bulk-sets")
 async def list_sets(db: AsyncSession = Depends(get_db), user: User = Depends(scope("catalogue"))):
-    """The bulk sets: code, material, team, how many pieces they came with and how many are in the box."""
+    """The bulk sets (boxes): code, the library substrate they hold, material, team, how many pieces they came
+    with and how many are in the box."""
     counts = await bulk_sets.counts(db)
     sets = (await db.execute(select(BulkSet).order_by(BulkSet.code))).scalars().all()
     return {"bulk_sets": [{
-        "id": s.id, "code": s.code, "material": s.material, "orientation": s.orientation, "size": s.size, "storage": s.storage,
+        "id": s.id, "code": s.code, "substrate": s.substrate.name if s.substrate else None, "material": s.material, "orientation": s.orientation, "size": s.size, "storage": s.storage,
         "place": s.place.label if s.place else None, "storage_note": s.storage_note,
         "team": s.team.name if s.team else None, "initial_count": s.initial_count, "count_known": s.count_known, "missing": s.missing_count,
         "in_box": bulk_sets.in_box(s, counts.get(s.id, {}).get("out", 0)),
@@ -60,6 +61,13 @@ async def get_set(set_id: int, db: AsyncSession = Depends(get_db), user: User = 
 async def _fields(request: Request, db: AsyncSession) -> dict:
     form = await request.form()
     data = {k: str(form[k]) for k in (*bulk_set_routes.FIELDS, "storage") if k in form and k != "team_id"}
+    if "substrate" in form:   # the library kind the box holds: id or name; empty: none
+        ref = str(form["substrate"]).strip()
+        kind = ((await db.get(Substrate, int(ref)) if ref.isdigit() else
+                 (await db.execute(select(Substrate).where(Substrate.name == ref))).scalar_one_or_none()) if ref else None)
+        if ref and kind is None:
+            raise HTTPException(status_code=404, detail=f"No substrate {ref}")
+        data["substrate_id"] = str(kind.id) if kind else ""
     if "place" in form:   # id or label ("Marco Peres' office › Box A"); empty: none
         ref = str(form["place"]).strip()
         place = await manifestos.find_place(db, ref) if ref else None
@@ -84,7 +92,8 @@ async def _team(db: AsyncSession, ref: str | None, data: dict) -> None:
 @router.post("/bulk-sets")
 async def create_set(request: Request, team: str | None = Form(None), files: list[UploadFile | str] = File([]),
                      db: AsyncSession = Depends(get_db), user: User = Depends(scope("catalogue", "write"))):
-    """A new bulk set: `code` (as on the box; its pieces are <code>-1, -2…), `material`, `initial_count`
+    """A new bulk set: `code` (as on the box; its pieces are <code>-1, -2…), `substrate` (the library kind it holds:
+    name or id), `material` (exactly what is in it; default the substrate's), `initial_count`
     (pieces it came with), `team` (name or id: the box is theirs), and optionally `orientation`,
     `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `place` (where the box is: a place from the list, id or label, e.g. "Marco Peres' office › Box A"),
     `storage_note` (where in it, e.g. "sleeve 010"; `storage` is taken as this too), `missing_count` (delivered but not in the box nor
@@ -136,10 +145,13 @@ async def delete_set(set_id: int, db: AsyncSession = Depends(get_db),
 
 @router.post("/bulk-sets/{set_id}/take")
 async def take(set_id: int, count: int = Form(0), owner: str = Form(""), returned: str = Form(""),
+               as_: str = Form("bulk", alias="as"),
                db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples", "write"))):
     """Take pieces out of the box: `count` unused ones (numbered on from the lowest free) and/or the used ones
     put back earlier named in `returned` (IDs, comma separated), for `owner` (id or username; "team" keeps
-    them in the set's team; default you). Members of the set's team and admins. Returns the pieces."""
+    them in the set's team; default you), `as` "bulk" (bulk samples <code>-<n>, the default) or "film" (to
+    grow a film on: thin-film samples with the owner's usual ID, on the box's substrate). Members of the
+    set's team and admins. Returns the pieces."""
     bulk_set = await bulk_set_routes.get_set(db, set_id)
     person = None if owner.strip() in ("", "team") else await _find_user(db, owner)
     wanted = {c.strip() for c in returned.split(",") if c.strip()}
@@ -147,14 +159,16 @@ async def take(set_id: int, count: int = Form(0), owner: str = Form(""), returne
     if len(back) != len(wanted):
         raise HTTPException(status_code=400, detail="returned: only IDs of this set's pieces that are back in the box")
     try:
+        if as_ not in ("bulk", "film"):
+            raise HTTPException(status_code=400, detail='as: "bulk" or "film"')
         made = await bulk_sets.take(db, user, bulk_set, count, person, keep_in_team=owner.strip() == "team",
-                                    returned=back)
+                                    returned=back, film=as_ == "film")
     except bulk_sets.BulkError as e:
         if not bulk_sets.can_use(user, bulk_set):
             forbid(_tr(e.text, **e.values))
         raise _error(e)
     await db.commit()
-    return {"pieces": [{"id": p.id, "code": p.code, "owner": _person(p.owner),
+    return {"pieces": [{"id": p.id, "code": p.code, "sample_type": p.sample_type, "piece": p.bulk_piece_no, "owner": _person(p.owner),
                         "owner_team": bulk_set.team.name if p.owner_id is None and bulk_set.team else None,
                         "url": f"{_base()}/samples/{p.id}"} for p in made]}
 

@@ -577,7 +577,7 @@ class Importer:
             return None
         found = self.look.bulk_sets.get(bulk_sets.normalize_code(given["code"]))
         if found is None:
-            c.error(where, "no bulk set {code} (add it first under Catalogue → Bulk sets)", code=repr(given["code"]))
+            c.error(where, "no box {code} (add it first under its substrate, Catalogue → Substrates)", code=repr(given["code"]))
             return None
         if not bulk_sets.can_use(self.user, found):
             c.error(where, "only the {team} team can take pieces out of bulk set {code}",
@@ -830,6 +830,7 @@ class Importer:
                 n = next(i for i in range(1, len(taken) + 2) if i not in taken)
                 taken.add(n)
             sample.code, sample.bulk_set_id, sample.bulk_piece_no = bulk_sets.piece_code(bs, n), bs.id, n
+            sample.substrate_id = bs.substrate_id   # the box's kind of substrate
             sample.substrate_dimensions = sample.substrate_dimensions or bs.size
         else:
             sample.code = await next_code(self.db, p["prefix"], p["year"])

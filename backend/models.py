@@ -150,14 +150,18 @@ class Substrate(Base):
 
 
 class BulkSet(Base):
-    """A box of bulk pieces (Catalogue → Bulk sets, backend/bulk_sets.py): its code as on the box,
-    the material's specs (as a substrate's), how many pieces it came with, and the team whose box it is.
-    The pieces still in it are a count; a piece taken out becomes a bulk sample <code>-<n>
-    (Sample.bulk_set_id / bulk_piece_no), and can go back in (Sample.in_box)."""
+    """A box of substrate pieces, one kind from the library (Catalogue → Substrates, backend/bulk_sets.py; "bulk
+    set" in the code): its code as on the box, the specs, how many pieces it came with, and the team whose box it
+    is. The pieces still in it are a count; a piece taken out becomes a bulk sample <code>-<n>, or a thin-film
+    sample with its owner's usual ID (Sample.bulk_set_id / bulk_piece_no), and can go back in (Sample.in_box)."""
     __tablename__ = "bulk_sets"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     code: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
+    # The library kind the box holds (Catalogue → Substrates lists each kind with its boxes); its pieces get it
+    # as their substrate. The box's own specs below say what exactly is in it (doping, orientation, size…).
+    substrate_id: Mapped[int | None] = mapped_column(ForeignKey("substrates.id", ondelete="RESTRICT"), index=True)
+    substrate: Mapped["Substrate | None"] = relationship("Substrate", lazy="selectin")
     material: Mapped[str] = mapped_column(String(100), nullable=False)
     orientation: Mapped[str | None] = mapped_column(String(50))
     thickness_um: Mapped[float | None] = mapped_column(Float)

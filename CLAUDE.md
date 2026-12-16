@@ -8,7 +8,7 @@
   changes also go in the README's data model / `sample.json` table (bump `FORMAT` in `backend/sample_backup.py`).
 - Every user-visible string is translated: English in the code/templates, Portuguese in `backend/translations/`.
   In templates, don't put `"` inside a `_("...")` string.
-- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0047`).
+- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0048`).
 - Add tests in `tests/` for new behaviour. They run on a throwaway SQLite DB; never touch the real DB or `uploads/`.
   This machine isn't the DB host: say what needs running there (e.g. migrations).
 - Each new feature gets its own branch, always branched from `main`; commit on that branch. Only commit when asked.
@@ -42,10 +42,14 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
 - **Devices** (`routers/devices.py`, `models.Device`): "Process done: make devices" adds a `Devices made` step and
   devices D1, D2… (numbered on from the highest). Later steps apply to all devices; an analysis can name a device.
   `Cut`, `Devices made` and `Add membranes` are special step types (`lineage.SPECIAL_STEP_TYPES`) with their own forms.
-- **Bulk sets** (Catalogue tab `/bulk-sets/`, `routers/bulk_sets.py`, rules in `bulk_sets.py`, `models.BulkSet`): a box of
-  bulk pieces with a typed code, substrate-like specs, `initial_count`, `missing_count` (not in the box nor the
+- **Boxes in the substrate library** ("bulk sets" in the code: `routers/bulk_sets.py`, rules in `bulk_sets.py`,
+  `models.BulkSet`; listed under their kind on Catalogue → Substrates, `substrates/_boxes.html`, `/bulk-sets/` redirects there,
+  no tab of their own): `BulkSet.substrate_id` is the library kind the box holds (one general kind per material: "Gallium oxide",
+  "Sapphire", "Fused silica" (amorphous SiO2), "Quartz" (crystalline): `MERGES` in migration `0047`, old entries' specs written into their samples' descriptions;
+  doping/orientation/size on the box). A box of pieces with a typed code, substrate-like specs, `initial_count`, `missing_count` (not in the box nor the
   logbook; in box = initial − out − missing), `count_known` (false: no sheet, shown "of ?"), where the box is: `place_id` (a `StoragePlace`, as manifestos) + `storage_note` (column `storage`, where in it); `BulkSet.storage` is the label, owning team (WBS). Pieces in the box are a
-  count; "Take out" makes bulk samples `<code>-<n>` (`Sample.bulk_set_id`/`bulk_piece_no`, lowest free numbers) for a
+  count; "Take out" makes bulk samples `<code>-<n>` (`Sample.bulk_set_id`/`bulk_piece_no`, lowest free numbers), or with
+  `as=film` thin-film samples with the owner's usual ID (still piece n; needs the box's kind), all on the box's substrate, for a
   person or the team; "Put back in the box" deletes an unused piece (frees its number) or keeps a used one
   (`in_box`, team-owned). Take/put back: the set's team and admins (`bulk_sets.can_use`). A bulk sample already
   in the logbook can be linked as a piece (`bulk_sets.link`/`unlink`, `linked`: keeps its ID, comes off `missing_count`,
@@ -182,7 +186,7 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   FastAPI's `/docs`/`/redoc`/`/openapi.json` off; session cookie `https_only` when `BASE_URL` is `https://`; absolute
   links from `BASE_URL` (`utils.public_url`), never `request.url_for`; Postgres published on `127.0.0.1` only.
 - **Sidebar** (`base.html`): grouped by topic, Samples / Lab / Manage (admins, coordinators), then Approvals and Suggestions at the bottom; "Catalogue" is one
-  item for the reference lists (Substrates, Partners), a tab each (`_catalogue_tabs.html` + `CATALOGUE_PATHS`); New Sample,
+  item for the reference lists (Substrates with their boxes, Manifestos, Partners), a tab each (`_catalogue_tabs.html` + `CATALOGUE_PATHS`); New Sample,
   Import and Add files are buttons on the Samples page, not tabs (`tests/test_sidebar.py`).
 - **Tabs** (`_tabs.html` macro `tabs(items, heading, extra)`): pages that are one of several share a tab strip.
   Configurations (`admin/_tabs.html`): Users & teams `/admin/`, Step & analysis types `/admin/types` (type edits

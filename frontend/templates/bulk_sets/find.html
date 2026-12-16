@@ -5,7 +5,7 @@
 {% set input_cls = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" %}
 <div class="max-w-4xl">
   <h1 class="text-2xl font-bold text-gray-900 mb-1">{{ _("A piece you can't place?") }}</h1>
-  <p class="text-sm text-gray-500 mb-6">{{ _("A bulk piece whose box or set isn't known: say what you know about it and see which bulk sets it could be from, including sets with no piece left in the box. If none fits, it becomes a bulk sample of the team, tracked from now on.") }}</p>
+  <p class="text-sm text-gray-500 mb-6">{{ _("A piece whose box isn't known: say what you know about it and see which boxes it could be from, including boxes with no piece left in them. If none fits, it becomes a bulk sample of the team, tracked from now on.") }}</p>
   {% for msg in [flash_error] if msg %}<div class="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{{ msg }}</div>{% endfor %}
 
   <form method="get" action="/bulk-sets/find" class="bg-white rounded-xl border border-gray-200 shadow-sm p-6 grid sm:grid-cols-2 gap-4 mb-6">
@@ -61,7 +61,7 @@
     </table>
     <p class="text-xs text-gray-500 mt-3">{{ _("“It's a piece of this set” records it as one of the set's pieces, kept by its team: it comes off the missing pieces if there are any.") }}</p>
     {% else %}
-    <p class="text-sm text-gray-500">{{ _("No bulk set fits what you said.") }}</p>
+    <p class="text-sm text-gray-500">{{ _("No box fits what you said.") }}</p>
     {% endif %}
   </section>
 

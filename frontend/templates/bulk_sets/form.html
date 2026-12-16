@@ -1,21 +1,24 @@
 {% extends "base.html" %}
 {% from "manifestos/_place.html" import place_fields with context %}
-{% block title %}{{ bulk_set.code if bulk_set else _("New bulk set") }} — Logbook{% endblock %}
+{% block title %}{{ bulk_set.code if bulk_set else _("New box") }} — Logbook{% endblock %}
 {% block content %}
 {% set input_cls = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-600" %}
 {% set v = bulk_set %}
 <div class="max-w-3xl">
   <div class="text-xs text-gray-400 mb-4">
-    <a href="/bulk-sets/" class="hover:underline">{{ _("Bulk sets") }}</a> / {{ bulk_set.code if bulk_set else _("New") }}
+    {%- set kind_obj = substrates|selectattr("id", "equalto", kind)|first if kind else none %}
+    <a href="/substrates/" class="hover:underline">{{ _("Substrates") }}</a> /
+    {% if kind_obj %}<a href="/substrates/{{ kind_obj.id }}#boxes" class="hover:underline">{{ kind_obj.name }}</a> / {% endif %}
+    {{ bulk_set.code if bulk_set else _("New box") }}
   </div>
-  <h1 class="text-2xl font-bold mb-1">{% if bulk_set %}<span class="font-mono">{{ bulk_set.code }}</span>{% else %}{{ _("New bulk set") }}{% endif %}</h1>
+  <h1 class="text-2xl font-bold mb-1">{% if bulk_set %}<span class="font-mono">{{ bulk_set.code }}</span>{% else %}{{ _("New box") }}{% endif %}</h1>
   {% if bulk_set %}
   <p class="text-sm text-gray-500 mb-6">
     {{ _("Added by {name} on {date}.", name=bulk_set.created_by.display_name if bulk_set.created_by else "—", date=bulk_set.created_at.strftime('%Y-%m-%d')) }}
     {% if not can_edit %}{{ _("Only its team, whoever added it, or an admin can edit it.") }}{% endif %}
   </p>
   {% else %}
-  <p class="text-sm text-gray-500 mb-6">{{ _("A box of bulk pieces: its code as written on the box, what they are, and how many it came with. Pieces taken out of it become samples named after the set (e.g. LN-24-03-1).") }}</p>
+  <p class="text-sm text-gray-500 mb-6">{{ _("A box of substrate pieces: which substrate of the library it holds, its code as written on the box, exactly what is in it, and how many pieces it came with. A piece taken out is used as it is (a bulk sample named after the box, e.g. LN-24-03-1) or gets a film grown on it (a thin-film sample with its owner's usual ID).") }}</p>
   {% endif %}
 
   {% for msg in [flash] if msg %}<div class="mb-4 bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3 rounded-lg">{{ msg }}</div>{% endfor %}
@@ -41,6 +44,13 @@
         <input type="number" name="count" min="0" max="{{ fresh }}" value="{{ 1 if fresh else 0 }}" class="w-24 border border-gray-300 rounded-lg px-2 py-1.5 text-sm">
         <span class="text-xs text-gray-400">{{ _("{n} unused", n=fresh) }}</span>
       </div>
+      <fieldset id="take-as">
+        <legend class="block text-xs font-medium text-gray-600 mb-1">{{ _("To be") }}</legend>
+        <label class="flex items-center gap-1.5 text-sm"><input type="radio" name="as" value="bulk" checked> {{ _("used as it is (bulk sample)") }}</label>
+        <label class="flex items-center gap-1.5 text-sm {% if not bulk_set.substrate_id %}text-gray-400{% endif %}"
+               {% if not bulk_set.substrate_id %}title="{{ _("Choose which substrate of the library this box holds first.") }}"{% endif %}>
+          <input type="radio" name="as" value="film" {% if not bulk_set.substrate_id %}disabled{% endif %}> {{ _("grown on (thin-film sample)") }}</label>
+      </fieldset>
       <div>
         <label class="block text-xs font-medium text-gray-600 mb-1">{{ _("For") }}</label>
         <select name="owner" class="border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white">
@@ -59,7 +69,7 @@
       </div>
       {% endif %}
       <button class="bg-blue-600 text-white text-sm font-medium px-4 py-1.5 rounded-lg hover:bg-blue-700">{{ _("Take out of the box") }}</button>
-      <p class="basis-full text-xs text-gray-500">{{ _("Each piece becomes a bulk sample with its own timeline, owned by the person chosen. A piece can go back in the box from its page: if nothing was recorded on it, it is deleted and its number is free again; otherwise it stays in the logbook.") }}</p>
+      <p class="basis-full text-xs text-gray-500">{{ _("Each piece becomes a sample with its own timeline, owned by the person chosen: a bulk sample named after the box, or, to grow a film on, a thin-film sample with their usual ID, on this box's substrate. A piece can go back in the box from its page: if nothing was recorded on it, it is deleted and its number is free again; otherwise it stays in the logbook.") }}</p>
     </form>
     <details class="mb-5 text-sm">
       <summary class="cursor-pointer text-blue-600 hover:underline">{{ _("A piece already in the logbook?") }}</summary>
@@ -117,9 +127,17 @@
   <form method="post" enctype="multipart/form-data"
         action="{% if bulk_set %}/bulk-sets/{{ bulk_set.id }}{% else %}/bulk-sets/new{% endif %}"
         class="bg-white rounded-xl border border-gray-200 shadow-sm p-6 space-y-4">
-    <h2 class="text-lg font-semibold text-gray-900">{{ _("The set") }}</h2>
+    <h2 class="text-lg font-semibold text-gray-900">{{ _("The box") }}</h2>
     <fieldset {% if not can_edit %}disabled{% endif %} class="space-y-4">
       <div class="grid grid-cols-2 gap-4">
+        <div class="col-span-2">
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Substrate") }} <span class="text-red-500">*</span></label>
+          <select name="substrate_id" required class="{{ input_cls }} bg-white">
+            <option value="">—</option>
+            {% for sub in substrates %}<option value="{{ sub.id }}" {% if sub.id == kind %}selected{% endif %}>{{ sub.name }} — {{ sub.material }}</option>{% endfor %}
+          </select>
+          <p class="text-xs text-gray-400 mt-1">{{ _("Which substrate of the library the box holds; its pieces are on it. Not listed? Add it on the Substrates tab first.") }}</p>
+        </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Code") }} <span class="text-red-500">*</span></label>
           <input name="code" required value="{{ v.code if v else '' }}" placeholder="{{ _("e.g. LN-24-03") }}"
@@ -128,8 +146,9 @@
           <p class="text-xs text-gray-400 mt-1">{{ _("As written on the box. Pieces are named after it.") }}</p>
         </div>
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Material") }} <span class="text-red-500">*</span></label>
-          <input name="material" required value="{{ v.material if v else '' }}" placeholder="{{ _("e.g. LiNbO3, Ga2O3") }}" class="{{ input_cls }}">
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Material") }}</label>
+          <input name="material" value="{{ v.material if v else '' }}" placeholder="{{ _("e.g. Ga2O3 (Fe-doped)") }}" class="{{ input_cls }}">
+          <p class="text-xs text-gray-400 mt-1">{{ _("Exactly what is in the box, with its doping. Empty: the substrate's material.") }}</p>
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Pieces it came with") }} <span class="text-red-500">*</span></label>
@@ -221,9 +240,9 @@
     {% if can_edit %}
     <div class="flex gap-3 pt-1">
       <button type="submit" class="bg-blue-600 text-white text-sm font-medium px-5 py-2 rounded-lg hover:bg-blue-700">
-        {% if bulk_set %}{{ _("Save changes") }}{% else %}{{ _("Add bulk set") }}{% endif %}
+        {% if bulk_set %}{{ _("Save changes") }}{% else %}{{ _("Add box") }}{% endif %}
       </button>
-      <a href="/bulk-sets/" class="text-sm text-gray-500 px-4 py-2 hover:text-gray-700">{{ _("Cancel") }}</a>
+      <a href="{{ '/substrates/%d#boxes' % kind if kind else '/substrates/' }}" class="text-sm text-gray-500 px-4 py-2 hover:text-gray-700">{{ _("Cancel") }}</a>
     </div>
     {% endif %}
   </form>
@@ -235,8 +254,8 @@
 
   {% if bulk_set and can_edit and not out and not back %}
   <form method="post" action="/bulk-sets/{{ bulk_set.id }}/delete" class="mt-4"
-        onsubmit='return confirm({{ _("Delete this bulk set from the catalogue?")|tojson }})'>
-    <button class="text-xs text-red-500 hover:underline">{{ _("Delete bulk set") }}</button>
+        onsubmit='return confirm({{ _("Delete this box from the catalogue?")|tojson }})'>
+    <button class="text-xs text-red-500 hover:underline">{{ _("Delete box") }}</button>
   </form>
   {% endif %}
 </div>

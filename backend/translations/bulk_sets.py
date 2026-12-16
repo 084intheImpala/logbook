@@ -178,8 +178,8 @@ PT = {
     '"bulk_set" is {example} or just the set\'s code': '"bulk_set" é {example} ou só o código do conjunto',
     'only a bulk sample can be a piece of a bulk set ("sample_type": "bulk")':
         'só uma amostra bulk pode ser peça de um conjunto bulk ("sample_type": "bulk")',
-    "no bulk set {code} (add it first under Catalogue → Bulk sets)":
-        "não há o conjunto bulk {code} (adicione-o primeiro em Catálogo → Conjuntos bulk)",
+    "no box {code} (add it first under its substrate, Catalogue → Substrates)":
+        "não há a caixa {code} (adicione-a primeiro no seu substrato, Catálogo → Substratos)",
     "only the {team} team can take pieces out of bulk set {code}":
         "só a equipa {team} pode retirar peças do conjunto bulk {code}",
     '"piece" must be a number from 1 to {n} (the pieces bulk set {code} came with)':
@@ -190,8 +190,54 @@ PT = {
         '"membranes_from": não há a amostra bulk {code} que possa ver (uma peça no ficheiro precisa do seu número "piece")',
     '"membranes_from" is only for an "{type}" step': '"membranes_from" é só para um passo "{type}"',
     'an "{type}" step needs "membranes_from": {example}': 'um passo "{type}" precisa de "membranes_from": {example}',
+    # Boxes in the substrate library (Catalogue → Substrates)
+    "Box": "Caixa",
+    "Boxes": "Caixas",
+    "New box": "Nova caixa",
+    "Add box": "Adicionar caixa",
+    "The box": "A caixa",
+    "Delete box": "Apagar caixa",
+    "Delete this box from the catalogue?": "Apagar esta caixa do catálogo?",
+    "Box {code} saved.": "Caixa {code} guardada.",
+    "Box {code} deleted.": "Caixa {code} apagada.",
+    "In box {code}": "Na caixa {code}",
+    "To be": "Para ser",
+    "used as it is (bulk sample)": "usada tal como está (amostra bulk)",
+    "grown on (thin-film sample)": "para crescer um filme (amostra de filme fino)",
+    "Choose which substrate of the library this box holds first.":
+        "Escolha primeiro que substrato da biblioteca esta caixa contém.",
+    "Choose which substrate of the library this box holds first: a thin-film sample needs it.":
+        "Escolha primeiro que substrato da biblioteca esta caixa contém: uma amostra de filme fino precisa dele.",
+    "{name} hasn't set their initials yet, so their samples can't get an ID.":
+        "{name} ainda não definiu as suas iniciais, por isso as suas amostras não podem ter um ID.",
+    "The team name {name} can't be used for sample IDs (it needs 2 to 6 letters or digits).":
+        "O nome da equipa {name} não pode ser usado nos IDs das amostras (precisa de 2 a 6 letras ou algarismos).",
+    "No such substrate in the library.": "Esse substrato não está na biblioteca.",
+    "A box of substrate pieces: which substrate of the library it holds, its code as written on the box, exactly what is in it, and how many pieces it came with. A piece taken out is used as it is (a bulk sample named after the box, e.g. LN-24-03-1) or gets a film grown on it (a thin-film sample with its owner's usual ID).":
+        "Uma caixa de peças de substrato: que substrato da biblioteca contém, o código tal como está escrito na caixa, o que contém exatamente e com quantas peças veio. Uma peça retirada é usada tal como está (uma amostra bulk com o nome da caixa, p. ex. LN-24-03-1) ou recebe um filme (uma amostra de filme fino com o ID habitual de quem a leva).",
+    "Each piece becomes a sample with its own timeline, owned by the person chosen: a bulk sample named after the box, or, to grow a film on, a thin-film sample with their usual ID, on this box's substrate. A piece can go back in the box from its page: if nothing was recorded on it, it is deleted and its number is free again; otherwise it stays in the logbook.":
+        "Cada peça torna-se uma amostra com a sua própria cronologia, da pessoa escolhida: uma amostra bulk com o nome da caixa ou, para crescer um filme, uma amostra de filme fino com o seu ID habitual, no substrato desta caixa. Uma peça pode voltar à caixa a partir da sua página: se nada foi registado nela, é apagada e o seu número fica livre; caso contrário, fica no logbook.",
+    "Which substrate of the library the box holds; its pieces are on it. Not listed? Add it on the Substrates tab first.":
+        "Que substrato da biblioteca a caixa contém; as suas peças ficam nele. Não está na lista? Adicione-o primeiro no separador Substratos.",
+    "e.g. Ga2O3 (Fe-doped)": "p. ex. Ga2O3 (dopado com Fe)",
+    "Exactly what is in the box, with its doping. Empty: the substrate's material.":
+        "O que está exatamente na caixa, com a dopagem. Vazio: o material do substrato.",
+    "There are no bulk samples you can see. Take pieces out of a box (Catalogue → Substrates) first.":
+        "Não há amostras bulk que possa ver. Retire primeiro peças de uma caixa (Catálogo → Substratos).",
+    "A piece whose box isn't known: say what you know about it and see which boxes it could be from, including boxes with no piece left in them. If none fits, it becomes a bulk sample of the team, tracked from now on.":
+        "Uma peça cuja caixa não se conhece: diga o que sabe sobre ela e veja de que caixas pode ser, incluindo caixas sem peças. Se nenhuma servir, torna-se uma amostra bulk da equipa, registada a partir de agora.",
+    "No box fits what you said.": "Nenhuma caixa corresponde ao que disse.",
+    "The kinds of substrate that thin-film and bulk samples are on, each with its boxes of pieces: how many are left in each box, and who took the others.":
+        "Os tipos de substrato em que estão as amostras de filme fino e bulk, cada um com as suas caixas de peças: quantas restam em cada caixa e quem levou as outras.",
+    "Boxes not under a substrate yet": "Caixas ainda sem substrato",
+    "Open a box and choose which substrate of the library it holds.":
+        "Abra uma caixa e escolha que substrato da biblioteca contém.",
+    "No boxes of it yet. Add one to keep count of the pieces in it.":
+        "Ainda não há caixas dele. Adicione uma para saber quantas peças restam.",
+    "Can't delete '{name}': it has boxes.": "Não é possível apagar '{name}': tem caixas.",
     # POLISHING (models.py), as shown on a box sheet
     "Single side": "Polida numa face",
     "Double side": "Polida nas duas faces",
     "Unpolished": "Não polida",
+    "Boxes of substrates": "Caixas de substratos",
 }
