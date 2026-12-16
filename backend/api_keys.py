@@ -48,9 +48,15 @@ ADMIN_TOPIC = "admin"
 LEVELS = ("read", "write")
 
 
+# The access area (models.ACCESS_AREAS, backend/access.py) each topic needs; suggestions need none, admin is for admins
+TOPIC_AREAS = {"samples": "lab", "approvals": "lab", "studies": "lab", "procedures": "lab", "catalogue": "lab",
+               "calendar": "calendar", "opportunities": "opportunities"}
+
+
 def topics_for(user: User) -> list[str]:
-    """The topics this person can give a key."""
-    return [t for t in TOPICS if t != ADMIN_TOPIC or user.is_admin]
+    """The topics this person can give a key (and that a key of theirs works for, checked on each call)."""
+    return [t for t in TOPICS if (user.is_admin if t == ADMIN_TOPIC
+                                  else t not in TOPIC_AREAS or user.has_area(TOPIC_AREAS[t]))]
 
 
 def full_scopes(user: User) -> dict[str, str]:
@@ -97,6 +103,8 @@ async def require_api_key(request: Request, db: AsyncSession = Depends(get_db)) 
 
 
 def allows(api_key: ApiKey, topic: str, level: str = "read", delete: bool = False) -> bool:
+    if api_key.user is not None and topic not in topics_for(api_key.user):
+        return False   # its owner can't use that part of the logbook (any more)
     have = (api_key.scopes or {}).get(topic)
     return (have in LEVELS and LEVELS.index(have) >= LEVELS.index(level)
             and (not delete or api_key.can_delete))
@@ -115,6 +123,8 @@ def scope(topic: str | None, level: str = "read", delete: bool = False):
             return user
         if topic == ADMIN_TOPIC and not user.is_admin:
             _refuse(403, "This is for admins only.")
+        if topic not in topics_for(user):   # an access area its owner doesn't have (any more)
+            _refuse(403, f"Your account can't use {topic}: ask for access on your profile.")
         if not allows(api_key, topic, level):
             _refuse(403, f"This key has no {level} access to {topic}.")
         if delete and not api_key.can_delete:

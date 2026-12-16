@@ -10,7 +10,7 @@ from backend.database import get_db
 from backend.models import ProcessStepType, AnalysisType, ProcessStep, Analysis, User, Team
 from backend.params import validate_schema, with_equipment
 from backend.choices import DEFAULT_LOCATION, LOCATION_LIST, option_lists
-from backend import accounts
+from backend import access, accounts
 from backend.activity import log as log_activity
 from backend.auth import require_login
 from backend.email_utils import send_admin_message
@@ -98,16 +98,19 @@ async def create_user(
     initials: str = Form(""),
     is_admin: str = Form(""),
     team_id: str = Form(""),
+    areas: list[str] | None = Form(None),
+    areas_shown: str = Form(""),
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
-    """A new account, straight into the team chosen (if any). Without an email,
-    one nobody logs in to, for someone who has left (see accounts.py)."""
+    """A new account, straight into the team chosen (if any), with the areas ticked (backend/access.py).
+    Without an email, one nobody logs in to, for someone who has left (see accounts.py)."""
     team = await db.get(Team, int(team_id)) if team_id.isdigit() else None
     if team_id.isdigit() and team is None:
         raise HTTPException(status_code=404, detail="Team not found")
     await accounts.create_account(request, db, username, name, email, is_admin=(is_admin == "on"), team=team,
-                                  actor=admin, initials=initials)
+                                  actor=admin, initials=initials,
+                                  areas=(areas or []) if areas_shown else areas)
     return RedirectResponse("/admin/", status_code=303)
 
 
@@ -176,11 +179,11 @@ async def send_message(
 
 async def save_profile(request: Request, db: AsyncSession, target: User, name: str, initials: str) -> str | None:
     """Give `target` this name and (normalised) initials; the error, if they can't be saved."""
-    error = await validate_profile(request, db, target, name, initials)
+    error = await validate_profile(request, db, target, name, initials, need_initials=target.has_area("lab"))
     if error:
         return error
     target.name = name.strip()
-    target.initials = initials
+    target.initials = initials or None
     await db.commit()
     return None
 
@@ -205,6 +208,24 @@ async def update_user_profile(
         request.session["flash_error"] = f"{target.username}: {error}"
         return RedirectResponse("/admin/", status_code=303)
     request.session["flash"] = t(request, "Updated {username}: {name} ({initials}).", username=target.username, name=target.name, initials=initials)
+    return RedirectResponse("/admin/", status_code=303)
+
+
+@router.post("/users/{user_id}/access")
+async def set_user_access(
+    request: Request,
+    user_id: int,
+    areas: list[str] = Form([]),
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    """The parts of the logbook someone may use (backend/access.py); admins have them all anyway."""
+    target = await db.get(User, user_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    if access.set_areas(db, admin, target, areas):
+        await db.commit()
+        request.session["flash"] = t(request, "Access of {username} saved.", username=target.username)
     return RedirectResponse("/admin/", status_code=303)
 
 

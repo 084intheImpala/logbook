@@ -35,7 +35,14 @@
     .toolbar .move { display: block; margin-top: 4px; font-weight: 600; color: #92400e; }
     .toolbar .ok { color: #15803d; }
     .toolbar select { font: inherit; padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; }
-    #manifesto-details { display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: center; align-items: center; }
+    #manifesto-details { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+    .toolbar .details-form { display: flex; flex-direction: column; gap: 6px; width: min(40em, 100%); text-align: left; }
+    .details-form .row { display: flex; align-items: center; gap: 8px; }
+    .details-form .row.notes { align-items: flex-start; }
+    .details-form .row.end { justify-content: flex-end; }
+    .toolbar .details-form input[type=text] { flex: 1; width: auto; }
+    .details-form textarea { flex: 1; font: inherit; padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 8px;
+                             resize: vertical; min-height: 5em; }
     .toolbar button.plain { background: #fff; color: #374151; border-color: #d1d5db; font-weight: 400; }
     .toolbar button.danger { background: #fff; color: #b91c1c; border-color: #fca5a5; font-weight: 400; }
     .unsaved { display: none; }
@@ -118,12 +125,13 @@
   {% elif not manifesto.printed_at %}<div class="notice warn">{{ _("Not printed yet.") }}</div>{% endif %}
   {#- its title, place and notes, edited here (the heading follows the title as it is typed) #}
   <div class="notice" id="manifesto-details">
-    <form method="post" action="/manifestos/{{ manifesto.id }}/edit" class="fields">
-      <label>{{ _("Title") }}: <input type="text" name="title" id="sleeve-title" value="{{ title }}" required
+    {#- one line each: the title, where it is kept, then a box for the notes #}
+    <form method="post" action="/manifestos/{{ manifesto.id }}/edit" class="details-form">
+      <label class="row">{{ _("Title") }}: <input type="text" name="title" id="sleeve-title" value="{{ title }}" required
              placeholder="{{ _("Manifesto") }}" autocomplete="off"></label>
-      <label id="sleeve-place">{{ _("Kept in") }}: {{ place_fields(places, place) }}</label>
-      <label>{{ _("Notes") }}: <input type="text" name="notes" value="{{ notes }}"></label>
-      <button type="submit" class="plain">{{ _("Save") }}</button>
+      <label class="row" id="sleeve-place">{{ _("Kept in") }}: {{ place_fields(places, place) }}</label>
+      <label class="row notes">{{ _("Notes") }}: <textarea name="notes" rows="4">{{ notes }}</textarea></label>
+      <div class="row end"><button type="submit" class="plain">{{ _("Save") }}</button></div>
     </form>
     {% if can_delete %}
     <form method="post" action="/manifestos/{{ manifesto.id }}/delete" onsubmit="return confirm(this.dataset.ask)"

@@ -8,7 +8,7 @@
   changes also go in the README's data model / `sample.json` table (bump `FORMAT` in `backend/sample_backup.py`).
 - Every user-visible string is translated: English in the code/templates, Portuguese in `backend/translations/`.
   In templates, don't put `"` inside a `_("...")` string.
-- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0046`).
+- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0047`).
 - Add tests in `tests/` for new behaviour. They run on a throwaway SQLite DB; never touch the real DB or `uploads/`.
   This machine isn't the DB host: say what needs running there (e.g. migrations).
 - Each new feature gets its own branch, always branched from `main`; commit on that branch. Only commit when asked.
@@ -59,6 +59,14 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   over members' samples (`auth.py`, `routers/team*.py`), proposed entries awaiting owner approval, access requests,
   hand-over of a sample to another owner with confirmation (`approvals.py`; listed on Approvals for both sides,
   counted in its badge: `user.approval_badge` includes `pending_badge`).
+- **Access areas** (`backend/access.py`, `User.access`, `models.ACCESS_AREAS`): lab / calendar / opportunities per account
+  (admins all; default all). `require_login` gates by path: open pages (`access.ALWAYS`), `/calendar`, `/opportunities`,
+  everything else = lab (403 `errors/no_access.html`). Sidebar by area; initials only needed with lab; login lands on
+  `access.home`. Set on Users & teams / My team (`access.can_set`: admins, coordinators for members), `_access.html` macros.
+  `AreaRequest` from the profile (`/profile/access-request`), decided on Approvals (`/approvals/access/{id}`) by admins and
+  the person's coordinators, e-mailed. API topics follow areas (`api_keys.TOPIC_AREAS`, checked in `allows`).
+- **Profile** (`auth/profile.html`, `routers/auth.py` `_profile`): details with editable e-mail, access + requests, team
+  card, account & settings (password, API key count, weekly digest via `/opportunities/digest` with `back=/profile`).
 - **Activity log** of management actions for admins/coordinators (`activity.py`).
 - **Add files** tab (`routers/attach.py`): find entries across samples (type, dates, done by me) and attach the
   same photos/files to all ticked ones; stored once and shared (`copy_attachment`).
@@ -84,7 +92,7 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   the manifesto is saved when printed ("Save and print" on the sheet, `/manifestos/save`) with its place (`StoragePlace`,
   a list with one level of boxes/drawers, two dropdowns `manifestos/_place.html`; `Manifesto.storage` is its label);
   a sample is in one manifesto at most (`elsewhere` warns, `move` to confirm), the one it leaves gets `outdated` (a new title only `changed`: `Manifesto.status`) (also on
-  sample delete). Sample page/printout "Kept in" row: missing/destroyed, manifesto storage, loose place
+  sample delete). The list filters by place (`?place=`, with its boxes: `manifestos.within`; API `place`). Sample page/printout "Kept in" row: missing/destroyed, manifesto storage, loose place
   (`Sample.place_id`, `POST /samples/{id}/place`, `manifestos.keep_loose`), bulk box, or not known.
   `sample.json` `manifesto`, `place` (FORMAT 15). API `/api/v1/manifestos` (catalogue). Migration 0042 revises 0041 (bulk-missing).
 - **Studies** (`routers/studies.py`, permissions and note order in `studies.py`, `models.Study*`): several samples

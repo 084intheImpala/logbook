@@ -1,0 +1,29 @@
+{# Access areas (User.access, backend/access.py): a person's boxes in a users table, and the boxes of a
+   "new user" form. Admins always have every area. #}
+{% macro access_cell(u, action, editable=True) %}
+{% if u.is_admin %}
+<span class="text-xs text-gray-400">{{ _("All (admin)") }}</span>
+{% elif editable %}
+<form method="post" action="{{ action }}" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+  {% for key, label in ACCESS_AREAS.items() %}
+  <label class="flex items-center gap-1" title="{{ _(label) }}"><input type="checkbox" name="areas" value="{{ key }}" {% if u.has_area(key) %}checked{% endif %}> {{ _(label) }}</label>
+  {% endfor %}
+  <button class="text-blue-600 hover:underline">{{ _("Save") }}</button>
+</form>
+{% else %}
+<span class="text-xs text-gray-600">{% for k in u.areas %}{{ _(ACCESS_AREAS[k]) }}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</span>
+{% endif %}
+{% endmacro %}
+
+{% macro new_user_boxes() %}
+<input type="hidden" name="areas_shown" value="1">{# so that nothing ticked means nothing, not all #}
+<fieldset class="text-sm text-gray-700">
+  <legend class="text-xs font-medium text-gray-700 mb-1">{{ _("Can use") }}</legend>
+  <div class="flex flex-wrap gap-3">
+    {% for key, label in ACCESS_AREAS.items() %}
+    <label class="flex items-center gap-1.5"><input type="checkbox" name="areas" value="{{ key }}" checked> {{ _(label) }}</label>
+    {% endfor %}
+  </div>
+  <p class="text-xs text-gray-400 mt-1">{{ _("Untick Lab records for someone who only books equipment or reads opportunities: they don't need initials.") }}</p>
+</fieldset>
+{% endmacro %}

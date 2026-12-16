@@ -1,0 +1,24 @@
+{# Name and initials, on the profile page (first-time form and Your details) #}
+<div>
+  <label class="block text-sm font-medium text-gray-700 mb-1" for="name">{{ _("Name") }}</label>
+  <input id="name" name="name" type="text" required value="{{ name }}" {% if first_time %}autofocus{% endif %}
+         placeholder="{{ _('e.g. {example}', example='Ana Sofia Sousa') }}" class="{{ input_cls }}">
+  <p class="text-xs text-gray-400 mt-1">{{ _("Shown as the researcher on your samples.") if current_user.has_area("lab") else _("Shown on your bookings and suggestions.") }}</p>
+</div>
+{% if current_user.has_area("lab") or initials %}
+<div>
+  <label class="block text-sm font-medium text-gray-700 mb-1" for="initials">{{ _("Initials") }}</label>
+  <input id="initials" name="initials" type="text" {% if current_user.has_area("lab") %}required{% endif %} value="{{ initials }}"
+         minlength="2" maxlength="4" pattern="[A-Za-z]{2,4}" placeholder="{{ _('e.g. {example}', example='ASS') }}"
+         {% if initials_locked %}disabled{% endif %}
+         class="w-32 border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100">
+  <p class="text-xs text-gray-400 mt-1">
+    {% if initials_locked %}
+    {{ _("Your initials are part of your existing sample IDs. Ask an admin if they need to change.") }}
+    {% else %}
+    {% set id_preview %}<span class="font-mono" id="id-preview">{{ (initials or "ABC")|upper }}-{{ year }}-001</span>{% endset %}
+    {{ _("2–4 letters. Your sample IDs will look like {example}.")|e|replace("{example}", id_preview) }}
+    {% endif %}
+  </p>
+</div>
+{% endif %}

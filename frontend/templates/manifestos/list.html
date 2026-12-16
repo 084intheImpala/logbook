@@ -20,6 +20,23 @@
 <div class="mb-6 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{{ flash_error }}</div>
 {% endif %}
 
+{% if total %}
+{% if filter_places|length > 1 %}
+<form method="get" action="/manifestos/" id="place-filter" class="mb-3 flex flex-wrap items-center gap-2 text-sm">
+  <label for="place-select" class="text-gray-600">{{ _("Kept in") }}</label>
+  <select id="place-select" name="place" onchange="this.form.submit()"
+          class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm bg-white">
+    <option value="">{{ _("All places") }}</option>
+    {% for p in filter_places %}
+    <option value="{{ p.id }}" {{ 'selected' if p.id == place }}>{% if p.parent_id %}&nbsp;&nbsp;&nbsp;› {{ p.name }}{% else %}{{ p.name }}{% endif %}</option>
+    {% endfor %}
+  </select>
+  <noscript><button class="text-blue-600 hover:underline">{{ _("Show") }}</button></noscript>
+  {% if place %}
+  <span class="text-gray-500">{{ _("{n} of {total} manifestos", n=manifestos|length, total=total) }}</span>
+  {% endif %}
+</form>
+{% endif %}
 {% if manifestos %}
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
   <table class="w-full text-sm">
@@ -38,7 +55,7 @@
       <tr class="hover:bg-gray-50">
         <td class="px-4 py-2 text-gray-700">{{ m.storage }}</td>
         <td class="px-4 py-2"><a href="/manifestos/{{ m.id }}" class="text-blue-600 hover:underline">{{ m.title }}</a>
-          {% if m.notes %}<div class="text-xs text-gray-500">{{ m.notes }}</div>{% endif %}</td>
+          {% if m.notes %}<div class="text-xs text-gray-500 whitespace-pre-line">{{ m.notes }}</div>{% endif %}</td>
         <td class="px-4 py-2 text-gray-700">{{ counts.get(m.id, 0) }}</td>
         <td class="px-4 py-2 text-gray-700">{{ m.printed_at.strftime('%Y-%m-%d') if m.printed_at else '—' }}</td>
         <td class="px-4 py-2">{% include "manifestos/_status.html" %}</td>
@@ -48,6 +65,11 @@
     </tbody>
   </table>
 </div>
+{% else %}
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 px-6 py-10 text-center text-sm text-gray-500">
+  {{ _("No manifestos are kept there.") }}
+</div>
+{% endif %}
 {% else %}
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 px-6 py-10 text-center text-sm text-gray-500">
   {{ _("No manifestos yet. Tick samples on the Samples page and choose Manifesto: when you print it, it is saved here with where the samples are kept.") }}

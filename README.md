@@ -195,6 +195,10 @@ OpportunitySource (where the logbook looks for opportunities: a feed, iCal, Indi
                    pending / published / dismissed; also from newsletters or added by people)
 ApiKey            (someone's key for the JSON API: name, start of the key, its SHA-256, scopes (topic → read/write),
                    can_delete, last used, expiry, revoked)
+User              (username, name, initials, e-mail, admin; access: the areas they may use, lab / calendar /
+ │                 opportunities, all by default)
+ └── AreaRequest  (asking for more areas: which, a message; pending / approved / denied / withdrawn,
+                   who decided, when, their note)
 ```
 
 ### Sample IDs
@@ -1236,6 +1240,50 @@ in). A piece cut from a sample starts with its parent's visibility. Visibility
 only decides who can *see* details; changing a sample still needs an explicit
 **Edit** share (or being the owner or an admin).
 
+### Access areas: accounts for the Calendar or Opportunities only
+
+Each account has **areas**, the parts of the logbook it may use (`User.access`, rules in `backend/access.py`):
+
+| Area | Covers |
+|---|---|
+| **Lab records** | Samples (list, search, import, add files, manage files), studies, the catalogue (substrates, bulk sets, manifestos, partners), procedures, the activity log |
+| **Calendar** | Booking equipment |
+| **Opportunities** | Schools, fellowships and calls (and reviewing them, for reviewers) |
+
+Every account has all three unless someone unticks them; **admins always have all three**. Your profile,
+password, API keys, Suggestions and Approvals are open to everyone. Someone with only the Calendar and/or
+Opportunities (an external user, a technician who only books equipment) sees only those in the sidebar, lands
+on their first area after logging in, doesn't pick **initials** (they only make sample IDs: the profile asks
+for them once Lab records is given), and the booking form has no *Samples* field. Any other page shows
+"Your account can't open this page" with **Ask for access**. The check is an allowlist in `require_login`:
+a path that isn't one of the open pages, `/calendar…` or `/opportunities…` counts as Lab records, so a new
+page is closed to limited accounts until `access.py` lists it.
+
+**Setting them.** Admins tick an account's areas in the *Can use* column of *Configurations → Users & teams*;
+a coordinator does it for their team's members on *My team* (not for an admin, nor their own). *Create new
+user* (both pages) has the same boxes, all ticked; without Lab records no initials are needed. Each change is
+logged (`access_changed`).
+
+**Asking for more.** On their profile, someone missing an area ticks it (with an optional message) and sends
+the request (one pending at a time: sending again updates it; *Withdraw* takes it back). Admins and the
+coordinators of their team(s) are e-mailed and see it on *Approvals* (in the badge), with *Has now*, the message
+and a note field; **Approve** adds the areas, **Decline** doesn't; the person is e-mailed the answer and the
+note, and sees it on their profile.
+
+**API keys** follow the areas: a key can only be given the topics of its owner's areas (samples, approvals,
+studies, procedures and catalogue need Lab records; calendar the Calendar; opportunities Opportunities;
+suggestions always), and this is checked on every call, so taking an area away also stops existing keys (403).
+
+### Your profile
+
+*Your profile* (the name at the bottom of the sidebar, `/profile`) has four cards: **Your details** (name;
+initials, which can't change once you have samples; **e-mail**, which you change yourself: it has to be free
+and an admin's can't be empty, logged as `user_changed`), **What you can use** (your areas and roles: admin,
+coordinator, opportunity reviewer, forwarded mail; asking for more and your recent requests), **Your team**
+(each team you're in, its coordinators and members, a link to *My team* for coordinators) and **Account and
+settings** (change password, how many API keys you have and a link to them, the weekly opportunities e-mail
+and what it brings). On the very first login of someone with Lab records it is only the name-and-initials form.
+
 ### Samples owned by a team
 
 A sample with no known researcher, such as an old sample
@@ -1428,7 +1476,7 @@ lists the routes; which scope each needs is in the AGENTS.md.
 
 | Request | |
 |---|---|
-| `GET /api/v1/me` | whose key it is, its `scopes` and `can_delete` |
+| `GET /api/v1/me` | whose key it is, its `scopes` and `can_delete`, and its owner's `areas` |
 | `GET /api/v1/samples?q=&material=&investigator=&sample_type=&technique=&tag=&study=` | samples found as when searching on the Samples page, among all samples (as there, what is inside a sample you can't see isn't searched; `q`: words anywhere; the rest exact, any case; `study`: its id) |
 | `GET /api/v1/samples/options` | the values those filters can take (researchers, materials, techniques, tags, studies) |
 | `GET /api/v1/samples/{id}` | the sample's whole record: the same document as its `sample.json` |
@@ -1436,9 +1484,10 @@ lists the routes; which scope each needs is in the AGENTS.md.
 | `GET /api/v1/import/guide` | the import `AGENTS.md` (the format, with this logbook's names) |
 | `POST /api/v1/import/check` | files as `files` (multipart; `.json` or `.zip`), `update` (default true), `new`: a dry run, nothing saved; the report (samples and IDs, changes with their ids, errors, warnings) and a `token` |
 | `POST /api/v1/import/{token}` | imports a checked upload; `change` = ids of the changes to make to samples already here; the token works only for the person who checked it, once, for a day |
-| `GET /api/v1/approvals` | proposed entries and access requests waiting |
+| `GET /api/v1/approvals` | proposed entries, access requests and (`area_requests`) requests for access areas waiting |
 | `POST /api/v1/approvals/entries/{step\|analysis}/{id}/approve` · `/reject` | |
 | `POST /api/v1/approvals/requests/{id}/approve` · `/deny` | |
+| `POST /api/v1/approvals/access/{id}/approve` · `/deny` | a request for access areas; `note` shown to the person; logged |
 | `GET /api/v1/opportunities?status=pending` | the review queue (or `published`, `dismissed`) |
 | `POST /api/v1/opportunities` | add one, as on the page: `title` (needed), `url`, `kind`, `organiser`, `deadline` / `starts_on` / `ends_on` (YYYY-MM-DD), `location`, `funding`, `description` (Markdown), `audience` and `fields` (comma-separated keys), `tags`; a reviewer's is published at once unless `publish=false`, anyone else's waits for review; a link already here is refused (409) unless `duplicate_ok=true` |
 | `POST /api/v1/opportunities/{id}/publish` · `/dismiss` | a newsletter isn't published as it is |
@@ -1523,7 +1572,7 @@ lists the routes; which scope each needs is in the AGENTS.md.
 | `POST /api/v1/samples/{id}/place` | where a loose sample is kept: `place` (id or label; empty: not known); a sample on a manifesto leaves it (`left_manifesto`) (samples write) |
 | `POST /api/v1/storage-places/{id}` | rename it: `name` (catalogue write) |
 | `POST /api/v1/storage-places/{id}/delete` | one nothing is kept in; 409 otherwise (catalogue write + delete) |
-| `GET /api/v1/manifestos` | the manifestos: title, `storage` (where kept, as a label), `place_id`, how many samples, `printed_at`, `status` (`not_printed`, `up_to_date`, `changed`: only the title, `outdated`: print it again) (catalogue) |
+| `GET /api/v1/manifestos` | the manifestos: title, `storage` (where kept, as a label), `place_id`, how many samples, `printed_at`, `status` (`not_printed`, `up_to_date`, `changed`: only the title, `outdated`: print it again); `place` (id or label): only those kept there or in its boxes (catalogue) |
 | `GET /api/v1/manifestos/{id}` | one, with its samples in order (`sample_list`; those you can't see only counted) (catalogue) |
 | `POST /api/v1/manifestos` | `samples` (ids, repeated, in order), `place` (needed: id or label, `>` for `›` is fine), `title`, `notes`, `printed` (its paper is printed already); samples in another manifesto: 409 listing them, unless `move` (catalogue write) |
 | `POST /api/v1/manifestos/{id}` | change what's sent; `samples` replaces the list; `printed` when printed again; a new title marks it `changed` (catalogue write) |
@@ -1575,8 +1624,9 @@ lists the routes; which scope each needs is in the AGENTS.md.
 
 | Request | |
 |---|---|
-| `GET /api/v1/users/{user}` | one account (id or username): initials, e-mail, admin, teams, reviewer and mail flags |
-| `POST /api/v1/users` | `username`, `name`, `email`, `initials`, `is_admin`, `team`: a temporary password e-mailed, or returned as `temporary_password` when mail isn't set up; without `email`, an account for someone who has left (name and initials needed); 409 if taken; logged |
+| `GET /api/v1/users/{user}` | one account (id or username): initials, e-mail, admin, teams, reviewer and mail flags, `areas` |
+| `POST /api/v1/users/{user}/access` | `areas`: comma-separated `lab`, `calendar`, `opportunities` (empty: none); logged |
+| `POST /api/v1/users` | `username`, `name`, `email`, `initials`, `is_admin`, `team`, `areas` (default all): a temporary password e-mailed, or returned as `temporary_password` when mail isn't set up; without `email`, an account for someone who has left (name and initials needed); 409 if taken; logged |
 | `POST /api/v1/users/{user}/profile` | `name`, `initials`, `email`, only what's sent; logged |
 | `POST /api/v1/users/{user}/admin` | `admin` true / false (not your own); logged |
 | `POST /api/v1/users/{user}/reset-password` | a new temporary password, e-mailed or returned; logged |
@@ -1640,6 +1690,31 @@ dropdown values (machines, Furnace/RTA, XRD modes, …), units and polishing.
 Parameter labels (Method, Duration, …) are translated. Dark
 mode remaps the Tailwind colour classes in `base.html`, so a page using a new
 colour may need a line there.
+
+The look is set once in `base.html`: IBM Plex Sans / Mono (Google Fonts),
+and a `tailwind.config` that maps every Tailwind colour name onto the palette,
+so templates keep writing `bg-blue-600` or `text-gray-500`. The palette is the
+thin-film spectrum plus three colours with a meaning:
+
+| Hue | Tailwind names | Used for |
+|---|---|---|
+| Indigo | `blue` | the main accent: links, buttons, process steps |
+| Cyan | `emerald`, `teal`, `cyan`, `sky` | analyses |
+| Violet | `violet` | devices, membranes |
+| Magenta | `purple`, `fuchsia`, `pink` | cutting into pieces, admin, newsletters |
+| Green | `green`, `lime` | done, saved |
+| Amber | `amber`, `yellow`, `orange` | waiting, warnings, counts |
+| Rose | `red` | errors, deleting |
+| Slate | `gray` | text, borders, backgrounds |
+
+Use only these names; a new hue goes in `tailwind.config` (and in the dark-mode
+lines below it). Every shade from 500 down carries white text at 4.5:1 or more
+(WCAG AA), so cyan, green and amber are darker than Tailwind's own;
+`tests/test_palette.py` checks that, the dark-mode text colours, and the
+default equipment colours (`bookings.COLOURS`, the palette's 600 shades). The
+film stack and the rate plot keep their own colours. The "thin-film" gradient (cyan → indigo → magenta) marks the
+logo tile, the current sidebar item and the short line under each page's
+heading. The printable pages keep their own plain style.
 
 ## The Samples page: mine, all, search and export
 
@@ -1939,14 +2014,15 @@ Manifestos tab: anyone can add a place, or a box or drawer in one (one level), r
 follow; short names such as initials keep the label short: *ASS + DME office › ASS desk*), and delete one
 nothing is kept in. Then
 **Save and print** saves it on the **Catalogue → Manifestos** list and opens the print
-dialog. The place isn't printed on the sheet: it is on the list and on each sample's page. A sample is kept in one place, so
+dialog. The place isn't printed on the sheet: it is on the list and on each sample's page. With manifestos in more than one
+place, **Kept in** above the list shows only those kept in one place (choosing a place takes in its boxes and drawers). A sample is kept in one place, so
 it is in one manifesto at most: if some of the ticked samples are already in another, the page
 warns, listing each with that manifesto and its place, and they move only when *Move them here* is
 ticked. The manifesto they leave is then marked **needs printing again** (on the list and its page),
 as its paper no longer says what is there; deleting a sample does the same. A saved manifesto's page
 (`/manifestos/{id}`) shows its sheet as the samples are now, with **Print / save as PDF** (printed
 again: no longer outdated), **Change the samples** (the sheet page again, saving into the same
-manifesto), its title, place and notes in the top bar to edit and **Save**. Each manifesto's paper is *up to date*,
+manifesto), its title, place and notes in the top bar to edit (a line each, the notes in a box of several lines) and **Save**. Each manifesto's paper is *up to date*,
 *changed since printed* (only its title changed: the samples on the paper are still right, no reprint
 needed), *needs printing again* (samples were added, taken out or moved) or *not printed yet*
 (`Manifesto.status`; a column on the list; the place and notes aren't printed), and **Delete manifesto** (whoever made it, or an admin; its

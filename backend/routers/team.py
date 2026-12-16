@@ -10,8 +10,9 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
-from backend import accounts
+from backend import access, accounts
 from backend.activity import log as log_activity
 from backend.auth import require_login
 from backend.database import get_db
@@ -33,6 +34,13 @@ async def _my_team(db: AsyncSession, user: User, team_id: int) -> Team:
     return team
 
 
+async def _with_teams(db: AsyncSession, user_ids) -> list[User]:
+    """These users with their own memberships loaded (deciding who may set whose access needs them)."""
+    return list((await db.execute(select(User).where(User.id.in_(list(user_ids)))
+                                  .options(selectinload(User.memberships))
+                                  .execution_options(populate_existing=True))).scalars())
+
+
 async def _member(db: AsyncSession, team_id: int, user_id: int) -> TeamMember:
     member = (await db.execute(select(TeamMember).where(
         TeamMember.team_id == team_id, TeamMember.user_id == user_id))).scalar_one_or_none()
@@ -48,6 +56,7 @@ async def my_team(request: Request, db: AsyncSession = Depends(get_db), current_
     ids = {m.team_id for m in current_user.memberships if m.is_coordinator}
     teams = (await db.execute(select(Team).where(Team.id.in_(ids)).order_by(Team.name))).scalars().all()
     unassigned = [u for u in (await db.execute(select(User).order_by(User.username))).scalars() if not u.memberships]
+    await _with_teams(db, {m.user_id for team in teams for m in team.members})
     counts = {}
     for team in teams:
         owners = [m.user_id for m in team.members]
@@ -55,6 +64,7 @@ async def my_team(request: Request, db: AsyncSession = Depends(get_db), current_
             select(Sample.owner_id, func.count()).where(Sample.owner_id.in_(owners)).group_by(Sample.owner_id))).all()}
     return templates.TemplateResponse("team/index.html", {
         "request": request, "current_user": current_user, "teams": teams, "unassigned": unassigned, "counts": counts,
+        "can_set": lambda u: access.can_set(current_user, u),
         "flash": request.session.pop("flash", None), "flash_error": request.session.pop("flash_error", None),
     })
 
@@ -92,10 +102,25 @@ async def remove_member(request: Request, team_id: int, user_id: int, db: AsyncS
 
 @router.post("/{team_id}/users/new")
 async def create_member(request: Request, team_id: int, username: str = Form(...), name: str = Form(""),
-                        email: str = Form(""), initials: str = Form(""), db: AsyncSession = Depends(get_db),
+                        email: str = Form(""), initials: str = Form(""), areas: list[str] | None = Form(None),
+                        areas_shown: str = Form(""), db: AsyncSession = Depends(get_db),
                         current_user: User = Depends(require_login)):
     team = await _my_team(db, current_user, team_id)
-    await accounts.create_account(request, db, username, name, email, team=team, actor=current_user, initials=initials)
+    await accounts.create_account(request, db, username, name, email, team=team, actor=current_user, initials=initials,
+                                  areas=(areas or []) if areas_shown else areas)
+    return RedirectResponse(BACK, status_code=303)
+
+
+@router.post("/{team_id}/members/{user_id}/access")
+async def set_member_access(request: Request, team_id: int, user_id: int, areas: list[str] = Form([]),
+                            db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
+    """The parts of the logbook a member may use (backend/access.py): not an admin's, nor your own."""
+    await _my_team(db, current_user, team_id)
+    member = await _member(db, team_id, user_id)
+    await _with_teams(db, [user_id])
+    if access.set_areas(db, current_user, member.user, areas):
+        await db.commit()
+        request.session["flash"] = t(request, "Access of {username} saved.", username=member.user.username)
     return RedirectResponse(BACK, status_code=303)
 
 

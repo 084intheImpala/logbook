@@ -74,6 +74,11 @@ async def places(db: AsyncSession) -> list[StoragePlace]:
     return out
 
 
+def within(place_id: int, places: list[StoragePlace]) -> set[int]:
+    """The place and the boxes / drawers in it: what "kept in" it means when the manifestos are filtered by place."""
+    return {place_id} | {p.id for p in places if p.parent_id == place_id}
+
+
 async def chosen_place(db: AsyncSession, place_id: int | str | None, sub_place_id: int | str | None = None) -> StoragePlace | None:
     """The place picked on a form: the box / drawer if one was chosen (it must be in the place), else the place."""
     def number(v):

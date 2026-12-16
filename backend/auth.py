@@ -23,6 +23,13 @@ class RequiresLoginException(Exception):
     pass
 
 
+class NoAccessException(Exception):
+    """Raised by require_login when the page is in an area (backend/access.py) the user doesn't have;
+    main.py shows a page saying so, with a way to ask for it."""
+    def __init__(self, user, area: str):
+        self.user, self.area = user, area
+
+
 class RequiresProfileException(Exception):
     """Raised by require_login when the user hasn't set their name and
     initials yet (needed for sample IDs); main.py redirects to /profile."""
@@ -57,15 +64,18 @@ async def require_login(
     user = await get_current_user(request, db)
     if not user:
         raise RequiresLoginException()
-    if not user.initials and not request.url.path.startswith(PROFILE_EXEMPT_PATHS):
+    # Initials make sample IDs: only those who work on samples need them
+    if not user.initials and user.has_area("lab") and not request.url.path.startswith(PROFILE_EXEMPT_PATHS):
         raise RequiresProfileException()
+    from backend import access   # imported here: access imports this module
     from backend.approvals import count_to_decide   # imported here: approvals imports this module
     user.pending_badge = (await db.execute(
         select(func.count()).select_from(Sample)
         .where(Sample.owner_id == user.id, Sample.requested_by_id.is_not(None))
     )).scalar() or 0
     # Everything waiting for the user, on the Approvals page: proposals, access requests, samples to confirm
-    user.approval_badge = await count_to_decide(db, user) + user.pending_badge
+    user.approval_badge = (await count_to_decide(db, user) + user.pending_badge
+                           + len(await access.to_decide(db, user)))   # and requests for access areas
     user.suggestion_badge = await _suggestion_badge(db, user)
     user.opportunity_badge = 0
     if user.can_review_opportunities:   # opportunities waiting, for whoever is responsible for them
@@ -74,6 +84,9 @@ async def require_login(
         if user.reviews_opportunities or not reviewers_chosen:
             user.opportunity_badge = (await db.execute(
                 select(func.count()).select_from(Opportunity).where(Opportunity.status == "pending"))).scalar() or 0
+    area = access.area_of(request.url.path)
+    if area is not None and not user.has_area(area):
+        raise NoAccessException(user, area)
     return user
 
 

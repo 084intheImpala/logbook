@@ -400,3 +400,55 @@ Calendar: {link}
     what = {"made": "reserva feita / booked for you", "changed": "reserva alterada / booking changed",
             "cancelled": "reserva cancelada / booking cancelled"}[action]
     await send_email(to, f"CTN Logbook — {name}: {what}", _bilingual(pt, en))
+
+
+# Area names (models.ACCESS_AREAS) in both languages, for the access e-mails below
+_AREAS = {"lab": ("Registos de laboratório", "Lab records"), "calendar": ("Calendário", "Calendar"),
+          "opportunities": ("Oportunidades", "Opportunities")}
+
+
+def _area_names(keys: list[str], lang: int) -> str:
+    return ", ".join(_AREAS[k][lang] for k in keys if k in _AREAS)
+
+
+async def send_area_request_email(to: str, requester: str, areas: list[str], message: str | None) -> None:
+    """Sent to admins and the requester's coordinators when someone asks for more of the logbook."""
+    said_pt = f"\nMensagem: {message}\n" if message else ""
+    said_en = f"\nMessage: {message}\n" if message else ""
+    pt = f"""\
+Olá,
+
+{requester} pede acesso a: {_area_names(areas, 0)}.
+{said_pt}
+Aprovar ou recusar: {settings.BASE_URL}/approvals
+"""
+    en = f"""\
+Hello,
+
+{requester} is asking for access to: {_area_names(areas, 1)}.
+{said_en}
+Approve or decline: {settings.BASE_URL}/approvals
+"""
+    await send_email(to, f"CTN Logbook — pedido de acesso de / access request from {requester}", _bilingual(pt, en))
+
+
+async def send_area_decision_email(to: str, decider: str, areas: list[str], approved: bool, note: str | None) -> None:
+    """Sent to whoever asked for more of the logbook, with the answer."""
+    said_pt = f"\nNota: {note}\n" if note else ""
+    said_en = f"\nNote: {note}\n" if note else ""
+    pt = f"""\
+Olá,
+
+{decider} {'aprovou' if approved else 'recusou'} o seu pedido de acesso a: {_area_names(areas, 0)}.
+{said_pt}
+O seu perfil: {settings.BASE_URL}/profile
+"""
+    en = f"""\
+Hello,
+
+{decider} {'approved' if approved else 'declined'} your request for access to: {_area_names(areas, 1)}.
+{said_en}
+Your profile: {settings.BASE_URL}/profile
+"""
+    await send_email(to, f"CTN Logbook — acesso {'aprovado' if approved else 'recusado'} / access "
+                         f"{'approved' if approved else 'declined'}", _bilingual(pt, en))

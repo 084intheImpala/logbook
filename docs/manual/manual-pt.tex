@@ -93,8 +93,43 @@ administrador as pode alterar, e os IDs das amostras já criadas não mudam com 
 
 Se se esquecer da palavra-passe, use \ui{Esqueceu-se da palavra-passe?} na
 página de início de sessão: recebe por email uma ligação de acesso válida
-uma única vez. Pode alterar a palavra-passe e o nome a qualquer momento no
+uma única vez. Pode alterar a palavra-passe, o nome e o email a qualquer momento no
 seu perfil (clique no seu nome, no fundo da barra lateral).
+
+\subsection{O seu perfil e o que pode usar}\label{sec:profile}
+
+O \ui{O seu perfil} tem quatro cartões:
+
+\begin{description}
+  \item[Os seus dados] Nome, iniciais (fixas depois de ter amostras) e
+    \ui{Email}, que pode mudar sozinho (não pode ser o de outra pessoa; o de um
+    administrador não pode ficar vazio).
+  \item[O que pode usar] As partes do logbook a que a sua conta tem acesso e os
+    seus papéis (administrador, coordenador, revisor de oportunidades).
+  \item[A sua equipa] A equipa (ou equipas) onde está, com os coordenadores e os
+    membros; para os coordenadores, uma ligação para \menu{A minha equipa}.
+  \item[Conta e definições] Alterar a palavra-passe, quantas chaves da API tem
+    (Secção~\ref{sec:api}) e o email semanal de oportunidades.
+\end{description}
+
+Cada conta tem \emph{áreas}: \ui{Registos de laboratório} (amostras, estudos,
+catálogo, procedimentos), \ui{Calendário} e \ui{Oportunidades}. Normalmente tem as
+três, mas uma conta pode ficar só com o calendário ou só com as oportunidades
+(por exemplo, para alguém de fora que só reserva equipamentos). Essa pessoa só vê
+essas partes na barra lateral e não precisa de iniciais. Se abrir uma página de
+outra área, aparece \ui{A sua conta não pode abrir esta página}, com o botão
+\ui{Pedir acesso}.
+
+Para pedir mais, assinale no perfil o que gostaria de usar, escreva para quê
+(opcional) e carregue em \ui{Enviar pedido}. Decidem os administradores e os
+coordenadores da sua equipa, nas \menu{Aprovações}; recebe a resposta por email
+e vê-a no perfil, com a nota de quem decidiu. Um pedido em espera pode ser
+alterado ou retirado.
+
+\begin{tip}
+As chaves da API só funcionam nas áreas da sua conta: sem
+\ui{Registos de laboratório}, uma chave não chega às amostras.
+\end{tip}
 
 \subsection{Orientar-se na aplicação}
 
@@ -432,13 +467,14 @@ Manifestos: qualquer pessoa pode acrescentar um sítio, ou uma caixa ou gaveta n
 mudar-lhe o nome (nomes curtos, como iniciais, dão etiquetas curtas: \emph{ASS + DME office ›
 ASS desk}) e apagar um onde nada esteja guardado. \ui{Guardar e imprimir} guarda o
 manifesto na lista \ui{Catálogo → Manifestos} e abre a impressão. O sítio não sai na folha
-impressa: está na lista e na página de cada amostra. Uma amostra está guardada num só sítio, por isso está no máximo num
+impressa: está na lista e na página de cada amostra. Com manifestos em mais de um sítio,
+\ui{Guardado em}, por cima da lista, mostra só os guardados num sítio (um sítio inclui as suas caixas e gavetas). Uma amostra está guardada num só sítio, por isso está no máximo num
 manifesto: se alguma das amostras marcadas já estiver noutro, a página avisa (com esse
 manifesto e o seu sítio) e só a passa para aqui se marcar \ui{Passá-las para aqui}. O
 manifesto de onde sai fica marcado \ui{tem de ser impresso de novo}, porque o papel já
 não diz o que lá está; apagar uma amostra faz o mesmo. A página de um manifesto guardado
 mostra a folha como as amostras estão agora, com \ui{Imprimir / guardar como PDF}
-(volta a estar em dia), \ui{Mudar as amostras}, e, na barra do topo, o título, o sítio e notas para editar
+(volta a estar em dia), \ui{Mudar as amostras}, e, na barra do topo, o título, o sítio e as notas para editar (uma linha cada, as notas numa caixa de várias linhas)
 e \ui{Guardar}. O papel de cada manifesto está \ui{em dia}, \ui{mudou desde que foi impresso} (só o
 título mudou: as amostras no papel continuam certas, não é preciso reimprimir), \ui{tem de ser
 impresso de novo} (foram acrescentadas, tiradas ou mudadas amostras) ou \ui{ainda não impresso}; o
@@ -1586,6 +1622,10 @@ As \menu{Configurações} têm um separador por parte, e no fim
     repor palavras-passe, tornar ou deixar de ser administrador, alterar o
     nome ou as iniciais de alguém, eliminar utilizadores; enviar uma mensagem;
     criar, renomear e apagar equipas e escolher os seus coordenadores.
+    A coluna \ui{Pode usar} escolhe as áreas de cada conta (Secção~\ref{sec:profile});
+    \ui{Criar novo utilizador} tem as mesmas caixas, todas assinaladas. Os
+    coordenadores fazem o mesmo para os membros da sua equipa em
+    \menu{A minha equipa}.
   \item[Tipos de passo e de análise] Acrescentar, editar
     ou eliminar (quando não estão em uso) tipos. \ui{Feito normalmente em}
     é o local com que começa o \ui{Onde} de um registo novo desse tipo.

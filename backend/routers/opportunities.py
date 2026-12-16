@@ -98,6 +98,11 @@ async def opportunity_list(request: Request, db: AsyncSession = Depends(get_db),
     })
 
 
+def _digest_back(form) -> str:
+    """The weekly e-mail is also chosen on the profile page, which sends back=/profile."""
+    return "/profile#settings" if form.get("back") == "/profile" else "/opportunities/"
+
+
 @router.post("/digest")
 async def toggle_digest(request: Request, db: AsyncSession = Depends(get_db),
                         current_user: User = Depends(require_login)):
@@ -109,7 +114,7 @@ async def toggle_digest(request: Request, db: AsyncSession = Depends(get_db),
     else:
         request.session["flash"] = t(request, "You will get the weekly e-mail of new opportunities." if current_user.opportunity_digest
                                      else "You won't get the weekly e-mail any more.")
-    return RedirectResponse("/opportunities/", status_code=303)
+    return RedirectResponse(_digest_back(form), status_code=303)
 
 
 @router.post("/digest/choice")
@@ -121,7 +126,7 @@ async def digest_choice(request: Request, db: AsyncSession = Depends(get_db),
     current_user.digest_audience = clean_keys(form.getlist("audience"), OPPORTUNITY_AUDIENCES)
     await db.commit()
     request.session["flash"] = t(request, "Your weekly e-mail choice is saved.")
-    return RedirectResponse("/opportunities/", status_code=303)
+    return RedirectResponse(_digest_back(form), status_code=303)
 
 
 # ── Adding and changing one ───────────────────────────────────────────────────

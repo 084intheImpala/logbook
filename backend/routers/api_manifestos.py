@@ -34,12 +34,17 @@ async def _record(db: AsyncSession, user: User, m: Manifesto) -> dict:
 
 
 @router.get("/manifestos")
-async def list_manifestos(db: AsyncSession = Depends(get_db), user: User = Depends(scope("catalogue"))):
+async def list_manifestos(place: str | None = None, db: AsyncSession = Depends(get_db),
+                         user: User = Depends(scope("catalogue"))):
     """The manifestos: title, where kept, how many samples, when printed, `status`: not_printed, up_to_date, changed
     (only its title changed since printed: the paper's samples are still right) or outdated (its samples changed:
-    print it again)."""
+    print it again). `place` (an id or label from /storage-places): only those kept there or in its boxes / drawers."""
     counts = await manifestos.counts(db)
     items = sorted((await db.execute(select(Manifesto))).scalars(), key=lambda m: (m.storage.lower(), m.title.lower()))
+    chosen = await _place(db, place)
+    if chosen is not None:
+        inside = manifestos.within(chosen.id, await manifestos.places(db))
+        items = [m for m in items if m.place_id in inside]
     return {"manifestos": [_summary(m, counts.get(m.id, 0)) for m in items]}
 
 

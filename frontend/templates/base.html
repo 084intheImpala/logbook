@@ -18,10 +18,75 @@
       document.documentElement.style.colorScheme = theme === 'dark' ? 'dark' : 'only light';
     })();
   </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap">
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // The look: IBM Plex, and the palette remapped here once instead of in every template. Templates keep
+    // writing Tailwind's names; each name lands on one of the palette's hues, the thin-film spectrum
+    // (cyan → indigo → violet → magenta) plus three for meaning (green ok, amber waiting, rose danger):
+    //   blue → indigo: the main accent (links, buttons, process steps)
+    //   emerald, teal, cyan, sky → cyan: analyses      violet: devices, membranes
+    //   purple, fuchsia, pink → magenta: cutting into pieces, admin, newsletters
+    //   green, lime → emerald green: success           amber, yellow, orange → amber: waiting, warnings
+    //   red → rose: errors and deleting                 gray → slate
+    // The film stack and the rate plot keep their own colours (_layers.html, _rate_plot.html).
+    // Every 500 and darker shade carries white text at 4.5:1 or more (WCAG AA), so cyan, green and amber
+    // are darker than Tailwind's own; tests/test_palette.py checks it.
+    const CYAN = { 50: '#ecfeff', 100: '#cffafe', 200: '#a5f3fc', 300: '#67e8f9', 400: '#22d3ee',
+                   500: '#0d809c', 600: '#0e7693', 700: '#155e75', 800: '#164e63', 900: '#123f50', 950: '#083344' };
+    const MAGENTA = { 50: '#fdf4ff', 100: '#fae8ff', 200: '#f5d0fe', 300: '#f0abfc', 400: '#e879f9',
+                      500: '#bf32d1', 600: '#b623c7', 700: '#a21caf', 800: '#86198f', 900: '#701a75', 950: '#4a044e' };
+    const GREEN = { 50: '#ecfdf5', 100: '#d1fae5', 200: '#a7f3d0', 300: '#6ee7b7', 400: '#34d399',
+                    500: '#078660', 600: '#047c5a', 700: '#065f46', 800: '#064e3b', 900: '#053d2f', 950: '#022c22' };
+    const AMBER = { 50: '#fffbeb', 100: '#fef3c7', 200: '#fde68a', 300: '#fcd34d', 400: '#fbbf24',
+                    500: '#bb5b09', 600: '#a55a05', 700: '#92400e', 800: '#78350f', 900: '#5c2a0c', 950: '#451a03' };
+    const ROSE = { 50: '#fff1f2', 100: '#ffe4e6', 200: '#fecdd3', 300: '#fda4af', 400: '#fb7185',
+                   500: '#de2d50', 600: '#d51944', 700: '#be123c', 800: '#9f1239', 900: '#881337', 950: '#4c0519' };
+    tailwind.config = { theme: { extend: {
+      fontFamily: {
+        sans: ['"IBM Plex Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+      },
+      colors: {
+        emerald: CYAN, teal: CYAN, cyan: CYAN, sky: CYAN,
+        purple: MAGENTA, fuchsia: MAGENTA, pink: MAGENTA,
+        green: GREEN, lime: GREEN,
+        yellow: AMBER, orange: AMBER, amber: AMBER,
+        red: ROSE,
+        violet: { 50: '#f5f3ff', 100: '#ede9fe', 200: '#ddd6fe', 300: '#c4b5fd', 400: '#a78bfa',
+                  500: '#8755f2', 600: '#7c3aed', 700: '#6d28d9', 800: '#5b21b6', 900: '#4c1d95', 950: '#2e1065' },
+        blue: { 50: '#eef2ff', 100: '#e0e7ff', 200: '#c7d2fe', 300: '#a5b4fc', 400: '#818cf8',
+                500: '#6264ef', 600: '#4f46e5', 700: '#4338ca', 800: '#3730a3', 900: '#312e81', 950: '#1e1b4b' },
+        gray: { 50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 300: '#cbd5e1', 400: '#94a3b8',
+                500: '#64748b', 600: '#475569', 700: '#334155', 800: '#1e293b', 900: '#0f172a', 950: '#020617' },
+      },
+    } } };
+  </script>
   <script src="https://unpkg.com/htmx.org@1.9.12/dist/htmx.min.js"></script>
   <style>
     [x-cloak] { display: none !important; }
+
+    /* The look. The thin-film "iridescence" (cyan → indigo → magenta) is the accent strip:
+       logo, the current sidebar item, the line under each page heading. */
+    :root { --film: linear-gradient(90deg, #22d3ee, #818cf8 50%, #e879f9); }
+    body { font-feature-settings: "ss02"; -webkit-font-smoothing: antialiased; }
+    a, button, input, select, textarea { transition: color .15s, background-color .15s, border-color .15s, box-shadow .15s; }
+    html:not(.dark) body { background: radial-gradient(60rem 30rem at 85% -10%, rgba(129,140,248,.10), transparent 70%), #f6f7fb; }
+    .sidebar { background: linear-gradient(180deg, #0f172a 0%, #151a3a 60%, #1e1b4b 100%); box-shadow: 1px 0 0 rgba(255,255,255,.04); }
+    .sidebar .nav-items > a { margin: 1px .5rem; padding-left: .75rem; padding-right: .75rem; border-radius: .5rem; position: relative; }
+    .sidebar .nav-items > a.bg-gray-800 { background: rgba(255,255,255,.09); }
+    .sidebar .nav-items > a.bg-gray-800::before { content: ""; position: absolute; left: -.5rem; top: .45rem; bottom: .45rem;
+      width: 3px; border-radius: 0 3px 3px 0; background: linear-gradient(180deg, #22d3ee, #818cf8, #e879f9); }
+    .sidebar .nav-items > a.bg-gray-800 svg { color: #a5b4fc; }
+    .sidebar .nav-items > a:hover { background: rgba(255,255,255,.06); }
+    main h1.text-2xl { letter-spacing: -.015em; }
+    main h1.text-2xl:not(.text-center)::after { content: ""; display: block; width: 2.5rem; height: 3px; margin-top: .4rem;
+      border-radius: 3px; background: var(--film); }
+    main .bg-white.rounded-xl.shadow-sm { box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 2px 8px -2px rgba(15,23,42,.06); }
+    main button.bg-blue-600, main a.bg-blue-600 { box-shadow: 0 1px 2px rgba(67,56,202,.25), inset 0 1px 0 rgba(255,255,255,.12); }
+    html.dark main .bg-white.rounded-xl.shadow-sm { box-shadow: none; }
     /* Text written in Markdown (procedures): Tailwind resets lists and headings */
     /* Long links, DOIs and words wrap instead of widening the page */
     .markdown { overflow-wrap: anywhere; }
@@ -31,8 +96,8 @@
     .markdown ol { list-style: decimal; padding-left: 1.5rem; }
     .markdown ul { list-style: disc; padding-left: 1.5rem; }
     .markdown li + li { margin-top: .25rem; }
-    .markdown a { color: #2563eb; text-decoration: underline; }
-    .markdown code { font-family: ui-monospace, monospace; font-size: .85em; background: rgba(127,127,127,.15); padding: 0 .25rem; border-radius: .25rem; }
+    .markdown a { color: #4f46e5; text-decoration: underline; }
+    .markdown code { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .85em; background: rgba(127,127,127,.15); padding: 0 .25rem; border-radius: .25rem; }
     .markdown pre { background: rgba(127,127,127,.12); padding: .5rem .75rem; border-radius: .375rem; white-space: pre-wrap; }
     .markdown img { max-width: 100%; max-height: 32rem; border-radius: .375rem; border: 1px solid rgba(127,127,127,.25); }
     .markdown blockquote { border-left: 3px solid rgba(127,127,127,.4); padding-left: .75rem; color: inherit; opacity: .85; }
@@ -43,7 +108,7 @@
     /* Dark mode: the templates use light Tailwind colours; in dark mode these
        remap them inside the page content (the sidebar is dark already). */
     html.dark { color-scheme: dark; }
-    html.dark body { background: #0f141c; color: #e5e7eb; }
+    html.dark body { background: radial-gradient(60rem 30rem at 85% -10%, rgba(99,102,241,.10), transparent 70%), #0f141c; color: #e5e7eb; }
     html.dark main .bg-white { background-color: #1a212c; }
     html.dark main .bg-gray-50, html.dark main .hover\:bg-gray-50:hover, html.dark main .disabled\:bg-gray-50:disabled { background-color: #222a36; }
     html.dark main .bg-gray-100, html.dark main .hover\:bg-gray-100:hover, html.dark main .disabled\:bg-gray-100:disabled,
@@ -67,49 +132,72 @@
       background-color: #1a212c; color: #8a94a3; }
     /* tinted panels and badges */
     html.dark main .bg-blue-50, html.dark main .hover\:bg-blue-50:hover, html.dark main .has-\[\:checked\]\:bg-blue-50:has(:checked),
-    html.dark main .file\:bg-blue-50::file-selector-button { background-color: rgba(59,130,246,.14); }
+    html.dark main .file\:bg-blue-50::file-selector-button { background-color: rgba(99,102,241,.16); }
     html.dark main .bg-blue-100, html.dark main .file\:bg-blue-100::file-selector-button,
-    html.dark main .hover\:file\:bg-blue-100:hover::file-selector-button { background-color: rgba(59,130,246,.25); }
-    html.dark main .bg-red-50, html.dark main .hover\:bg-red-50:hover { background-color: rgba(239,68,68,.14); }
-    html.dark main .bg-red-100 { background-color: rgba(239,68,68,.25); }
-    html.dark main .bg-green-50 { background-color: rgba(34,197,94,.13); }
-    html.dark main .bg-green-100 { background-color: rgba(34,197,94,.24); }
-    html.dark main .bg-emerald-50, html.dark main .file\:bg-emerald-50::file-selector-button { background-color: rgba(16,185,129,.13); }
-    html.dark main .bg-emerald-100, html.dark main .file\:bg-emerald-100::file-selector-button { background-color: rgba(16,185,129,.24); }
+    html.dark main .hover\:file\:bg-blue-100:hover::file-selector-button { background-color: rgba(99,102,241,.28); }
+    html.dark main .bg-red-50, html.dark main .hover\:bg-red-50:hover { background-color: rgba(244,63,94,.14); }
+    html.dark main .bg-red-100 { background-color: rgba(244,63,94,.25); }
+    html.dark main .bg-green-50 { background-color: rgba(16,185,129,.13); }
+    html.dark main .bg-green-100 { background-color: rgba(16,185,129,.24); }
+    html.dark main .bg-emerald-50, html.dark main .file\:bg-emerald-50::file-selector-button { background-color: rgba(6,182,212,.13); }
+    html.dark main .bg-emerald-100, html.dark main .file\:bg-emerald-100::file-selector-button { background-color: rgba(6,182,212,.24); }
     html.dark main .bg-amber-50, html.dark main .hover\:bg-amber-50:hover { background-color: rgba(245,158,11,.13); }
     html.dark main .bg-amber-100, html.dark main .hover\:bg-amber-100:hover { background-color: rgba(245,158,11,.24); }
-    html.dark main .bg-purple-100 { background-color: rgba(168,85,247,.24); }
-    html.dark main .border-blue-100, html.dark main .border-blue-200, html.dark main .border-blue-300 { border-color: rgba(96,165,250,.4); }
-    html.dark main .border-red-100, html.dark main .border-red-200, html.dark main .border-red-300 { border-color: rgba(248,113,113,.4); }
-    html.dark main .border-green-200 { border-color: rgba(74,222,128,.35); }
-    html.dark main .border-emerald-100, html.dark main .border-emerald-200, html.dark main .border-emerald-300 { border-color: rgba(52,211,153,.35); }
+    html.dark main .bg-purple-100, html.dark main .bg-fuchsia-100 { background-color: rgba(217,70,239,.24); }
+    html.dark main .bg-purple-50, html.dark main .bg-fuchsia-50 { background-color: rgba(217,70,239,.13); }
+    html.dark main .bg-violet-50, html.dark main .hover\:bg-violet-100:hover { background-color: rgba(139,92,246,.15); }
+    html.dark main .bg-violet-100 { background-color: rgba(139,92,246,.26); }
+    html.dark main .border-purple-200 { border-color: rgba(232,121,249,.4); }
+    html.dark main .border-blue-100, html.dark main .border-blue-200, html.dark main .border-blue-300 { border-color: rgba(129,140,248,.4); }
+    html.dark main .border-red-100, html.dark main .border-red-200, html.dark main .border-red-300 { border-color: rgba(251,113,133,.4); }
+    html.dark main .border-green-200 { border-color: rgba(52,211,153,.35); }
+    html.dark main .border-emerald-100, html.dark main .border-emerald-200, html.dark main .border-emerald-300 { border-color: rgba(34,211,238,.35); }
     html.dark main .border-amber-100, html.dark main .border-amber-200, html.dark main .border-amber-300,
     html.dark main .border-amber-400 { border-color: rgba(251,191,36,.4); }
     html.dark main .text-blue-900, html.dark main .text-blue-800, html.dark main .text-blue-700, html.dark main .file\:text-blue-700::file-selector-button,
-    html.dark main .hover\:text-blue-700:hover { color: #93c5fd; }
+    html.dark main .hover\:text-blue-700:hover { color: #c7d2fe; }
     html.dark main .text-blue-600, html.dark main .text-blue-500, html.dark main .hover\:text-blue-600:hover,
-    html.dark main .file\:text-blue-600::file-selector-button { color: #6cb0ff; }
+    html.dark main .file\:text-blue-600::file-selector-button { color: #a5b4fc; }
     html.dark main .text-red-800, html.dark main .text-red-700, html.dark main .text-red-600,
-    html.dark main .hover\:text-red-600:hover { color: #fca5a5; }
-    html.dark main .text-green-800, html.dark main .text-green-700 { color: #86efac; }
+    html.dark main .hover\:text-red-600:hover { color: #fda4af; }
+    html.dark main .text-green-800, html.dark main .text-green-700 { color: #6ee7b7; }
     html.dark main .text-emerald-800, html.dark main .text-emerald-700, html.dark main .text-emerald-600, html.dark main .hover\:text-emerald-700:hover,
-    html.dark main .file\:text-emerald-700::file-selector-button { color: #6ee7b7; }
+    html.dark main .file\:text-emerald-700::file-selector-button { color: #67e8f9; }
     html.dark main .text-amber-800, html.dark main .text-amber-700 { color: #fcd34d; }
     html.dark main .text-amber-600 { color: #fbbf24; }
-    html.dark main .text-purple-700, html.dark main .text-purple-600 { color: #d8b4fe; }
+    html.dark main .text-purple-700, html.dark main .text-purple-600, html.dark main .text-fuchsia-700,
+    html.dark main .text-fuchsia-600 { color: #f0abfc; }
+    html.dark main .text-violet-700, html.dark main .text-violet-600 { color: #c4b5fd; }
   </style>
 </head>
 <body class="bg-gray-50 text-gray-900 min-h-screen">
 
   <!-- Sidebar -->
   <div class="flex">
-    <nav class="w-56 min-h-screen bg-gray-900 text-gray-100 flex flex-col fixed top-0 left-0 z-10">
-      <div class="px-5 py-5 border-b border-gray-700">
-        <div class="text-lg font-semibold">CTN Logbook</div>
+    <nav class="sidebar w-56 min-h-screen bg-gray-900 text-gray-100 flex flex-col fixed top-0 left-0 z-10">
+      <div class="px-5 py-5 border-b border-white/10">
+        <div class="flex items-center gap-2.5">
+          {# A film stack on an interference-coloured tile #}
+          <svg class="w-7 h-7 flex-shrink-0" viewBox="0 0 28 28" aria-hidden="true">
+            <defs><linearGradient id="film-mark" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#22d3ee"/><stop offset=".5" stop-color="#818cf8"/><stop offset="1" stop-color="#e879f9"/>
+            </linearGradient></defs>
+            <rect width="28" height="28" rx="7" fill="url(#film-mark)"/>
+            <rect x="6" y="8" width="16" height="3" rx="1.5" fill="#fff" opacity=".55"/>
+            <rect x="6" y="13" width="16" height="3" rx="1.5" fill="#fff" opacity=".75"/>
+            <rect x="6" y="18" width="16" height="3" rx="1.5" fill="#fff"/>
+          </svg>
+          <span class="text-lg font-semibold tracking-tight">CTN Logbook</span>
+        </div>
       </div>
-      <div class="flex-1 py-4">
+      <div class="nav-items flex-1 py-4">
         {# Grouped by topic: samples and their reference lists, the lab, managing (admins, coordinators);
            at the bottom what is personal: Approvals (everything waiting for you) and Suggestions #}
+        {# Only the parts of the logbook this account may use (User.access, backend/access.py) #}
+        {% set lab = not current_user or current_user.has_area("lab") %}
+        {% set cal = not current_user or current_user.has_area("calendar") %}
+        {% set opp = not current_user or current_user.has_area("opportunities") %}
+        {% if lab %}
         <div class="px-5 pt-0 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">{{ _("Samples") }}</div>
         <a href="/samples/" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if (request.url.path.startswith('/samples') and 'admin' not in request.url.path) or request.url.path.startswith('/attach') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
@@ -124,20 +212,29 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7l8-4 8 4-8 4-8-4zm0 5l8 4 8-4M4 17l8 4 8-4"/></svg>
           {{ _("Catalogue") }}
         </a>
-        <div class="px-5 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">{{ _("Lab") }}</div>
+        {% endif %}
+        {% if cal or opp %}
+        <div class="px-5 {% if lab %}pt-4{% else %}pt-0{% endif %} pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">{{ _("Lab") }}</div>
+        {% endif %}
+        {% if cal %}
         <a href="/calendar/" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith('/calendar') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
           {{ _("Calendar") }}
         </a>
+        {% endif %}
+        {% if lab %}
         <a href="/procedures/" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith('/procedures') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
           {{ _("Procedures") }}
         </a>
+        {% endif %}
+        {% if opp %}
         <a href="/opportunities/" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith('/opportunities') or request.url.path.startswith('/admin/opportunities') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.42a12.08 12.08 0 01.66 6.48A11.95 11.95 0 0012 20.06a11.95 11.95 0 00-6.82-2.94 12.08 12.08 0 01.66-6.48L12 14z"/></svg>
           {{ _("Opportunities") }}
           {% if current_user and current_user.opportunity_badge %}<span class="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center" title="{{ _('Opportunities waiting for review') }}">{{ current_user.opportunity_badge }}</span>{% endif %}
         </a>
+        {% endif %}
         {% if current_user %}
         {% if current_user.is_admin or current_user.is_coordinator %}
         <div class="px-5 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">{{ _("Manage") }}</div>
@@ -147,10 +244,12 @@
           {{ _("My team") }}
         </a>
         {% endif %}
+        {% if lab %}
         <a href="/activity" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith('/activity') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
           {{ _("Activity log") }}
         </a>
+        {% endif %}
         {% if current_user.is_admin %}
         <a href="/admin/" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith('/admin') and not request.url.path.startswith('/admin/suggestions') and not request.url.path.startswith('/admin/opportunities') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
@@ -158,7 +257,7 @@
         </a>
         {% endif %}
         {% endif %}
-        <div class="my-3 border-t border-gray-800"></div>
+        <div class="my-3 mx-5 border-t border-white/10"></div>
         <a href="/approvals" class="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-gray-800 {% if request.url.path.startswith('/approvals') %}bg-gray-800 text-white{% else %}text-gray-300{% endif %}">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
           {{ _("Approvals") }}
@@ -174,10 +273,10 @@
         {% endif %}
       </div>
       <!-- User section -->
-      <div class="px-5 py-4 border-t border-gray-700">
+      <div class="px-5 py-4 border-t border-white/10">
         {% if current_user %}
         <div class="flex items-center gap-2 mb-2">
-          <div class="h-6 min-w-6 px-1 rounded-full bg-blue-600 flex items-center justify-center text-[10px] font-bold text-white flex-shrink-0">
+          <div class="h-6 min-w-6 px-1 rounded-full bg-gradient-to-br from-cyan-600 via-blue-600 to-fuchsia-600 flex items-center justify-center text-[10px] font-bold text-white flex-shrink-0">
             {{ current_user.initials or current_user.username[0].upper() }}
           </div>
           <a href="/profile" class="text-sm text-gray-200 truncate hover:underline" title="{{ _('Your profile') }}">{{ current_user.display_name }}</a>

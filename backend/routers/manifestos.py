@@ -25,15 +25,22 @@ async def get_manifesto(db: AsyncSession, manifesto_id: int) -> Manifesto:
 
 
 @router.get("/", response_class=HTMLResponse)
-async def list_manifestos(request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
+async def list_manifestos(request: Request, place: int | None = None, db: AsyncSession = Depends(get_db),
+                         current_user: User = Depends(require_login)):
+    """All the manifestos, or (`place`) those kept in a place or in one of its boxes / drawers."""
     items = sorted((await db.execute(select(Manifesto))).scalars(), key=lambda m: (m.storage.lower(), m.title.lower()))
     places = await manifestos.places(db)
+    # The filter offers the places manifestos are kept in, with the place each box is in
+    holding = {m.place_id for m in items}
+    holding |= {p.parent_id for p in places if p.id in holding and p.parent_id}
+    shown = [m for m in items if m.place_id in manifestos.within(place, places)] if place else items
     used = {m.place_id for m in items} | {p.parent_id for p in places if p.parent_id}
     for model in (Sample, BulkSet):   # loose samples and bulk sets' boxes kept there
         used |= set((await db.execute(select(model.place_id).where(model.place_id.is_not(None)))).scalars())
     return templates.TemplateResponse("manifestos/list.html", {
-        "request": request, "current_user": current_user, "manifestos": items, "counts": await manifestos.counts(db),
-        "places": places, "used_places": used,
+        "request": request, "current_user": current_user, "manifestos": shown, "total": len(items),
+        "counts": await manifestos.counts(db), "places": places, "used_places": used,
+        "filter_places": [p for p in places if p.id in holding], "place": place,
         "flash": request.session.pop("flash", None), "flash_error": request.session.pop("flash_error", None),
     })
 

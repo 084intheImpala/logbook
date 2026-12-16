@@ -79,6 +79,7 @@
       <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("What for") }}</label>
       <textarea name="purpose" rows="2" class="{{ input_cls }}" placeholder="{{ _("e.g. XRD of the new ZnO films") }}">{{ values.purpose }}</textarea>
     </div>
+    {% if current_user.has_area("lab") %}{# no samples without Lab records (backend/access.py) #}
     <div>
       <label class="block text-sm font-medium text-gray-700 mb-1">{{ _("Samples") }}</label>
       <input name="samples" value="{{ values.samples }}" class="{{ input_cls }} font-mono" placeholder="ASS-2026-001 ASS-2026-002">
@@ -87,6 +88,7 @@
       <p class="text-xs mt-1">{% for s in booking.samples %}<a href="/samples/{{ s.id }}" class="text-blue-600 hover:underline font-mono">{{ s.code }}</a>{{ ", " if not loop.last }}{% endfor %}</p>
       {% endif %}
     </div>
+    {% endif %}
     </fieldset>
     {% if editable %}
     <div class="flex items-center gap-3 pt-2">

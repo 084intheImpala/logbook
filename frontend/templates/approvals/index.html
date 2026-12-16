@@ -9,7 +9,7 @@
   {% if flash_error %}<div class="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{{ flash_error }}</div>{% endif %}
 
   <h2 class="text-sm font-semibold text-gray-700 mb-2">{{ _("Waiting for your decision") }}</h2>
-  {% if entries or requests or handed_to_me %}
+  {% if entries or requests or handed_to_me or area_requests %}
   <div class="space-y-3 mb-8">
     {% for s in handed_to_me %}
     <div class="bg-white rounded-xl border border-gray-200 p-4 text-sm">
@@ -61,6 +61,28 @@
           <form method="post" action="/approvals/requests/{{ req.id }}/approve"><button class="bg-blue-600 text-white text-xs px-3 py-1.5 rounded hover:bg-blue-700">{{ _("Approve") }}</button></form>
           <form method="post" action="/approvals/requests/{{ req.id }}/deny"><button class="text-xs text-red-600 px-2 py-1.5 hover:underline">{{ _("Decline") }}</button></form>
         </div>
+      </div>
+    </div>
+    {% endfor %}
+    {# Requests for parts of the logbook (backend/access.py): admins and the person's coordinators decide #}
+    {% for req in area_requests %}
+    <div class="bg-white rounded-xl border border-gray-200 p-4 text-sm">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div><span class="font-semibold">{{ req.user.display_name }}</span> {{ _("asks for access to") }}
+            <span class="font-medium">{% for k in req.area_list %}{{ _(ACCESS_AREAS[k]) }}{% if not loop.last %}, {% endif %}{% endfor %}</span></div>
+          <div class="text-gray-400 text-xs mt-1">{{ _("Has now:") }}
+            {% for k in req.user.areas %}{{ _(ACCESS_AREAS[k]) }}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</div>
+          {% if req.message %}<div class="text-gray-500 text-xs mt-1 whitespace-pre-line">{{ req.message }}</div>{% endif %}
+          <div class="text-gray-400 text-xs mt-1">{{ req.created_at.strftime('%Y-%m-%d') }}</div>
+        </div>
+        <form method="post" action="/approvals/access/{{ req.id }}" class="flex flex-col items-end gap-2 shrink-0">
+          <input name="note" placeholder="{{ _('Note for them (optional)') }}" class="border border-gray-300 rounded px-2 py-1 text-xs w-52">
+          <div class="flex gap-2">
+            <button name="decision" value="approve" class="bg-blue-600 text-white text-xs px-3 py-1.5 rounded hover:bg-blue-700">{{ _("Approve") }}</button>
+            <button name="decision" value="deny" class="text-xs text-red-600 px-2 py-1.5 hover:underline">{{ _("Decline") }}</button>
+          </div>
+        </form>
       </div>
     </div>
     {% endfor %}

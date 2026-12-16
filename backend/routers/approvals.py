@@ -5,7 +5,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend import approvals
+from backend import access, approvals
 from backend.auth import can_edit, can_view, load_sample, require_login
 from backend.database import get_db
 from backend.i18n import t
@@ -36,6 +36,7 @@ async def inbox(request: Request, db: AsyncSession = Depends(get_db), current_us
         Sample.requested_by_id == current_user.id, Sample.owner_id != current_user.id).order_by(Sample.code))).scalars())
     return templates.TemplateResponse("approvals/index.html", {
         "request": request, "current_user": current_user, "entries": rows, "requests": requests,
+        "area_requests": await access.to_decide(db, current_user),
         "mine": mine, "my_requests": my_requests, "handed_to_me": handed_to_me, "handed_by_me": handed_by_me,
         "flash": request.session.pop("flash", None), "flash_error": request.session.pop("flash_error", None),
     })
@@ -115,3 +116,17 @@ async def deny_request(request: Request, request_id: int, db: AsyncSession = Dep
         await approvals.tell_decision(request, req.user, current_user, req.sample,
                                       "edit access" if req.level == "edit" else "view access", False)
     return _back(request, "/approvals")
+
+
+# ── Requests for parts of the logbook (backend/access.py) ────────────────────
+
+@router.post("/approvals/access/{request_id}")
+async def decide_area_request(request: Request, request_id: int, decision: str = Form(...), note: str = Form(""),
+                              db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
+    if decision not in ("approve", "deny"):
+        raise HTTPException(status_code=400, detail="Unknown decision")
+    req = await access.decide(db, current_user, request_id, decision == "approve", note)
+    request.session["flash"] = (t(request, "{name} can now use what they asked for.", name=req.user.display_name)
+                                if req.status == "approved" else t(request, "Request declined."))
+    await access.tell_requester(request, req, current_user)
+    return RedirectResponse("/approvals", status_code=303)

@@ -484,12 +484,12 @@
   </a>
   {# Recording on the left; what's done to the sample itself (cut, devices) on the right #}
   <a href="/samples/{{ sample.id }}/cut"
-     class="sm:ml-auto inline-flex items-center gap-1.5 text-sm bg-amber-600 text-white px-4 py-2 rounded-lg hover:bg-amber-700 shadow-sm">
+     class="sm:ml-auto inline-flex items-center gap-1.5 text-sm bg-fuchsia-600 text-white px-4 py-2 rounded-lg hover:bg-fuchsia-700 shadow-sm">
     ✂ {{ _("Cut into pieces") }}
   </a>
   <button type="button" onclick="document.getElementById('devices-dialog').showModal()"
           title="{{ _("Process done: make devices") }}"
-          class="inline-flex items-center gap-1.5 text-sm bg-teal-600 text-white px-4 py-2 rounded-lg hover:bg-teal-700 shadow-sm">
+          class="inline-flex items-center gap-1.5 text-sm bg-violet-600 text-white px-4 py-2 rounded-lg hover:bg-violet-700 shadow-sm">
     ⚡ {{ _("Make devices") }}
   </button>
   {% if can_edit and timeline|length > 1 %}
@@ -539,7 +539,7 @@
         <input type="date" name="performed_at" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
       </div>
       <div class="flex gap-2 pt-1">
-        <button class="bg-teal-600 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-teal-700">{{ _("Process done: make devices") }}</button>
+        <button class="bg-violet-600 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-violet-700">{{ _("Process done: make devices") }}</button>
         <button type="button" onclick="this.closest('dialog').close()" class="text-sm text-gray-600 px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50">{{ _("Cancel") }}</button>
       </div>
     </form>
@@ -826,11 +826,11 @@
       {{ _("Add Analysis") }}
     </a>
     <a href="/samples/{{ sample.id }}/cut"
-       class="text-sm bg-amber-600 text-white px-4 py-2 rounded-lg hover:bg-amber-700">
+       class="text-sm bg-fuchsia-600 text-white px-4 py-2 rounded-lg hover:bg-fuchsia-700">
       ✂ {{ _("Cut into pieces") }}
     </a>
     <button type="button" onclick="document.getElementById('devices-dialog').showModal()"
-            class="text-sm bg-teal-600 text-white px-4 py-2 rounded-lg hover:bg-teal-700">{{ _("Make devices") }}</button>
+            class="text-sm bg-violet-600 text-white px-4 py-2 rounded-lg hover:bg-violet-700">{{ _("Make devices") }}</button>
   </div>
   {% endif %}
 </div>

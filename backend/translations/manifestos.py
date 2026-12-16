@@ -11,6 +11,9 @@ PT = {
     "needs printing again": "tem de ser impresso de novo",
     "No manifestos yet. Tick samples on the Samples page and choose Manifesto: when you print it, it is saved here with where the samples are kept.":
         "Ainda não há manifestos. Marque amostras na página Amostras e escolha Manifesto: quando o imprimir, fica aqui guardado com o sítio onde as amostras estão.",
+    "All places": "Todos os sítios",
+    "{n} of {total} manifestos": "{n} de {total} manifestos",
+    "No manifestos are kept there.": "Não há manifestos guardados aí.",
     # The sheet: saving it
     "Where will these samples be kept?": "Onde vão ficar guardadas estas amostras?",
     "Save and print": "Guardar e imprimir",

@@ -16,14 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from starlette.datastructures import MultiDict
 
-from backend import accounts
+from backend import access, accounts
 from backend import opportunities as opps
 from backend.activity import log as log_activity
 from backend.api_keys import forbid, require_api_key, scope, via_api
 from backend.config import settings
 from backend.database import get_db
 from backend.inbox import forward_to
-from backend.models import OpportunitySource, Sample, Team, TeamMember, User
+from backend.models import ACCESS_AREAS, OpportunitySource, Sample, Team, TeamMember, User
 from backend.routers import admin as admin_routes
 from backend.routers import opportunities as opportunity_routes
 from backend.routers import teams as team_routes
@@ -67,6 +67,7 @@ async def _account(db: AsyncSession, user_id: int) -> dict:
     return _person(u) | {"initials": u.initials, "email": u.email, "is_admin": u.is_admin,
                          "must_change_password": u.must_change_password,
                          "reviews_opportunities": u.reviews_opportunities, "forwards_mail": u.forwards_mail,
+                         "areas": u.areas,
                          "teams": [_team(m.team) | {"coordinator": m.is_coordinator} for m in u.memberships]}
 
 
@@ -79,15 +80,18 @@ async def get_user(user: str, db: AsyncSession = Depends(get_db)):
 @router.post("/users", dependencies=[Depends(scope("admin", "write"))])
 async def create_user(request: Request, username: str = Form(""), name: str = Form(""), email: str = Form(""),
                       initials: str = Form(""), is_admin: str = Form("false"), team: str = Form(""),
+                      areas: str | None = Form(None),
                       db: AsyncSession = Depends(get_db), admin: User = Depends(require_api_key)):
     """A new account, as Configurations → Users & teams makes it: a temporary password emailed with a
     login link, or (email not configured) returned here as `temporary_password`. Without `email`, an
     account nobody logs in to, for someone who has left: it needs `name` and `initials`. `team`: an id
-    or a name, joined at once."""
+    or a name, joined at once. `areas`: what they may use, comma-separated keys of lab, calendar,
+    opportunities (default: all; without lab no initials are needed)."""
     joins = await _find_team(db, team) if team.strip() else None
     en = _english()
     user, password = await accounts.create_account(en, db, username, name, email, is_admin=bool(_yes(is_admin)),
-                                                   team=joins, actor=admin, initials=initials, note=via_api(request))
+                                                   team=joins, actor=admin, initials=initials, note=via_api(request),
+                                                   areas=_areas(areas) if areas is not None else None)
     if user is None:
         error = en.session.get("flash_error") or "The account could not be made."
         raise HTTPException(status_code=_status(error), detail=error)
@@ -124,6 +128,25 @@ async def edit_user(request: Request, user: str, name: str | None = Form(None), 
     if changes:
         log_activity(db, admin, "user_changed", target.username, target, via_api(request, "; ".join(changes)))
     await db.commit()
+    return await _account(db, target.id)
+
+
+def _areas(text: str) -> list[str]:
+    keys = [k.strip() for k in text.split(",") if k.strip()]
+    if unknown := [k for k in keys if k not in ACCESS_AREAS]:
+        raise HTTPException(status_code=400, detail=f"Unknown area(s): {', '.join(unknown)}; "
+                                                    f"use {', '.join(ACCESS_AREAS)}.")
+    return keys
+
+
+@router.post("/users/{user}/access", dependencies=[Depends(scope("admin", "write"))])
+async def set_user_access(request: Request, user: str, areas: str = Form(""), db: AsyncSession = Depends(get_db),
+                          admin: User = Depends(require_api_key)):
+    """The parts of the logbook someone may use: `areas`, comma-separated keys of lab (samples, studies,
+    catalogue, procedures, files), calendar, opportunities; empty: none. Admins have them all anyway."""
+    target = await _find_user(db, user)
+    if access.set_areas(db, admin, target, _areas(areas), note=via_api(request)):
+        await db.commit()
     return await _account(db, target.id)
 
 
