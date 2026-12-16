@@ -181,3 +181,81 @@ def test_implant_a_piece_and_move_its_membranes_to_a_sample(world):
     # The implanted piece was used: put back, it is kept
     c.post(f"/bulk-sets/pieces/{piece.id}/put-back")
     assert get(Sample, piece.id).in_box
+
+
+def test_missing_pieces_are_not_in_the_box(world):
+    import json
+
+    from backend.config import settings
+    from tests.test_api import _api, _make_key
+    member = world.user("bl-missing")
+    team = world.team("WBSlink7", members=[member])
+    c = world.client(member)
+    r = c.post("/bulk-sets/new", data={"code": "MISS-1", "material": "Ga2O3", "initial_count": "6",
+                                       "missing_count": "2", "team_id": str(team.id)})
+    assert r.status_code == 303, r.text
+    set_id = int(r.headers["location"].rsplit("/", 1)[1])
+    bs = get(BulkSet, set_id)
+    page = c.get(f"/bulk-sets/{set_id}").text
+    assert ">4</span>" in page and "2 em falta" in page and "6 entregues" in page
+    # Only the 4 in the box can be taken out
+    c.post(f"/bulk-sets/{set_id}/take", data={"count": "5"})
+    assert pieces(bs) == []
+    c.post(f"/bulk-sets/{set_id}/take", data={"count": "1"})
+    taken = pieces(bs)[0]
+    page = c.get(f"/bulk-sets/{set_id}").text
+    assert ">3</span>" in page and f'href="/samples/{taken.id}"' in page and "1 fora, como amostras" in page
+    # A sample already in the logbook comes off the missing ones, not the box
+    old = world.sample(member, sample_type="bulk")
+    c.post(f"/bulk-sets/{set_id}/link", data={"sample": old.code})
+    assert get(BulkSet, set_id).missing_count == 1
+    assert ">3</span>" in c.get(f"/bulk-sets/{set_id}").text
+    # Unlinked, it is missing again
+    c.post(f"/bulk-sets/pieces/{old.id}/unlink")
+    assert get(BulkSet, set_id).missing_count == 2
+    # Found again: the count goes down on the form; never more missing than aren't in the logbook
+    assert c.post(f"/bulk-sets/{set_id}", data={"code": "MISS-1", "material": "Ga2O3", "initial_count": "6",
+                                                "missing_count": "6", "team_id": str(team.id)}).status_code == 400
+    c.post(f"/bulk-sets/{set_id}", data={"code": "MISS-1", "material": "Ga2O3", "initial_count": "6",
+                                         "missing_count": "1", "team_id": str(team.id)})
+    assert get(BulkSet, set_id).missing_count == 1
+    assert "1 em falta" in c.get("/bulk-sets/").text
+    doc = json.loads((settings.UPLOAD_DIR / "bulk-sets" / "MISS-1" / "bulk_set.json").read_text())
+    assert doc["missing"] == 1 and doc["in_box"] == 4
+    api = _api(_make_key(member))
+    row = next(s for s in api.get("/api/v1/bulk-sets").json()["bulk_sets"] if s["code"] == "MISS-1")
+    assert row["missing"] == 1 and row["in_box"] == 4
+    assert api.post(f"/api/v1/bulk-sets/{set_id}", data={"missing_count": "3"}).json()["in_box"] == 2
+
+
+def test_with_none_missing_a_link_uses_an_unused_piece(world):
+    member = world.user("bl-nomiss")
+    team = world.team("WBSlink8", members=[member])
+    bs = bulk_set(world, team, n=2)
+    c = world.client(member)
+    old = world.sample(member, sample_type="bulk")
+    c.post(f"/bulk-sets/{bs.id}/link", data={"sample": old.code})
+    assert get(BulkSet, bs.id).missing_count == 0
+    assert ">1</span>" in c.get(f"/bulk-sets/{bs.id}").text
+
+
+def test_a_set_whose_count_is_not_known_shows_of_question_mark(world):
+    from tests.test_api import _api, _make_key
+    member = world.user("bl-unknown")
+    team = world.team("WBSlink9", members=[member])
+    c = world.client(member)
+    r = c.post("/bulk-sets/new", data={"code": "UNK-1", "material": "Ga2O3", "initial_count": "2", "count_known": ["0"],
+                                       "team_id": str(team.id)})
+    assert r.status_code == 303, r.text
+    set_id = int(r.headers["location"].rsplit("/", 1)[1])
+    assert get(BulkSet, set_id).count_known is False
+    assert "de ?" in c.get("/bulk-sets/").text
+    assert 'id="count-unknown"' in c.get(f"/bulk-sets/{set_id}").text
+    # The checkbox ticked (hidden 0, then 1): known again
+    c.post(f"/bulk-sets/{set_id}", data={"code": "UNK-1", "material": "Ga2O3", "initial_count": "2",
+                                         "count_known": ["0", "1"], "team_id": str(team.id)})
+    assert get(BulkSet, set_id).count_known is True
+    api = _api(_make_key(member))
+    assert api.post(f"/api/v1/bulk-sets/{set_id}", data={"count_known": "false"}).json()["count_known"] is False
+    # A call that doesn't send it leaves it as it is
+    assert api.post(f"/api/v1/bulk-sets/{set_id}", data={"initial_count": "3"}).json()["count_known"] is False

@@ -290,8 +290,14 @@ find), **how many pieces it came with**, and the **team** whose box it is (WBS b
 project's or team's prefix, or look like a generated sample ID; it is fixed once a piece is taken out.
 
 The pieces still in the box are just a count: they belong to the team, ready to use. The
-set's page shows **"12 of 40 in the box"**, then the pieces taken out with their owner and a
-short history (their implantations, where their membranes went).
+set's page shows **"12 in the box"**, with how many were delivered, how many are out as samples and
+how many are **missing**, then the pieces out of the box (each a link to its sample) with their owner
+and a short history (their implantations, where their membranes went).
+
+**Missing pieces** (a field of the set): delivered, but neither in the box nor in the logbook (lost, or
+taken without being recorded). They don't count as in the box and can't be taken out; when one turns
+up, lower the number. When **how many it came with isn't known** (no delivery sheet), untick "Known" next
+to the count and give the pieces seen: the pages then show "1 of ?".
 
 - **Take out of the box** (members of the set's team, and admins): how many, and for whom
   (yourself, someone else, or kept by the team). Each piece becomes a **bulk sample** with its own
@@ -304,10 +310,21 @@ short history (their implantations, where their membranes went).
   again by name. A piece that was cut can't go back.
 - **A piece already in the logbook?** (on the set's page; the set's team and admins, who can edit the
   sample): a bulk sample recorded before the set was added is **linked** to it as one of its pieces.
-  It keeps its own ID, owner and history, gets the lowest free number (or the one typed), and uses up
-  one unused piece. Put back in the box, a linked sample is always kept. **Unlink** undoes it. Logged.
+  It keeps its own ID, owner and history, and gets the lowest free number (or the one typed). It was
+  out of the box already, so it comes off the missing pieces (with none missing, off the unused ones). Put back in the box, a linked sample is always kept. **Unlink** undoes it (the sample is missing from the set again). Logged.
 
-In the box = pieces it came with − pieces out. A set with pieces in the logbook can't be deleted.
+**A piece you can't place?** (button on the Bulk sets list, `/bulk-sets/find`): for a bulk piece whose
+box or set isn't known (e.g. someone making devices from membranes). Say what is known (material or
+dopant, orientation, thickness, anything written on it or its box, even faded) and the page suggests
+the sets it could be from, best first, with what matches; sets that contradict it (another orientation
+or dopant) are left out, empty sets included. **It's a piece of this set** records it as one of the
+set's pieces, kept by its team (it comes off the missing pieces; a set whose count isn't known grows by
+one). **None of these?** adds it as a bulk sample of the team (WBS), tagged `unknown bulk set`, with what
+was known in its description and no library substrate needed; it is tracked from then on. Its
+implantations and membranes go on its page as dated steps: exfoliating and implanting again, cycle after
+cycle, is just more steps in date order (an earlier cycle found later slots in by its date).
+
+In the box = pieces it came with − pieces out − missing pieces. A set with pieces in the logbook can't be deleted.
 Its record is written to `uploads/bulk-sets/<code>/bulk_set.json` with its files (details, in the
 box, and each piece's ID, number, owner and `in_box`).
 
@@ -1477,7 +1494,7 @@ lists the routes; which scope each needs is in the AGENTS.md.
 |---|---|
 | `GET /api/v1/bulk-sets` | the sets: code, material, team, pieces it came with, in the box (catalogue) |
 | `GET /api/v1/bulk-sets/{id}` | one set as its `bulk_set.json`: details, files, its pieces and their owners (catalogue) |
-| `POST /api/v1/bulk-sets` | `code`, `material`, `initial_count` (needed), `team` (name or id), `orientation`, `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `storage` (where the box is), `received_on`, `notes`, `files` (catalogue write) |
+| `POST /api/v1/bulk-sets` | `code`, `material`, `initial_count` (needed), `team` (name or id), `orientation`, `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `storage` (where the box is), `missing_count`, `count_known` (false: shown "of ?"), `received_on`, `notes`, `files` (catalogue write) |
 | `POST /api/v1/bulk-sets/{id}` | change what's sent; its team, whoever added it, or an admin (catalogue write) |
 | `POST /api/v1/bulk-sets/{id}/delete` | with its files; 409 while a piece is in the logbook (catalogue write + delete) |
 | `POST /api/v1/bulk-sets/{id}/take` | `count` unused pieces and/or `returned` (IDs of used pieces back in the box), for `owner` (id, username, or `team`; default you); the set's team and admins (samples write) |

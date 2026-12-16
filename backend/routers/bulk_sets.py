@@ -15,7 +15,7 @@ from backend.utils import chosen_files, save_upload
 router = APIRouter(prefix="/bulk-sets", tags=["bulk sets"])
 
 FIELDS = ("code", "material", "orientation", "thickness_um", "polishing", "size", "supplier", "batch_no", "storage", "notes",
-          "initial_count", "received_on", "team_id")
+          "initial_count", "missing_count", "count_known", "received_on", "team_id")
 
 
 async def get_set(db: AsyncSession, set_id: int) -> BulkSet:
@@ -106,6 +106,76 @@ async def _save(request: Request, db: AsyncSession, user: User, bulk_set: BulkSe
 async def create(request: Request, files: list[UploadFile | str] = File([]), db: AsyncSession = Depends(get_db),
                  current_user: User = Depends(require_login)):
     return await _save(request, db, current_user, BulkSet(created_by_id=current_user.id), files)
+
+
+# ── A piece that can't be placed ─────────────────────────────────────────────
+
+FIND_FIELDS = ("dopant", "orientation", "thickness_um", "written")
+
+
+@router.get("/find", response_class=HTMLResponse)
+async def find(request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
+    """A bulk piece whose set isn't known: say what is known about it, see which sets it could be from,
+    and record it as a piece of one, or, if none fits, as a bulk sample of the team, tagged."""
+    q = {k: request.query_params.get(k, "").strip() for k in FIND_FIELDS}
+    sets = list((await db.execute(select(BulkSet).order_by(BulkSet.code))).scalars())
+    counts = await bulk_sets.counts(db)
+    teams = await _teams(db)
+    return templates.TemplateResponse("bulk_sets/find.html", {
+        "request": request, "current_user": current_user, "q": q, "searched": any(q.values()),
+        "matches": bulk_sets.suggest(sets, q["dopant"], q["orientation"], q["thickness_um"], q["written"])
+                   if any(q.values()) else [],
+        "in_box": {s.id: bulk_sets.in_box(s, counts.get(s.id, {}).get("out", 0)) for s in sets},
+        "can_use": {s.id for s in sets if bulk_sets.can_use(current_user, s)},
+        "team": next((t for t in teams if t.id == _default_team(teams, current_user)), None),
+        "tag": bulk_sets.UNKNOWN_SET_TAG,
+        "flash_error": request.session.pop("flash_error", None),
+    })
+
+
+@router.post("/{set_id}/found")
+async def found(request: Request, set_id: int, label: str = Form(""), db: AsyncSession = Depends(get_db),
+                current_user: User = Depends(require_login)):
+    """It's a piece of this set: recorded as one of its pieces (off the missing ones), kept by the set's team."""
+    bulk_set = await get_set(db, set_id)
+    try:
+        piece = await bulk_sets.found(db, current_user, bulk_set)
+    except bulk_sets.BulkError as e:
+        await db.rollback()
+        request.session["flash_error"] = t(request, e.text, **e.values)
+        return RedirectResponse(f"/bulk-sets/{set_id}#inventory", status_code=303)
+    piece.label = label.strip()[:200] or None
+    await db.commit()
+    request.session["flash"] = t(request, "Recorded as {code}, a piece of {set}: add what was done to it on its page.",
+                                 code=piece.code, set=bulk_set.code)
+    return RedirectResponse(f"/samples/{piece.id}", status_code=303)
+
+
+@router.post("/find/new")
+async def unplaced(request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
+    """No set fits: a bulk sample of the team (WBS), tagged, with what is known about it in its description."""
+    from backend.routers.samples import _form_fields, _tr, add_sample
+    form = await request.form()
+    q = {k: str(form.get(k, "")).strip() for k in FIND_FIELDS}
+    label = str(form.get("label", "")).strip()
+    teams = await _teams(db)
+    team = next((t for t in teams if t.id == _default_team(teams, current_user)), None)
+    if team is None or not (current_user.is_admin or any(m.team_id == team.id for m in current_user.memberships)):
+        raise HTTPException(status_code=403, detail="Only members of a team can add a bulk sample of their team here.")
+    known = [f"{t(request, k_label)}: {q[k]}" for k, k_label in (
+        ("dopant", "Material / dopant"), ("orientation", "Orientation"), ("thickness_um", "Thickness (µm)"),
+        ("written", "Written on it or its box")) if q[k]]
+    description = "\n".join([t(request, "Bulk set not known: none fitted what was known about it.")] + known)
+    sample, _, error = await add_sample(
+        db, current_user, _form_fields("bulk", label, "", "", "", "", q["written"], "", description,
+                                       bulk_sets.UNKNOWN_SET_TAG), "team", None, _tr(request), team=team)
+    if error:
+        request.session["flash_error"] = error
+        return RedirectResponse("/bulk-sets/find?" + "&".join(f"{k}={v}" for k, v in q.items()), status_code=303)
+    await db.commit()
+    request.session["flash"] = t(request, "Added {code} for the {team} team, tagged “{tag}”: add what was done to it on its page.",
+                                 code=sample.code, team=team.name, tag=bulk_sets.UNKNOWN_SET_TAG)
+    return RedirectResponse(f"/samples/{sample.id}", status_code=303)
 
 
 @router.get("/{set_id}", response_class=HTMLResponse)

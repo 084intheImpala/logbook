@@ -257,7 +257,10 @@ def _tr(request: Request):
 async def _validate(request: Request | None, db: AsyncSession, sample: Sample, new_files: list[UploadFile],
                     tr=None) -> str | None:
     tr = tr or _tr(request)
-    if sample.sample_type in ("thin_film", "bulk"):
+    # A bulk piece of a bulk set, or one whose set couldn't be found (tagged so), has no library substrate
+    from backend.bulk_sets import UNKNOWN_SET_TAG
+    no_substrate_ok = sample.sample_type == "bulk" and (sample.bulk_set_id or UNKNOWN_SET_TAG in (sample.tags or []))
+    if sample.sample_type in ("thin_film", "bulk") and not no_substrate_ok:
         if not sample.substrate_id or not await db.get(Substrate, sample.substrate_id):
             return tr("Choose the substrate from the library (add it on the Substrates tab if it's missing).")
     if sample.sample_type == "project":

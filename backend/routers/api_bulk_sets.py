@@ -45,7 +45,7 @@ async def list_sets(db: AsyncSession = Depends(get_db), user: User = Depends(sco
     sets = (await db.execute(select(BulkSet).order_by(BulkSet.code))).scalars().all()
     return {"bulk_sets": [{
         "id": s.id, "code": s.code, "material": s.material, "orientation": s.orientation, "size": s.size, "storage": s.storage,
-        "team": s.team.name if s.team else None, "initial_count": s.initial_count,
+        "team": s.team.name if s.team else None, "initial_count": s.initial_count, "count_known": s.count_known, "missing": s.missing_count,
         "in_box": bulk_sets.in_box(s, counts.get(s.id, {}).get("out", 0)),
         "url": f"{_base()}/bulk-sets/{s.id}"} for s in sets]}
 
@@ -78,7 +78,8 @@ async def create_set(request: Request, team: str | None = Form(None), files: lis
                      db: AsyncSession = Depends(get_db), user: User = Depends(scope("catalogue", "write"))):
     """A new bulk set: `code` (as on the box; its pieces are <code>-1, -2…), `material`, `initial_count`
     (pieces it came with), `team` (name or id: the box is theirs), and optionally `orientation`,
-    `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `storage` (where the box is, e.g. "Box A, sleeve 010"), `received_on` (YYYY-MM-DD), `notes`, `files`."""
+    `thickness_um`, `polishing`, `size`, `supplier`, `batch_no`, `storage` (where the box is, e.g. "Box A, sleeve 010"), `missing_count` (delivered but not in the box nor
+    in the logbook), `count_known` (false: how many it came with isn't known, shown "of ?"), `received_on` (YYYY-MM-DD), `notes`, `files`."""
     data = await _fields(request)
     await _team(db, team, data)
     bulk_set = BulkSet(created_by_id=user.id)

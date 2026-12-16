@@ -1081,9 +1081,16 @@ prefixo de um projeto ou equipa, nem parecer um ID de amostra; fica fixo assim
 que se retira uma peça.
 
 As peças que estão na caixa são apenas uma contagem: pertencem à equipa, prontas
-a usar. A página do conjunto mostra ``12 de 40 na caixa'' e, por baixo, as peças
-retiradas, com o dono e um pequeno historial (implantações e para onde foram as
-suas membranas).
+a usar. A página do conjunto mostra ``12 na caixa'', quantas foram entregues,
+quantas estão fora como amostras e quantas estão \textbf{em falta} e, por baixo, as
+peças retiradas (cada uma uma ligação para a sua amostra), com o dono e um pequeno
+historial (implantações e para onde foram as suas membranas).
+
+\textbf{Peças em falta} (um campo do conjunto): entregues, mas nem na caixa nem no
+logbook (perdidas, ou levadas sem registo). Não contam como estando na caixa e não
+podem ser retiradas; quando uma aparecer, baixe o número. Quando \textbf{não se
+sabe com quantas peças veio} (sem folha de entrega), desmarque \ui{Conhecido} junto
+ao número e indique as peças vistas: as páginas mostram ``1 de ?''.
 
 \begin{itemize}
   \item \ui{Retirar da caixa} (membros da equipa do conjunto e administradores):
@@ -1102,11 +1109,27 @@ suas membranas).
         conjunto e os administradores, que possam editar a amostra): uma amostra
         bulk registada antes de o conjunto ser adicionado fica \textbf{ligada} a ele
         como uma das suas peças. Mantém o seu ID, dono e historial, recebe o primeiro
-        número livre (ou o que se escrever) e gasta uma peça por usar. Devolvida à
-        caixa, uma amostra ligada nunca é apagada. \ui{Desligar} desfaz a ligação.
+        número livre (ou o que se escrever). Já estava fora da caixa, por isso sai
+        das peças em falta (sem nenhuma em falta, das por usar). Devolvida à
+        caixa, uma amostra ligada nunca é apagada. \ui{Desligar} desfaz a ligação
+        (a amostra volta a contar como em falta).
 \end{itemize}
 
-Na caixa = peças com que veio $-$ peças retiradas. Um conjunto com peças no
+\textbf{Uma peça que não sabe de onde é?} (botão na lista de conjuntos bulk): para
+uma peça bulk de que não se sabe a caixa ou o conjunto (por exemplo, quem faz
+dispositivos a partir de membranas). Diga o que sabe (material ou dopante,
+orientação, espessura, o que está escrito nela ou na caixa, mesmo apagado) e a
+página sugere os conjuntos de onde pode ser, os mais prováveis primeiro; os que
+contradizem o que sabe ficam de fora, os vazios entram. \ui{É uma peça deste
+conjunto} regista-a como peça do conjunto, da sua equipa (sai das peças em falta).
+\ui{Nenhum destes?} adiciona-a como amostra bulk da equipa (WBS), com a etiqueta
+\texttt{unknown bulk set} e o que se sabia na descrição, sem precisar de substrato
+da biblioteca; passa a ser acompanhada a partir daí. As implantações e membranas
+vão na sua página como passos datados: exfoliar e voltar a implantar, ciclo após
+ciclo, são mais passos por ordem de data (um ciclo anterior descoberto depois
+entra pela sua data).
+
+Na caixa = peças com que veio $-$ peças retiradas $-$ peças em falta. Um conjunto com peças no
 logbook não pode ser apagado. O seu registo fica em
 \texttt{uploads/bulk-sets/<código>/bulk\_set.json}, junto dos seus ficheiros.
 
