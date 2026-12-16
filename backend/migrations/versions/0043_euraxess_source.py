@@ -1,7 +1,7 @@
 """Opportunities: EURAXESS funding offers as a source (all of them, not a page watch)
 
-Revision ID: 0042
-Revises: 0041
+Revision ID: 0043
+Revises: 0042
 
 A source of the new kind "euraxess" (opportunities_fetch.parse_euraxess): the
 EURAXESS search for funding offers, read page by page, each offer a pending
@@ -11,8 +11,8 @@ changed: it is turned off (kept, so it can be turned back on).
 from alembic import op
 import sqlalchemy as sa
 
-revision = '0042'
-down_revision = '0041'
+revision = '0043'
+down_revision = '0042'
 branch_labels = None
 depends_on = None
 

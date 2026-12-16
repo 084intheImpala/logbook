@@ -4,4 +4,5 @@
 {% set path = request.url.path %}
 {{ tabs([("/substrates/", _("Substrates"), path.startswith("/substrates")),
          ("/bulk-sets/", _("Bulk sets"), path.startswith("/bulk-sets")),
+         ("/manifestos/", _("Manifestos"), path.startswith("/manifestos")),
          ("/projects/", _("Partners"), path.startswith("/projects"))], heading=_("Catalogue")) }}

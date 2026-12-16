@@ -26,7 +26,8 @@ def test_the_sheet_has_a_block_per_sample_with_its_stack_timeline_and_qr_code(wo
     assert "Ga2O3 200 nm" in html                                     # the film stack
     assert "2026-03-02" in html and "Deposition" in html              # the timeline
     assert "<svg" not in html                                          # no QR codes
-    assert "window.print()" in html and "<form" not in html
+    # printing goes through saving it, with where the samples will be kept (tests/test_manifestos.py)
+    assert 'action="/manifestos/save"' in html and "Guardar e imprimir" in html and "window.print()" not in html
 
 
 def test_without_access_a_block_has_the_summary_only(world):

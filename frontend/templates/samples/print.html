@@ -133,6 +133,7 @@
     <dd class="mono">{{ sample.external_id }}</dd>
     {% endif %}
     {% if sample.supplier %}<dt>{{ _("Supplier") }}</dt><dd>{{ sample.supplier }}</dd>{% endif %}
+    <dt>{{ _("Kept in") }}</dt><dd>{% if sample.condition %}{{ _(sample.condition_label) }}{% elif manifesto %}{{ manifesto.storage }} <span class="muted">· {{ _("manifesto “{title}”", title=manifesto.title) }}</span>{% elif sample.bulk_set and sample.in_box %}{{ _("In the box of bulk set {code}", code=sample.bulk_set.code) }}{% if sample.bulk_set.storage %} · {{ sample.bulk_set.storage }}{% endif %}{% else %}{{ _("Not known") }}{% endif %}</dd>
     {% if studies %}<dt>{{ _("Studies") }}</dt><dd>{{ studies|map(attribute="title")|join(", ") }}</dd>{% endif %}
     {% if sample.tags %}<dt>{{ _("Tags") }}</dt><dd>{{ sample.tags|join(", ") }}</dd>{% endif %}
     {% if sample.devices %}<dt>{{ _("Devices") }}</dt><dd>{{ sample.devices|map(attribute="label")|join(", ") }}</dd>{% endif %}

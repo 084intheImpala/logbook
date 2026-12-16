@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from backend.images import is_photo
 from backend.database import get_db
 from backend.models import (DEFAULT_VISIBILITY, SAMPLE_CONDITIONS, Sample, SampleShare, ProcessStep, ProcessStepType, Analysis, Attachment,
-                            Substrate, Project, StudySample, BookingSample, MembraneSource, Team, User, Suggestion, SAMPLE_TYPES, SAMPLE_TYPE_HELP, VISIBILITY, AccessRequest)
+                            Substrate, Project, StudySample, BookingSample, MembraneSource, Manifesto, ManifestoSample, Team, User, Suggestion, SAMPLE_TYPES, SAMPLE_TYPE_HELP, VISIBILITY, AccessRequest)
 from backend.sample_ids import next_code, piece_codes
 from backend.sample_import import team_prefix
 from backend import recode
@@ -21,7 +21,7 @@ from backend.auth import (require_login, load_sample, can_view, can_edit, can_ed
                           SAMPLE_LISTS, in_list, samples_worked_on,
                           is_proposer)
 from backend import timeline as tl
-from backend import bulk_sets, membranes
+from backend import bulk_sets, manifestos, membranes
 from backend.lineage import CUT_TYPE_NAME, MEMBRANES_TYPE_NAME, load_sample_full, load_samples_full, load_family, pieces_of
 from backend import layers as layer_stack
 from backend.deposition_rate import DEPOSITION_TYPE_NAME, average, rate_points
@@ -612,6 +612,7 @@ async def _page(request: Request, db: AsyncSession, sample_id: int, current_user
         "share_candidates": await _share_candidates(db, sample) if owner else [],
         "owner_user": (await db.get(User, sample.owner_id)) if sample.owner_id else None,
         **await _studies(db, current_user, sample, viewable),
+        "manifesto": await manifestos.of_sample(db, sample.id),   # where it is kept
         "bookings": await bookings_of_sample(db, sample.id) if viewable else [], "now": datetime.now(),
         # A piece of a bulk set: where its membranes went, and whether this user may put it back in the box
         "membranes_given": await membranes.given(db, sample.id) if sample.sample_type == "bulk" else [],
@@ -854,6 +855,10 @@ async def delete_one(db: AsyncSession, sample: Sample, current_user, note: str |
     # The database drops it from its studies too (ON DELETE CASCADE); done here as well for SQLite
     await db.execute(sa_delete(StudySample).where(StudySample.sample_id == sample.id))
     await db.execute(sa_delete(BookingSample).where(BookingSample.sample_id == sample.id))   # and its bookings
+    # and its manifesto, whose paper then lists a sample that isn't there any more
+    await db.execute(sa_update(Manifesto).where(Manifesto.id.in_(
+        select(ManifestoSample.manifesto_id).where(ManifestoSample.sample_id == sample.id))).values(outdated=True))
+    await db.execute(sa_delete(ManifestoSample).where(ManifestoSample.sample_id == sample.id))
     # Membranes taken from it stay on the samples they went to, no longer naming it (ON DELETE SET NULL)
     await db.execute(sa_update(MembraneSource).where(MembraneSource.source_sample_id == sample.id)
                      .values(source_sample_id=None))
