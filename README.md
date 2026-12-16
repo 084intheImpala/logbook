@@ -116,6 +116,36 @@ FastAPI's automatic `/docs`, `/redoc` and `/openapi.json`, which would list ever
 route, are turned off (`backend/main.py`); the API is described under
 [The API](#the-api) instead. Postgres is published on `127.0.0.1` only.
 
+### On a phone: VPN and a home-screen icon
+
+While the logbook runs on the lab PC it is only reachable from the lab
+network. From a phone (or a laptop at home), connect first with the
+institution's own VPN client and your own Técnico/CTN login, then open the
+logbook's address. There is no app to install and no shared VPN account:
+whoever is on the VPN with their own login can reach the page, and the
+logbook's own login does the rest. Collaborators without a VPN account need
+the logbook on a server reachable from the internet (above).
+
+The logbook can be added to the home screen like an app:
+
+- **Android (Chrome)**: menu ⋮ → *Add to home screen*.
+- **iPhone/iPad (Safari)**: Share → *Add to Home Screen*.
+
+It gets the name *Logbook* and the logbook's icon. On iOS it opens full
+screen, without the browser's bars. Chrome on Android opens it full screen
+only over HTTPS: on the lab PC's plain `http://` address the icon is a
+shortcut that opens a browser tab. Once the logbook is served over HTTPS it
+installs as an app, with no change to the logbook.
+
+How (`frontend/static/manifest.webmanifest`, linked from `base.html`'s head
+with the icons in `frontend/static/icons/`): the manifest gives the name,
+`start_url` `/`, `display: standalone` and the icons (an SVG, 192 and 512 px
+PNGs, a maskable 512 px one and Apple's 180 px `apple-touch-icon`, all the
+sidebar's film-stack mark, the PNGs rendered from it with `rsvg-convert`).
+They are static files, so they load without a login, as browsers fetch the
+manifest without the session cookie. There is no service worker: nothing
+works offline, since the data lives on the server.
+
 ---
 
 ## Windows 10 (WSL2 in NAT mode)
