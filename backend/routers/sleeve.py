@@ -15,7 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.auth import require_login
 from backend.database import get_db
-from backend.models import Sample
+from backend import manifestos
+from backend.models import Manifesto, Sample, StoragePlace
 from backend.routers.samples import _page
 from backend.templating import templates
 
@@ -95,19 +96,12 @@ def _sections(groups: list[dict]) -> list[dict]:
     return sections
 
 
-@router.get("", response_class=HTMLResponse)
-async def sleeve_sheet(
-    request: Request,
-    ids: list[int] = Query([]),
-    title: str = "",
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_login),
-):
+async def sheet(request: Request, db: AsyncSession, current_user, ids: list[int]) -> dict:
+    """The sheet's context for the samples `ids` (in that order; at most MAX_SAMPLES)."""
     ids = list(dict.fromkeys(ids))
     left_out = max(0, len(ids) - MAX_SAMPLES)
     ids = ids[:MAX_SAMPLES]
-    if not ids:
-        return RedirectResponse("/samples/", status_code=303)
+
     async def block(sample_id: int, added: bool = False) -> dict:
         page = await _page(request, db, sample_id, current_user)
         entries = _entries(page) if page["can_view"] or any(e["visible"] for e in page["timeline"]) else []
@@ -118,7 +112,8 @@ async def sleeve_sheet(
     # Pieces without their mother on the sheet: she comes along (not counted as one of the
     # samples), so the history they share is written once, in her block
     count = len(blocks)
-    shown = {b["sample"].id for b in blocks}
+    ids = [b["sample"].id for b in blocks]   # the samples filed with it (not the mothers brought along)
+    shown = set(ids)
     for root_id in dict.fromkeys(b["root"].id for b in blocks):
         if root_id not in shown:
             blocks.append(await block(root_id, added=True))
@@ -136,8 +131,37 @@ async def sleeve_sheet(
             b["analyses"] = _analyses(analyses)
         else:
             b["entries"], b["analyses"] = entries, None
-    return templates.TemplateResponse("samples/sleeve.html", {
-        "request": request, "current_user": current_user, "sections": _sections(_groups(blocks)),
-        "count": count, "title": title.strip(), "left_out": left_out, "max_samples": MAX_SAMPLES,
-        "printed_at": datetime.now().replace(microsecond=0),
-    })
+    return {"request": request, "current_user": current_user, "sections": _sections(_groups(blocks)),
+            "count": count, "ids": ids, "left_out": left_out, "max_samples": MAX_SAMPLES,
+            "printed_at": datetime.now().replace(microsecond=0), "places": await manifestos.places(db)}
+
+
+@router.get("", response_class=HTMLResponse)
+async def sleeve_sheet(
+    request: Request,
+    ids: list[int] = Query([]),
+    title: str = "",
+    manifesto: int | None = None,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_login),
+):
+    """A new manifesto of the samples `ids`, to be saved (with where they will be kept) and printed; or, with
+    `manifesto`, a saved one's new list of samples. Warns about samples already kept elsewhere."""
+    if not ids:
+        return RedirectResponse("/samples/", status_code=303)
+    return await unsaved(request, db, current_user, ids, title, None, manifesto)
+
+
+async def unsaved(request: Request, db: AsyncSession, current_user, ids: list[int], title: str = "", place_id: int | None = None,
+                  manifesto_id: int | None = None, notes: str = "", error: str | None = None, status_code: int = 200):
+    context = await sheet(request, db, current_user, ids)
+    editing = await db.get(Manifesto, manifesto_id) if manifesto_id else None
+    if editing:
+        title, place_id = title or editing.title, place_id or editing.place_id
+    place = await db.get(StoragePlace, place_id) if place_id else None
+    return templates.TemplateResponse("samples/sleeve.html", context | {
+        "title": title.strip(), "place": place, "storage": place.label if place else "", "notes": notes,
+        "editing": editing, "manifesto": None,
+        "elsewhere": await manifestos.elsewhere(db, context["ids"], editing.id if editing else None),
+        "error": error,
+    }, status_code=status_code)

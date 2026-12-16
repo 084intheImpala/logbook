@@ -179,6 +179,10 @@ Study             (several samples; co-owners; personal / team / public)
  ├── StudyReference  (a paper by DOI, or a link, with a note)
  └── StudyNote       (dated, ordered note; may point at a sample, step or analysis)
       └── Attachment (photos, files)
+StoragePlace      (where samples are kept, from a list: a room or desk, or a box / drawer in one)
+Manifesto         (a printed sheet filed with samples kept together: title, its StoragePlace, when printed,
+ │                 outdated once samples left it)
+ └── ManifestoSample (a sample filed with it, in order; a sample is in one manifesto at most)
 Procedure         (how someone does a technique, written in Markdown, with files; co-owners;
                    for a step / analysis type or general; steps and analyses can say they followed one)
 Equipment         (what people book on the Calendar: name, where, colour, who's responsible; can be retired)
@@ -562,6 +566,7 @@ indented, so it can be read without the app. Top level:
 | `devices` | The devices made on the sample: list of `{label, notes}`. |
 | `bulk_set` | For a piece of a bulk set: `{code, piece, in_box, storage}` (the set's code, its number, whether it was put back in the box after being used, and where the set is stored), else `null`. |
 | `studies` | The studies it is in: list of `{id, title}` (their notes and references are in each study's `study.json`). |
+| `manifesto` | The printed [manifesto](#manifesto-several-samples-on-one-page) it is filed with: `{id, title, storage}` (where it is kept), else `null`. |
 | `timeline` | The sample's own steps and analyses, in order. |
 
 Each `timeline` entry has `id`, `kind` (`step` or `analysis`), `type` (the
@@ -1500,6 +1505,14 @@ lists the routes; which scope each needs is in the AGENTS.md.
 | `POST /api/v1/bulk-sets/{id}/take` | `count` unused pieces and/or `returned` (IDs of used pieces back in the box), for `owner` (id, username, or `team`; default you); the set's team and admins (samples write) |
 | `POST /api/v1/bulk-sets/{id}/link` | link a bulk sample already in the logbook as one of the set's pieces, keeping its ID: `sample` (ID or id), `piece` (default the lowest free); the set's team and admins, who can edit the sample (samples write) |
 | `POST /api/v1/samples/{id}/unlink` | undo a link (only linked samples, not pieces taken out of the box) (samples write) |
+| `GET /api/v1/storage-places` | the places samples are kept in, each followed by its boxes: id, name, parent_id, `label` (*Room 2.14 › Box A*) (catalogue) |
+| `POST /api/v1/storage-places` | `name`, `parent` (id or name, for a box or drawer in it) (catalogue write) |
+| `POST /api/v1/storage-places/{id}/delete` | one nothing is kept in; 409 otherwise (catalogue write + delete) |
+| `GET /api/v1/manifestos` | the manifestos: title, `storage` (where kept, as a label), `place_id`, how many samples, `printed_at`, `outdated` (needs printing again) (catalogue) |
+| `GET /api/v1/manifestos/{id}` | one, with its samples in order (`sample_list`; those you can't see only counted) (catalogue) |
+| `POST /api/v1/manifestos` | `samples` (ids, repeated, in order), `place` (needed: id or label, `>` for `›` is fine), `title`, `notes`, `printed` (its paper is printed already); samples in another manifesto: 409 listing them, unless `move` (catalogue write) |
+| `POST /api/v1/manifestos/{id}` | change what's sent; `samples` replaces the list; `printed` when printed again (catalogue write) |
+| `POST /api/v1/manifestos/{id}/delete` | whoever made it, or an admin (catalogue write + delete) |
 | `POST /api/v1/samples/{id}/put-back` | put a piece back in its box: `result` `deleted` (nothing recorded on it; the key needs delete) or `kept` (samples write) |
 | `POST /api/v1/samples/{id}/membranes` | an Add membranes step: `sources` `"ID:count, …"`, `parameters` JSON (`method`, `thickness` nm), `performed_at`, `notes`, `location`, `performer` (samples write) |
 | `POST /api/v1/samples/{id}/membranes/{step_id}` | change one (all fields replaced); delete it as any step (samples write) |
@@ -1903,6 +1916,31 @@ each block shows what you can see: without access, the summary only.
 `GET /samples/sleeve?ids=…` (`routers/sleeve.py`, built from the sample
 page's data), `samples/sleeve.html`; `ALSO_SHOWN` there names values always shown for a
 step type.
+
+**Saved when printed, with where the samples are kept.** The sheet's top bar asks
+*Where will these samples be kept?*: a place chosen from a list, then, if the place has any, a box or drawer
+in it (*Room 2.14 › Box A*), so each place is written one way. The list is the **Places** section of the
+Manifestos tab: anyone can add a place, or a box or drawer in one (one level), and delete one nothing is
+kept in. Then
+**Save and print** saves it on the **Catalogue → Manifestos** list and opens the print
+dialog; the place is printed in the sheet's heading (*Kept in: …*). A sample is kept in one place, so
+it is in one manifesto at most: if some of the ticked samples are already in another, the page
+warns, listing each with that manifesto and its place, and they move only when *Move them here* is
+ticked. The manifesto they leave is then marked **needs printing again** (on the list and its page),
+as its paper no longer says what is there; deleting a sample does the same. A saved manifesto's page
+(`/manifestos/{id}`) shows its sheet as the samples are now, with **Print / save as PDF** (printed
+again: no longer outdated), **Change the samples** (the sheet page again, saving into the same
+manifesto), the title, place and notes, and **Delete manifesto** (whoever made it, or an admin; its
+samples are then filed nowhere). Printing without saving (the browser's own Print) adds *Not saved on
+the Manifestos list* to the paper.
+
+**Where a sample is kept.** Every sample page has a **Kept in** row (also on the printable record):
+*Missing* / *Destroyed* if so marked; else its manifesto's place, with a link to it; else, for a
+piece put back in its bulk set's box, that box and where it is; else *Not known* (print a manifesto
+with it to record it). `sample.json` has `manifesto: {id, title, storage}`.
+`backend/manifestos.py` (rules), `routers/manifestos.py`, `manifestos/list.html`, `manifestos/_place.html` (the two
+dropdowns); tables `storage_places` (name, parent), `manifestos` (title, place, notes, printed_at, outdated,
+created_by) and `manifesto_samples` (manifesto, sample unique, position).
 
 ### One step or analysis on several samples
 

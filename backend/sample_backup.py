@@ -29,14 +29,14 @@ from sqlalchemy.orm import Session, selectinload
 from backend.config import settings
 from backend.database import AsyncSessionLocal
 from backend.lineage import _full_options
-from backend.models import (Analysis, Attachment, BulkSet, Device, MembraneSource, Procedure, ProcedureOwner, ProcessStep, Sample, SampleShare,
+from backend.models import (Analysis, Attachment, BulkSet, Device, Manifesto, ManifestoSample, StoragePlace, MembraneSource, Procedure, ProcedureOwner, ProcessStep, Sample, SampleShare,
                             Study, StudyNote, StudyOwner, StudyReference, StudySample)
 from backend.utils import _safe, procedure_folder, study_folder
 
 log = logging.getLogger("uvicorn.error")
 
 FILE_NAME = "sample.json"
-FORMAT = 13   # 2: adds visibility, previous_codes, and status / proposed_by on entries; 3: devices; 4: sample_type "project" replaces "commercial" and "collaboration"; 5: planned on entries; 6: on_step_id / on_substrate / partial on steps; 7: a Deposition's base_pressure is in 10⁻⁶ Torr, not mTorr; 8: studies; 9: procedure on entries; 10: owner_team; 11: condition, condition_on, condition_note (missing / destroyed); 12: bulk_set (a piece of a bulk set), membranes_from on Add membranes steps; 13: bulk_set.storage (where its box is)
+FORMAT = 14   # 2: adds visibility, previous_codes, and status / proposed_by on entries; 3: devices; 4: sample_type "project" replaces "commercial" and "collaboration"; 5: planned on entries; 6: on_step_id / on_substrate / partial on steps; 7: a Deposition's base_pressure is in 10⁻⁶ Torr, not mTorr; 8: studies; 9: procedure on entries; 10: owner_team; 11: condition, condition_on, condition_note (missing / destroyed); 12: bulk_set (a piece of a bulk set), membranes_from on Add membranes steps; 13: bulk_set.storage (where its box is); 14: manifesto (the printed sheet it is filed with, and where that is kept)
 
 STUDY_FILE_NAME = "study.json"
 STUDY_FORMAT = 5   # 2: references have an id; a note can be about one; 3: status, and files on references;
@@ -73,6 +73,10 @@ def _note_changes(session, _context):
             _pending.update({("procedure", obj.id), ("procedure_title", obj.id)})
         elif isinstance(obj, BulkSet):
             _pending.add(("bulk_set", obj.id))
+        elif isinstance(obj, Manifesto):   # its title and storage are in its samples' files
+            _pending.add(("manifesto", obj.id))
+        elif isinstance(obj, StoragePlace):   # a renamed place: in the files of the samples kept there
+            _pending.add(("place", obj.id))
         else:
             _note_other(obj)
     for obj in session.deleted:
@@ -94,6 +98,8 @@ def _note_other(obj):
         _pending.add(("bulk_set", obj.bulk_set_id))
     elif isinstance(obj, MembraneSource):
         _pending.add(("step", obj.step_id))
+    elif isinstance(obj, ManifestoSample):
+        _pending.add(("sample", obj.sample_id))
     elif isinstance(obj, StudySample):
         _pending.update({("sample", obj.sample_id), ("study", obj.study_id)})
     elif isinstance(obj, (ProcessStep, Analysis, SampleShare, Device)):
@@ -141,7 +147,7 @@ def _entry(kind: str, entry, type_name: str, attachments: dict, membranes: dict 
 
 
 def _document(sample: Sample, parent: tuple | None, attachments: dict, studies: list[dict] = (),
-              membranes: dict | None = None) -> dict:
+              membranes: dict | None = None, manifesto: dict | None = None) -> dict:
     entries = [_entry("step", s, s.step_type.name, attachments, membranes) for s in sample.process_steps]
     entries += [_entry("analysis", a, a.analysis_type.name, attachments) for a in sample.analyses]
     entries.sort(key=lambda e: (e["position"] is None, e["position"] or 0, e["id"]))
@@ -176,6 +182,7 @@ def _document(sample: Sample, parent: tuple | None, attachments: dict, studies: 
             "code": sample.bulk_set.code, "piece": sample.bulk_piece_no, "in_box": sample.in_box,
             "storage": sample.bulk_set.storage},
         "studies": list(studies),   # the studies it is in (their notes and references aren't copied here)
+        "manifesto": manifesto,     # the printed manifesto it is filed with: {id, title, storage}
         "timeline": entries,
     }
 
@@ -237,8 +244,13 @@ async def documents(db, sample_ids: list[int] | None) -> list[tuple[Sample, dict
         for step_id, count, sid, code in rows:
             membranes.setdefault(step_id, []).append({"sample": code, "sample_id": sid, "count": count})
 
-    return [(sm, _document(sm, cuts.get(sm.cut_step_id), attachments, studies.get(sm.id, []), membranes))
-            for sm in samples]
+    manifestos = {sample_id: {"id": m.id, "title": m.title, "storage": m.storage} for sample_id, m in (
+        await db.execute(select(ManifestoSample.sample_id, Manifesto)
+                         .join(Manifesto, Manifesto.id == ManifestoSample.manifesto_id)
+                         .where(ManifestoSample.sample_id.in_([sm.id for sm in samples]))))}
+
+    return [(sm, _document(sm, cuts.get(sm.cut_step_id), attachments, studies.get(sm.id, []), membranes,
+                           manifestos.get(sm.id))) for sm in samples]
 
 
 async def _write_samples(db, sample_ids: list[int] | None) -> int:
@@ -417,6 +429,13 @@ async def write_pending() -> None:
             if wanted:
                 ids |= set((await db.execute(select(StudySample.sample_id)
                                              .where(StudySample.study_id.in_(wanted)))).scalars())
+            wanted_places = [i for k, i in changed if k == "place"]
+            wanted = [i for k, i in changed if k == "manifesto"]
+            if wanted_places:
+                wanted += list((await db.execute(select(Manifesto.id).where(Manifesto.place_id.in_(wanted_places)))).scalars())
+            if wanted:
+                ids |= set((await db.execute(select(ManifestoSample.sample_id)
+                                             .where(ManifestoSample.manifesto_id.in_(wanted)))).scalars())
             wanted = [i for k, i in changed if k == "procedure_title"]
             if wanted:
                 for model in (ProcessStep, Analysis):

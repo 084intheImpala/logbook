@@ -1,0 +1,33 @@
+{#- Where samples are kept: a place from the list (Catalogue → Manifestos, Places), then optionally a box / drawer in
+    it. `places` from manifestos.places (each place followed by its boxes), `place` the one chosen (a place or a box).
+    The second list shows only the boxes of the place chosen in the first. -#}
+{% macro place_fields(places, place, form_id="", required=True) %}
+{% set top_id = place.parent_id or place.id if place else none %}
+<select name="place" class="place-top" {% if form_id %}form="{{ form_id }}"{% endif %} {{ "required" if required }}>
+  <option value="">{{ _("Choose a place…") }}</option>
+  {% for p in places if not p.parent_id %}<option value="{{ p.id }}" {{ "selected" if p.id == top_id }}>{{ p.name }}</option>{% endfor %}
+</select>
+<select name="sub_place" class="place-sub" {% if form_id %}form="{{ form_id }}"{% endif %}>
+  <option value="">{{ _("(no box or drawer)") }}</option>
+  {% for p in places if p.parent_id %}<option value="{{ p.id }}" data-parent="{{ p.parent_id }}" {{ "selected" if place and p.id == place.id }}>{{ p.name }}</option>{% endfor %}
+</select>
+<script>
+(function () {
+  const subs = document.querySelectorAll('select.place-sub'), tops = document.querySelectorAll('select.place-top');
+  const sub = subs[subs.length - 1], top = tops[tops.length - 1];
+  const sync = () => {
+    let any = false;
+    for (const o of sub.options) {
+      if (!o.dataset.parent) continue;
+      const mine = o.dataset.parent === top.value;
+      o.hidden = o.disabled = !mine; any = any || mine;
+      if (!mine && o.selected) sub.value = '';
+    }
+    sub.hidden = !any;
+    sub.dispatchEvent(new Event('change'));
+  };
+  top.addEventListener('change', sync);
+  sync();
+})();
+</script>
+{% endmacro %}
