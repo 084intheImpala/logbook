@@ -16,5 +16,6 @@ PT = {
     "Attach the same photos or files to several entries at once":
         "Juntar as mesmas fotografias ou ficheiros a várias entradas de uma vez",
     "Dark / light mode": "Modo escuro / claro",
+    "Menu": "Menu",
     "Samples assigned to you, waiting for your confirmation": "Amostras atribuídas a si, a aguardar a sua confirmação",
 }
