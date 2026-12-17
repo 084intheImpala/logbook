@@ -65,6 +65,9 @@ def test_a_box_is_listed_under_its_substrate(world):
     page = c.get("/substrates/").text
     row = page[page.index(f'id="boxes-{sub.id}"'):]
     assert the_code in row.split("</table>")[0]
+    # a kind's boxes start closed; the filter and Open all / Close all are above the table
+    assert f'id="boxes-{sub.id}" class="kind-boxes hidden"' in page
+    assert 'id="substrate-filter"' in page and 'id="substrate-stock"' in page and 'id="boxes-open-all"' in page
     assert f"/bulk-sets/new?substrate={sub.id}" in page
     assert the_code in c.get(f"/substrates/{sub.id}").text
     # the old list and its tab are gone: the boxes are on the Substrates tab

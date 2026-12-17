@@ -27,50 +27,110 @@
 
 <div id="boxes"></div>
 {% if substrates %}
-<div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-  <table class="w-full text-sm">
+{#- filter the kinds and their boxes as you type; a kind's boxes open and close (closed to begin with) #}
+<div id="substrate-tools" class="mb-3 flex flex-wrap items-center gap-3 text-sm">
+  <input id="substrate-filter" type="search" autocomplete="off" placeholder="{{ _("Filter: substrate, material, box code, place, team…") }}"
+         class="w-[26rem] max-w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
+  <label class="flex items-center gap-1.5 text-gray-600"><input id="substrate-stock" type="checkbox" class="rounded"> {{ _("Only boxes with pieces in them") }}</label>
+  <button type="button" id="boxes-open-all" class="text-blue-600 hover:underline">{{ _("Open all") }}</button>
+  <button type="button" id="boxes-close-all" class="text-blue-600 hover:underline">{{ _("Close all") }}</button>
+  <span id="substrate-none" class="hidden text-gray-500">{{ _("Nothing matches.") }}</span>
+</div>
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
+  <table class="w-full text-sm" id="substrate-table">
     <thead>
       <tr class="bg-gray-50 border-b border-gray-200">
         <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Name") }}</th>
         <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Material") }}</th>
-        <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Orientation") }}</th>
-        <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Thickness") }}</th>
-        <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Polishing") }}</th>
-        <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Size") }}</th>
-        <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Supplier") }}</th>
-        <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Batch no.") }}</th>
+        <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Details") }}</th>
         <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Specs") }}</th>
         <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Samples") }}</th>
         <th class="text-left px-4 py-2 font-semibold text-gray-600">{{ _("Boxes") }}</th>
       </tr>
     </thead>
-    <tbody class="divide-y divide-gray-100">
-      {% for sub in substrates %}
+    {% for sub in substrates %}
+    {%- set kind_boxes = boxes.get(sub.id, []) %}
+    {%- set details = [sub.orientation, ('%g µm'|format(sub.thickness_um)) if sub.thickness_um else none,
+                       polishing[sub.polishing] if sub.polishing in polishing else none, sub.size, sub.supplier,
+                       (_("batch") ~ " " ~ sub.batch_no) if sub.batch_no else none]|select|list %}
+    <tbody class="kind border-t border-gray-100" data-kind="{{ sub.id }}" data-text="{{ [sub.name, sub.material, details|join(' ')]|join(' ')|lower }}">
       <tr class="hover:bg-gray-50">
-        <td class="px-4 py-2"><a href="/substrates/{{ sub.id }}" class="font-semibold text-blue-600 hover:underline">{{ sub.name }}</a></td>
+        <td class="px-4 py-2 whitespace-nowrap">
+          {%- if kind_boxes %}<button type="button" class="kind-toggle kind-arrow mr-1 text-gray-400 hover:text-gray-700 w-4 inline-block" aria-expanded="false"
+                  aria-controls="boxes-{{ sub.id }}" title="{{ _("Show or hide its boxes") }}">▸</button>{% else %}<span class="mr-1 w-4 inline-block"></span>{% endif -%}
+          <a href="/substrates/{{ sub.id }}" class="font-semibold text-blue-600 hover:underline">{{ sub.name }}</a></td>
         <td class="px-4 py-2 text-gray-700">{{ sub.material }}</td>
-        <td class="px-4 py-2 text-gray-600">{{ sub.orientation or '—' }}</td>
-        <td class="px-4 py-2 text-gray-600">{% if sub.thickness_um %}{{ '%g'|format(sub.thickness_um) }} µm{% else %}—{% endif %}</td>
-        <td class="px-4 py-2 text-gray-600">{{ polishing[sub.polishing] if sub.polishing in polishing else '—' }}</td>
-        <td class="px-4 py-2 text-gray-600">{{ sub.size or '—' }}</td>
-        <td class="px-4 py-2 text-gray-600">{{ sub.supplier or '—' }}</td>
-        <td class="px-4 py-2 text-gray-600">{{ sub.batch_no or '—' }}</td>
+        <td class="px-4 py-2 text-gray-600 text-xs">{{ details|join(" · ") or "—" }}</td>
         <td class="px-4 py-2 text-gray-500 text-xs">{% if file_counts.get(sub.id) %}📎 {{ file_counts[sub.id] }}{% else %}—{% endif %}</td>
         <td class="px-4 py-2 text-gray-500 text-xs">{{ usage.get(sub.id, 0) }}</td>
         <td class="px-4 py-2 text-xs whitespace-nowrap">
-          {%- set kind_boxes = boxes.get(sub.id, []) %}
-          {%- if kind_boxes %}<span class="text-gray-700">{{ kind_boxes|length }}</span> · {% endif -%}
+          {%- if kind_boxes %}<button type="button" class="kind-toggle text-gray-700 hover:underline" aria-controls="boxes-{{ sub.id }}">
+            {{- _("{n} boxes", n=kind_boxes|length) if kind_boxes|length != 1 else _("1 box") }}
+            <span class="text-gray-400">· {% set k = kind_pieces.get(sub.id, 0) %}{{ _("1 piece in them") if k == 1 else _("{n} pieces in them", n=k) }}</span></button> · {% endif -%}
           <a href="/bulk-sets/new?substrate={{ sub.id }}" class="text-blue-600 hover:underline">+ {{ _("Add box") }}</a></td>
       </tr>
-      {% if boxes.get(sub.id) %}
-      <tr id="boxes-{{ sub.id }}" class="bg-gray-50/50">
-        <td colspan="11" class="px-4 pb-3 pt-0 pl-10">{{ boxes_table(boxes[sub.id], in_box, out) }}</td>
+      {% if kind_boxes %}
+      <tr id="boxes-{{ sub.id }}" class="kind-boxes hidden">
+        <td colspan="6" class="px-4 pb-3 pt-1 pl-10"><div class="bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">{{ boxes_table(kind_boxes, in_box, out) }}</div></td>
       </tr>
       {% endif %}
-      {% endfor %}
     </tbody>
+    {% endfor %}
   </table>
 </div>
+<script>
+(() => {
+  const filter = document.getElementById('substrate-filter'), stock = document.getElementById('substrate-stock');
+  const kinds = [...document.querySelectorAll('#substrate-table tbody.kind')];
+  const open = new Set();   // kinds opened by hand (kept while filtering)
+  function show(kind, opened) {
+    const boxes = kind.querySelector('.kind-boxes');
+    if (!boxes) return;
+    boxes.classList.toggle('hidden', !opened);
+    kind.querySelectorAll('.kind-toggle').forEach(b => b.setAttribute('aria-expanded', opened));
+    const arrow = kind.querySelector('.kind-arrow');
+    if (arrow) arrow.textContent = opened ? '▾' : '▸';
+  }
+  function apply() {
+    const words = filter.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    // every word is found; a one-letter word only as a word of its own ("box e" is Box E, not every "e")
+    const tests = words.map(w => w.length > 1 ? (t => t.includes(w))
+      : (re => (t => re.test(t)))(new RegExp('(^|[^\\p{L}\\p{N}])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^\\p{L}\\p{N}])', 'u')));
+    const matches = text => tests.every(test => test(text));
+    let any = false;
+    for (const kind of kinds) {
+      const kindHit = matches(kind.dataset.text);
+      let boxHits = 0;
+      kind.querySelectorAll('tr.box-row').forEach(row => {
+        const ok = (kindHit || matches(row.dataset.text)) && (!stock.checked || +row.dataset.inBox > 0);
+        row.classList.toggle('hidden', !ok);
+        if (ok) boxHits++;
+      });
+      const visible = (kindHit && (!stock.checked || boxHits > 0)) || boxHits > 0;
+      kind.classList.toggle('hidden', !visible);
+      any = any || visible;
+      // a box found by the filter shows its kind opened; otherwise as opened by hand
+      show(kind, open.has(kind.dataset.kind) || (words.length > 0 && !kindHit && boxHits > 0));
+    }
+    document.querySelectorAll('#boxes-unsorted tr.box-row').forEach(row => {
+      row.classList.toggle('hidden', !(matches(row.dataset.text) && (!stock.checked || +row.dataset.inBox > 0)));
+    });
+    document.getElementById('substrate-none').classList.toggle('hidden', any);
+  }
+  document.querySelectorAll('.kind-toggle').forEach(b => b.addEventListener('click', () => {
+    const kind = b.closest('tbody.kind'), id = kind.dataset.kind;
+    open.has(id) ? open.delete(id) : open.add(id);
+    show(kind, open.has(id));
+  }));
+  document.getElementById('boxes-open-all').addEventListener('click', () => { kinds.forEach(k => open.add(k.dataset.kind)); apply(); });
+  document.getElementById('boxes-close-all').addEventListener('click', () => { open.clear(); apply(); });
+  filter.addEventListener('input', apply);
+  stock.addEventListener('change', apply);
+  // opened from a link to one kind's boxes (#boxes-12)
+  const m = location.hash.match(/^#boxes-(\d+)$/);
+  if (m) { open.add(m[1]); apply(); document.getElementById('boxes-' + m[1])?.scrollIntoView({block: 'center'}); }
+})();
+</script>
 {% endif %}
 {% if boxes.get(none) %}
 <section id="boxes-unsorted" class="mt-6 bg-white rounded-xl shadow-sm border border-gray-200 p-4">
