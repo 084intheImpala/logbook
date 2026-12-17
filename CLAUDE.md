@@ -188,6 +188,9 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
 - **Sidebar** (`base.html`): grouped by topic, Samples / Lab / Manage (admins, coordinators), then Approvals and Suggestions at the bottom; "Catalogue" is one
   item for the reference lists (Substrates with their boxes, Manifestos, Partners), a tab each (`_catalogue_tabs.html` + `CATALOGUE_PATHS`); New Sample,
   Import and Add files are buttons on the Samples page, not tabs (`tests/test_sidebar.py`).
+  Below `md` (768 px) it's a drawer (`body.sidebar-open`) opened from a top bar's menu button (`#sidebar-open`); `main` is `md:ml-56`.
+  Phone rules for every page are in `base.html`'s media queries (flex rows wrap, 3+/fixed-width grids → 2 columns, `main table`
+  wrapped in `.table-scroll` by a script, also after HTMX swaps): check new pages at 390 px rather than adding per-page fixes.
 - **Tabs** (`_tabs.html` macro `tabs(items, heading, extra)`): pages that are one of several share a tab strip.
   Configurations (`admin/_tabs.html`): Users & teams `/admin/`, Step & analysis types `/admin/types` (type edits
   redirect there, `admin.TYPES`), Dropdown lists, Equipment, API keys; the full CSV export at its end.

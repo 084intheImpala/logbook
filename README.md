@@ -1776,7 +1776,12 @@ the shared reference lists, Substrates and Partners, a tab each), **Lab**
 **Manage** (My team for coordinators, Activity log, Configurations for
 admins). At the bottom, what is personal: **Approvals** (everything waiting
 for you, with a badge) and **Suggestions** (for admins, the Inbox). New
-Sample, Import and Add files are buttons at the top of the Samples page.
+Sample, Import and Add files are buttons at the top of the Samples page. On a
+phone (narrower than 768 px) the sidebar is hidden behind the **☰** button
+in a bar at the top; it slides in over the page, and a link, a tap beside it
+or Escape closes it. Every page works on a phone too: rows of buttons wrap
+under their heading, wide form grids drop to two columns, and tables and the
+calendar's week scroll sideways inside their card.
 
 The **Samples** page has three lists, each within the next. It opens on
 **My samples**: the ones you own yourself (`auth.is_mine`). **Shared with

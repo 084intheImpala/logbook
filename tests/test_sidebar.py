@@ -54,3 +54,22 @@ def test_admins_get_inbox_and_their_own_suggestions_as_tabs(world):
         assert f'<a href="{path}" aria-current="page"' in main
     plain = world.client(world.user("nav-sugg-plain")).get("/suggestions").text.split("<main", 1)[1]
     assert 'href="/admin/suggestions"' not in plain                  # no tabs for the others
+
+
+def test_on_a_phone_the_sidebar_is_a_drawer_opened_from_a_top_bar(world):
+    page = world.client(world.user("nav-phone")).get("/samples/").text
+    assert 'id="sidebar-open"' in page and 'aria-controls="sidebar"' in page and 'id="sidebar"' in page
+    assert 'class="topbar md:hidden' in page                 # the top bar only below md
+    assert 'md:ml-56' in page and 'class="ml-56' not in page  # no sidebar margin on a phone
+
+
+def test_the_login_page_has_the_menu_button_too(world):
+    assert 'id="sidebar-open"' in world.client(None).get("/login").text
+
+
+def test_on_a_phone_pages_wrap_and_tables_scroll(world):
+    page = world.client(world.user("nav-phone-pages")).get("/procedures/").text
+    styles = page.split("@media (max-width: 767px)")[1]
+    assert "main .flex:not(.flex-nowrap) { flex-wrap: wrap; }" in styles    # headings and their buttons wrap
+    assert "main .table-scroll { overflow-x: auto;" in styles               # tables scroll in their card
+    assert "box.className = 'table-scroll'" in page and "htmx:afterSettle" in page

@@ -89,6 +89,33 @@
       width: 3px; border-radius: 0 3px 3px 0; background: linear-gradient(180deg, #22d3ee, #818cf8, #e879f9); }
     .sidebar .nav-items > a.bg-gray-800 svg { color: #a5b4fc; }
     .sidebar .nav-items > a:hover { background: rgba(255,255,255,.06); }
+    /* The sidebar scrolls on its own when it's taller than the window. On a phone it's
+       a drawer, opened from the top bar's menu button (sidebar-open on <body>). */
+    .sidebar { height: 100vh; height: 100dvh; overflow-y: auto; }
+    .topbar { background: linear-gradient(90deg, #0f172a, #1e1b4b); }
+    @media (max-width: 767px) {
+      .sidebar { transform: translateX(-100%); transition: transform .2s ease; }
+      body.sidebar-open .sidebar { transform: none; box-shadow: 0 0 40px rgba(0,0,0,.5); }
+      body.sidebar-open { overflow: hidden; }
+      body.sidebar-open #sidebar-backdrop { display: block; }
+      /* Page content on a phone, for every page at once: rows (a heading beside its buttons,
+         a card's title beside its links) wrap instead of running off the screen; form fields
+         never get wider than it; tables scroll sideways in their card (wrapped by the
+         script at the end of the page) with headers and IDs on one line. */
+      main .flex:not(.flex-nowrap) { flex-wrap: wrap; }
+      main .flex.justify-between { row-gap: .75rem; }
+      main .shrink-0 { flex-shrink: 1; }
+      main input, main select, main textarea { max-width: 100%; }
+      main [class*="w-[2"], main [class*="w-[3"] { max-width: 100%; }
+      main .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+      main .table-scroll th, main .table-scroll td.font-mono, main .table-scroll td .font-mono { white-space: nowrap; }
+    }
+    @media (max-width: 639px) {
+      /* Form grids of three or more columns, or of fixed widths, become two columns on a phone */
+      main .grid-cols-3, main .grid-cols-4, main .grid-cols-5, main .grid-cols-6,
+      main [class*="grid-cols-["][class*="rem"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      main .grid > [class*="col-span-"] { grid-column: 1 / -1; }
+    }
     main h1.text-2xl { letter-spacing: -.015em; }
     main h1.text-2xl:not(.text-center)::after { content: ""; display: block; width: 2.5rem; height: 3px; margin-top: .4rem;
       border-radius: 3px; background: var(--film); }
@@ -180,9 +207,20 @@
 </head>
 <body class="bg-gray-50 text-gray-900 min-h-screen">
 
+  <!-- Top bar on a phone: the menu button opens the sidebar as a drawer -->
+  <header class="topbar md:hidden sticky top-0 z-20 flex items-center gap-3 px-4 py-3 text-gray-100">
+    <button type="button" id="sidebar-open" class="p-1 -ml-1 rounded-md hover:bg-white/10"
+            aria-controls="sidebar" aria-expanded="false" aria-label="{{ _('Menu') }}" title="{{ _('Menu') }}">
+      <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <span class="text-base font-semibold tracking-tight">CTN Logbook</span>
+  </header>
+  <div id="sidebar-backdrop" class="hidden md:hidden fixed inset-0 z-20 bg-black/50"></div>
+
   <!-- Sidebar -->
   <div class="flex">
-    <nav class="sidebar w-56 min-h-screen bg-gray-900 text-gray-100 flex flex-col fixed top-0 left-0 z-10">
+    <nav id="sidebar" class="sidebar w-56 bg-gray-900 text-gray-100 flex flex-col fixed top-0 left-0 z-30">
       <div class="px-5 py-5 border-b border-white/10">
         <div class="flex items-center gap-2.5">
           {# A film stack on an interference-coloured tile #}
@@ -324,6 +362,16 @@
     </nav>
 
     <script>
+      // Phone: open/close the sidebar drawer; a link, the backdrop or Escape closes it.
+      (function () {
+        const body = document.body, btn = document.getElementById('sidebar-open');
+        const set = open => { body.classList.toggle('sidebar-open', open); btn.setAttribute('aria-expanded', open); };
+        btn.addEventListener('click', () => set(!body.classList.contains('sidebar-open')));
+        document.getElementById('sidebar-backdrop').addEventListener('click', () => set(false));
+        document.getElementById('sidebar').addEventListener('click', e => { if (e.target.closest('a')) set(false); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') set(false); });
+      })();
+
       // "Today" next to a date field: today's date by this computer's clock
       // (not UTC, so it's right just after midnight too).
       document.addEventListener('click', e => {
@@ -351,8 +399,24 @@
       });
     </script>
 
+    <script>
+      // Phone: a table wider than the screen scrolls sideways inside its card (.table-scroll
+      // in the styles above) instead of squeezing its columns or being cut off.
+      (function () {
+        const wrap = root => (root.querySelectorAll ? root : document).querySelectorAll('main table').forEach(t => {
+          if (t.parentElement.classList.contains('table-scroll')) return;
+          const box = document.createElement('div');
+          box.className = 'table-scroll';
+          t.parentNode.insertBefore(box, t);
+          box.appendChild(t);
+        });
+        document.addEventListener('DOMContentLoaded', () => wrap(document));
+        document.addEventListener('htmx:afterSettle', e => wrap(e.target));
+      })();
+    </script>
+
     <!-- Main content -->
-    <main class="ml-56 flex-1 min-w-0 p-8">
+    <main class="md:ml-56 flex-1 min-w-0 p-4 md:p-8">
       {% block content %}{% endblock %}
     </main>
   </div>
