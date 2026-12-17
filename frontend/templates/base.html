@@ -4,6 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Thin Film Logbook{% endblock %}</title>
+  {# Installable from the browser ("Add to home screen"): name and icons in the manifest, for phones on the VPN #}
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Logbook">
   <script>
     // Dark mode: the sidebar toggle's choice, else the system setting. Set
     // before the page renders so it doesn't flash light first.

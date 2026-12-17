@@ -116,6 +116,36 @@ FastAPI's automatic `/docs`, `/redoc` and `/openapi.json`, which would list ever
 route, are turned off (`backend/main.py`); the API is described under
 [The API](#the-api) instead. Postgres is published on `127.0.0.1` only.
 
+### On a phone: VPN and a home-screen icon
+
+While the logbook runs on the lab PC it is only reachable from the lab
+network. From a phone (or a laptop at home), connect first with the
+institution's own VPN client and your own Técnico/CTN login, then open the
+logbook's address. There is no app to install and no shared VPN account:
+whoever is on the VPN with their own login can reach the page, and the
+logbook's own login does the rest. Collaborators without a VPN account need
+the logbook on a server reachable from the internet (above).
+
+The logbook can be added to the home screen like an app:
+
+- **Android (Chrome)**: menu ⋮ → *Add to home screen*.
+- **iPhone/iPad (Safari)**: Share → *Add to Home Screen*.
+
+It gets the name *Logbook* and the logbook's icon. On iOS it opens full
+screen, without the browser's bars. Chrome on Android opens it full screen
+only over HTTPS: on the lab PC's plain `http://` address the icon is a
+shortcut that opens a browser tab. Once the logbook is served over HTTPS it
+installs as an app, with no change to the logbook.
+
+How (`frontend/static/manifest.webmanifest`, linked from `base.html`'s head
+with the icons in `frontend/static/icons/`): the manifest gives the name,
+`start_url` `/`, `display: standalone` and the icons (an SVG, 192 and 512 px
+PNGs, a maskable 512 px one and Apple's 180 px `apple-touch-icon`, all the
+sidebar's film-stack mark, the PNGs rendered from it with `rsvg-convert`).
+They are static files, so they load without a login, as browsers fetch the
+manifest without the session cookie. There is no service worker: nothing
+works offline, since the data lives on the server.
+
 ---
 
 ## Windows 10 (WSL2 in NAT mode)
@@ -288,8 +318,12 @@ The **Substrates** tab of the **Catalogue** lists the **kinds** of substrate sam
 spec files (PDF or photos). Anyone can add one; whoever added it and admins can edit it. A substrate used by any
 sample, or with boxes, can't be deleted.
 
-Under each kind are its **boxes** (a table of them on the list, and on the kind's page; **+ Add box** on each kind):
-the pieces of that substrate the lab has, how many are left in each box and who took the others. A box (a "bulk
+Under each kind are its **boxes** (on the list, closed to begin with: ▸ or "*n* boxes · *m* pieces in them" opens a
+kind's, **Open all** / **Close all** do every kind; on the kind's page; **+ Add box** on each kind). The **filter** above
+the list keeps the kinds and boxes whose name, material, code, orientation, size, place, team, supplier or batch
+has every word typed (a one-letter word only as a word of its own: "box e" is *Box E*), opening the kinds whose
+boxes it found; **Only boxes with pieces in them** hides the empty ones. The boxes say which
+pieces of that substrate the lab has, how many are left in each box and who took the others. A box (a "bulk
 set" in the code, `models.BulkSet`, pages at `/bulk-sets/{id}`; the old `/bulk-sets/` list redirects to the
 Substrates tab) is e.g. a set of LiNbO₃ crystals cut into 40 pieces, a sealed bag of MgO substrates, or a box of
 wafers. Each box has the **substrate** of the library it holds, a **code**, typed as written on the box (e.g.
