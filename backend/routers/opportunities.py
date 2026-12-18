@@ -57,6 +57,9 @@ async def _get(db: AsyncSession, opportunity_id: int) -> Opportunity:
 
 # ── The list ──────────────────────────────────────────────────────────────────
 
+SHOWS = ("new", "starred", "all")   # the list's views: not read yet (the default), starred, everything
+
+
 @router.get("/", response_class=HTMLResponse)
 async def opportunity_list(request: Request, db: AsyncSession = Depends(get_db),
                            current_user: User = Depends(require_login)):
@@ -65,11 +68,29 @@ async def opportunity_list(request: Request, db: AsyncSession = Depends(get_db),
     tag = (request.query_params.get("tag") or "").strip()
     audience = request.query_params.get("audience") or ""
     field = request.query_params.get("field") or ""
+    show = request.query_params.get("show") or "new"
+    if show not in SHOWS:
+        show = "new"
     today = date.today()
     published = (await db.execute(select(Opportunity).where(Opportunity.status == "published"))).scalars().all()
     tags = sorted({x for o in published for x in o.tag_list}, key=str.lower)
+    marks = await opps.marks_for(db, current_user)
+    # Recommended to the user: pinned at the top (one card each, with everyone who sent it), not repeated below
+    pinned: dict[int, list] = {}
+    for r in await opps.recommended_to(db, current_user):
+        pinned.setdefault(r.opportunity_id, []).append(r)
+
+    def read(o: Opportunity) -> bool:
+        return bool(marks.get(o.id) and marks[o.id].read_at)
+
+    def starred(o: Opportunity) -> bool:
+        return bool(marks.get(o.id) and marks[o.id].starred)
 
     def shown(o: Opportunity) -> bool:
+        if o.id in pinned:
+            return False
+        if show == "new" and read(o) or show == "starred" and not starred(o):
+            return False
         if kind and o.kind != kind:
             return False
         if tag and tag.lower() not in (x.lower() for x in o.tag_list):
@@ -83,19 +104,124 @@ async def opportunity_list(request: Request, db: AsyncSession = Depends(get_db),
             return all(word in text for word in q.lower().split())
         return True
     found = sorted((o for o in published if shown(o)), key=opps.order_key)
+    open_ones = [o for o in found if not opps.is_closed(o, today)]
     mine_waiting = (await db.execute(select(Opportunity).where(
         Opportunity.added_by_id == current_user.id, Opportunity.status == "pending")
         .order_by(Opportunity.id.desc()))).scalars().all()
+    people, teams = await opps.recommendable(db, current_user)
+    by_id = {o.id: o for o in published}
+    query = str(request.url.query)
     return templates.TemplateResponse("opportunities/list.html", {
         "request": request, "current_user": current_user, "today": today, "soon_days": opps.SOON_DAYS,
-        "open": [o for o in found if not opps.is_closed(o, today)],
-        "past": [o for o in found if opps.is_closed(o, today)][::-1],
+        "open": open_ones,
+        "past": [] if show == "new" else [o for o in found if opps.is_closed(o, today)][::-1],
+        "pinned": [(by_id[i], recs) for i, recs in pinned.items() if i in by_id],
+        "show": show, "read": read, "starred": starred,
+        "counts": {"new": sum(1 for o in published if not read(o) and not opps.is_closed(o, today)),
+                   "starred": sum(1 for o in published if starred(o))},
+        "back": "/opportunities/" + (f"?{query}" if query else ""),
+        "people": people, "teams": teams,
         "mine_waiting": mine_waiting, "kinds": OPPORTUNITY_KINDS, "tags": tags,
         "audiences": OPPORTUNITY_AUDIENCES, "fields": OPPORTUNITY_FIELDS,
         "q": q, "kind": kind, "tag": tag, "audience": audience, "field": field,
         "filtered": bool(q or kind or tag or audience or field),
         "can_edit": lambda o: can_edit(current_user, o), **_flash(request),
     })
+
+
+def _list_back(form, anchor: str = "") -> RedirectResponse:
+    """Back to the list as it was (`back`: its address, filters and view included), at `anchor`."""
+    back = str(form.get("back") or "")
+    if not back.startswith("/opportunities/") or "\\" in back:
+        back = "/opportunities/"
+    return RedirectResponse(back.split("#")[0] + anchor, status_code=303)
+
+
+async def _published(db: AsyncSession, opportunity_id: int) -> Opportunity:
+    o = await _get(db, opportunity_id)
+    if o.status != "published":
+        raise HTTPException(status_code=404)
+    return o
+
+
+@router.post("/read")
+async def mark_read(request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
+    """"Mark these as read" at the bottom of New: exactly the ids that were shown (`ids`), so one
+    published in the meantime stays new."""
+    form = await request.form()
+    ids = [int(x) for x in form.getlist("ids") if str(x).isdigit()]
+    n = await opps.set_read(db, current_user, ids)
+    await db.commit()
+    request.session["flash"] = t(request, "{n} marked as read.", n=n)
+    return _list_back(form)
+
+
+@router.post("/{opportunity_id}/read")
+async def mark_one(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
+                   current_user: User = Depends(require_login)):
+    """One card's ✓: `read=1` marks it read, `read=0` unread again."""
+    form = await request.form()
+    o = await _published(db, opportunity_id)
+    await opps.set_read(db, current_user, [o.id], read=form.get("read") != "0")
+    await db.commit()
+    return _list_back(form, f"#o{o.id}")
+
+
+@router.post("/{opportunity_id}/star")
+async def star(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
+               current_user: User = Depends(require_login)):
+    """Star it, or take the star off (`starred=1|0`; not sent: the other way round)."""
+    form = await request.form()
+    o = await _published(db, opportunity_id)
+    given = form.get("starred")
+    await opps.set_star(db, current_user, o.id, None if given is None else given == "1")
+    await db.commit()
+    return _list_back(form, f"#o{o.id}")
+
+
+@router.post("/{opportunity_id}/seen")
+async def got_it(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
+                 current_user: User = Depends(require_login)):
+    """"Got it" on one recommended to the user: no longer pinned, and read."""
+    form = await request.form()
+    o = await _published(db, opportunity_id)
+    await opps.seen(db, current_user, o.id)
+    await opps.set_read(db, current_user, [o.id])
+    await db.commit()
+    return _list_back(form)
+
+
+async def send_recommendations(sender: User, o: Opportunity, people: list[User], note: str | None) -> None:
+    """E-mail each recipient who has an address (shared with the API)."""
+    if not settings.SMTP_PASSWORD:
+        return
+    from backend.email_utils import send_opportunity_recommendation_email
+    for u in people:
+        if u.email:
+            try:
+                await send_opportunity_recommendation_email(u.email, sender.display_name, o, note)
+            except Exception as exc:
+                opps.log.warning("Could not e-mail a recommendation to %s: %s", u.username, exc)
+
+
+@router.post("/{opportunity_id}/recommend")
+async def recommend(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
+                    current_user: User = Depends(require_login)):
+    """Recommend it to people (`users`) and teams (`teams`), with a `note`: pinned on their list and e-mailed."""
+    form = await request.form()
+    o = await _published(db, opportunity_id)
+    users = [x for x in form.getlist("users") if str(x).isdigit()]
+    teams = [x for x in form.getlist("teams") if str(x).isdigit()]
+    note = str(form.get("note") or "")
+    if not users and not teams:
+        request.session["flash_error"] = t(request, "Choose someone or a team to recommend it to.")
+        return _list_back(form, f"#o{o.id}")
+    got = await opps.recommend(db, current_user, o, users, teams, note)
+    await db.commit()
+    await send_recommendations(current_user, o, got, note.strip() or None)
+    request.session["flash"] = (t(request, "Recommended to: {names}.", names=", ".join(u.display_name for u in got)) if got else
+                                t(request, "Nobody new to recommend it to: they already have it waiting, or don't use Opportunities."))
+    return _list_back(form, f"#o{o.id}")
 
 
 def _digest_back(form) -> str:

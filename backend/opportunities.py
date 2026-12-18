@@ -6,6 +6,10 @@ newsletters in the logbook's mailbox (inbox.py), or from people adding them.
 All wait as `pending` until an admin publishes them (an admin's own go
 straight up). Users who ask for it get a weekly e-mail of what was published.
 
+Each person marks what they have read (their New list is what they haven't) and stars what
+interests them; anyone can recommend one to people or a team (pinned on the recipients' list,
+e-mailed, and featured in their next weekly e-mail with their starred ones that close soon).
+
 `loop` runs for as long as the app does: every hour it reads the mailbox and
 checks the sources not checked for SOURCE_EVERY; on Monday mornings it sends
 the digest of what was published since the last one.
@@ -16,13 +20,14 @@ import re
 import urllib.parse
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend import inbox, opportunities_fetch
 from backend.config import settings
 from backend.database import AsyncSessionLocal
-from backend.models import Opportunity, OpportunitySource, User
+from backend.models import (Opportunity, OpportunityMark, OpportunityRecommendation, OpportunitySource, Team,
+                            TeamMember, User)
 
 log = logging.getLogger("uvicorn.error")
 
@@ -178,6 +183,147 @@ def order_key(o: Opportunity):
     return (o.deadline is None, o.deadline or date.max, o.starts_on or date.max, -(o.id or 0))
 
 
+# ── Read, starred, recommended (each person's own) ───────────────────────────
+
+def open_clause(today: date):
+    """SQL for "not closed" (`is_closed`): deadline still to come; or, with none, not over."""
+    end = func.coalesce(Opportunity.ends_on, Opportunity.starts_on)
+    return or_(Opportunity.deadline >= today, and_(Opportunity.deadline.is_(None), or_(end.is_(None), end >= today)))
+
+
+async def marks_for(db: AsyncSession, user: User, ids=None) -> dict[int, OpportunityMark]:
+    """The user's marks by opportunity id (only those in `ids`, if given)."""
+    query = select(OpportunityMark).where(OpportunityMark.user_id == user.id)
+    if ids is not None:
+        ids = list(ids)
+        if not ids:
+            return {}
+        query = query.where(OpportunityMark.opportunity_id.in_(ids))
+    return {m.opportunity_id: m for m in (await db.execute(query)).scalars()}
+
+
+async def _mark(db: AsyncSession, user: User, opportunity_id: int, marks: dict) -> OpportunityMark:
+    mark = marks.get(opportunity_id)
+    if mark is None:
+        mark = marks[opportunity_id] = OpportunityMark(user_id=user.id, opportunity_id=opportunity_id, starred=False)
+        db.add(mark)
+    return mark
+
+
+async def published_ids(db: AsyncSession, ids) -> list[int]:
+    """Those of `ids` that are published (only those can be marked or recommended)."""
+    ids = {int(i) for i in ids}
+    if not ids:
+        return []
+    return list((await db.execute(select(Opportunity.id).where(
+        Opportunity.id.in_(ids), Opportunity.status == "published"))).scalars())
+
+
+async def set_read(db: AsyncSession, user: User, ids, read: bool = True) -> int:
+    """Mark these published opportunities read (or unread again); how many. The caller commits."""
+    ids = await published_ids(db, ids)
+    marks = await marks_for(db, user, ids)
+    now = datetime.now()
+    for i in ids:
+        mark = await _mark(db, user, i, marks)
+        mark.read_at = (mark.read_at or now) if read else None
+    return len(ids)
+
+
+async def set_star(db: AsyncSession, user: User, opportunity_id: int, starred: bool | None = None) -> bool:
+    """Star it (or not; None: the other way round from now); whether it is starred. The caller commits."""
+    marks = await marks_for(db, user, [opportunity_id])
+    mark = await _mark(db, user, opportunity_id, marks)
+    mark.starred = (not mark.starred) if starred is None else starred
+    return mark.starred
+
+
+async def unread_count(db: AsyncSession, user: User, today: date | None = None) -> int:
+    """Published, open opportunities the user hasn't read (closed ones never count)."""
+    today = today or date.today()
+    read = select(OpportunityMark.opportunity_id).where(
+        OpportunityMark.user_id == user.id, OpportunityMark.read_at.is_not(None))
+    return (await db.execute(select(func.count()).select_from(Opportunity).where(
+        Opportunity.status == "published", open_clause(today), Opportunity.id.not_in(read)))).scalar() or 0
+
+
+async def badge_count(db: AsyncSession, user: User, today: date | None = None) -> int:
+    """The sidebar's count: unread open ones, plus those recommended to the user they have already read."""
+    today = today or date.today()
+    read = select(OpportunityMark.opportunity_id).where(
+        OpportunityMark.user_id == user.id, OpportunityMark.read_at.is_not(None))
+    recommended = select(OpportunityRecommendation.opportunity_id).where(
+        OpportunityRecommendation.to_user_id == user.id, OpportunityRecommendation.seen_at.is_(None))
+    return (await db.execute(select(func.count()).select_from(Opportunity).where(
+        Opportunity.status == "published",
+        or_(and_(open_clause(today), Opportunity.id.not_in(read)), Opportunity.id.in_(recommended))))).scalar() or 0
+
+
+async def recommended_to(db: AsyncSession, user: User) -> list[OpportunityRecommendation]:
+    """What was recommended to the user and they haven't said "Got it" to, newest first (published only)."""
+    return list((await db.execute(
+        select(OpportunityRecommendation).join(Opportunity, Opportunity.id == OpportunityRecommendation.opportunity_id)
+        .where(OpportunityRecommendation.to_user_id == user.id, OpportunityRecommendation.seen_at.is_(None),
+               Opportunity.status == "published")
+        .order_by(OpportunityRecommendation.id.desc()))).scalars())
+
+
+async def recommendable(db: AsyncSession, sender: User) -> tuple[list[User], list[Team]]:
+    """Who the sender can recommend to: everyone else who uses Opportunities; and the teams."""
+    people = [u for u in (await db.execute(select(User).order_by(User.name, User.username))).scalars()
+              if u.id != sender.id and u.has_area("opportunities")]
+    teams = list((await db.execute(select(Team).order_by(Team.name))).scalars())
+    return people, teams
+
+
+async def recommend(db: AsyncSession, sender: User, o: Opportunity, user_ids=(), team_ids=(),
+                    note: str | None = None) -> list[User]:
+    """Recommend `o` to these people and the members of these teams who use Opportunities, but not to the
+    sender, nor to someone it is already waiting for. Returns who gets it (to e-mail). The caller commits."""
+    note = (note or "").strip()[:2000] or None
+    chosen: dict[int, int | None] = {int(i): None for i in user_ids}   # user id → the team it came through
+    for team_id in team_ids:
+        for (member_id,) in (await db.execute(select(TeamMember.user_id).where(TeamMember.team_id == int(team_id)))).all():
+            chosen.setdefault(member_id, int(team_id))
+    chosen.pop(sender.id, None)
+    if not chosen:
+        return []
+    waiting = set((await db.execute(select(OpportunityRecommendation.to_user_id).where(
+        OpportunityRecommendation.opportunity_id == o.id, OpportunityRecommendation.seen_at.is_(None)))).scalars())
+    people = (await db.execute(select(User).where(User.id.in_(list(chosen))))).scalars().all()
+    got = [u for u in people if u.id not in waiting and u.has_area("opportunities")]
+    for u in got:
+        db.add(OpportunityRecommendation(opportunity_id=o.id, from_user_id=sender.id, to_user_id=u.id,
+                                         team_id=chosen[u.id], note=note))
+    return got
+
+
+async def seen(db: AsyncSession, user: User, opportunity_id: int) -> int:
+    """The user said "Got it": the recommendations of it to them stop being pinned. The caller commits."""
+    recs = (await db.execute(select(OpportunityRecommendation).where(
+        OpportunityRecommendation.to_user_id == user.id, OpportunityRecommendation.opportunity_id == opportunity_id,
+        OpportunityRecommendation.seen_at.is_(None)))).scalars().all()
+    for r in recs:
+        r.seen_at = datetime.now()
+    return len(recs)
+
+
+async def featured(db: AsyncSession, reader: User, today: date) -> tuple[list[OpportunityRecommendation], list[Opportunity]]:
+    """For the reader's weekly e-mail: recommendations to them not yet in one (open ones), and their
+    starred opportunities whose deadline is in the next SOON_DAYS."""
+    recs = [r for r in (await db.execute(
+        select(OpportunityRecommendation).join(Opportunity, Opportunity.id == OpportunityRecommendation.opportunity_id)
+        .where(OpportunityRecommendation.to_user_id == reader.id, OpportunityRecommendation.in_digest_at.is_(None),
+               Opportunity.status == "published", open_clause(today))
+        .order_by(OpportunityRecommendation.id))).scalars()]
+    starred = (await db.execute(
+        select(Opportunity).join(OpportunityMark, OpportunityMark.opportunity_id == Opportunity.id)
+        .where(OpportunityMark.user_id == reader.id, OpportunityMark.starred.is_(True),
+               Opportunity.status == "published", Opportunity.deadline >= today,
+               Opportunity.deadline <= today + timedelta(days=SOON_DAYS)))).scalars().all()
+    return recs, sorted(starred, key=order_key)
+
+
 # ── Weekly e-mail ─────────────────────────────────────────────────────────────
 
 async def digest_contents(db: AsyncSession, today: date) -> tuple[list[Opportunity], list[Opportunity]]:
@@ -209,15 +355,34 @@ def _line(o: Opportunity, deadline_word: str) -> str:
     return " — ".join(bits)
 
 
-def digest_text(new: list[Opportunity], soon: list[Opportunity], chosen: bool = False) -> str:
-    """`chosen`: the reader picked fields or audiences (said at the end, with where to change it)."""
+def digest_text(new: list[Opportunity], soon: list[Opportunity], chosen: bool = False,
+                recs: list[OpportunityRecommendation] = (), starred: list[Opportunity] = ()) -> str:
+    """`chosen`: the reader picked fields or audiences (said at the end, with where to change it).
+    `recs` (recommended to the reader) and `starred` (theirs, closing soon) come first, as "Featured for you"."""
     from backend.email_utils import _bilingual
     link = f"{settings.BASE_URL.rstrip('/')}/opportunities/"
 
     def part(lang: str) -> str:
         pt = lang == "pt"
         word = "prazo" if pt else "deadline"
-        lines = ["Novas oportunidades no logbook:" if pt else "New opportunities in the logbook:", ""]
+        lines = []
+        if recs or starred:
+            lines += ["Em destaque para si:" if pt else "Featured for you:", ""]
+            for r in recs:
+                lines.append(f"• {_line(r.opportunity, word)}")
+                who = r.from_user.display_name if r.from_user else ("alguém" if pt else "someone")
+                said = f": {r.note}" if r.note else ""
+                lines.append(f"  {'Recomendada por' if pt else 'Recommended by'} {who}{said}")
+                if r.opportunity.url:
+                    lines.append(f"  {r.opportunity.url}")
+            for o in starred:
+                lines.append(f"• {_line(o, word)}")
+                lines.append(f"  {'Marcou-a com estrela; o prazo está a chegar.' if pt else 'You starred it; the deadline is near.'}")
+                if o.url:
+                    lines.append(f"  {o.url}")
+            lines.append("")
+        if new:
+            lines += ["Novas oportunidades no logbook:" if pt else "New opportunities in the logbook:", ""]
         for o in new:
             lines.append(f"• {_line(o, word)}")
             if o.funding:
@@ -239,29 +404,35 @@ def digest_text(new: list[Opportunity], soon: list[Opportunity], chosen: bool = 
 
 async def send_digest(db: AsyncSession, today: date | None = None) -> int:
     """E-mail what was published since the last digest to everyone who asked, each only what they
-    want (`wanted`); how many got it. Nothing new for someone, nothing sent to them. The new
-    opportunities are marked, so none goes out twice."""
+    want (`wanted`), with what is featured for them (`featured`: recommended to them, their starred
+    ones closing soon); how many got it. Nothing new nor recommended for someone, nothing sent to them
+    (their starred ones only come along: they carry no mark, so alone they would go out every hour).
+    The new opportunities and the recommendations sent are marked, so none goes out twice."""
     from backend.email_utils import send_email
     today = today or date.today()
     new, soon = await digest_contents(db, today)
-    if not new:
-        return 0
     readers = (await db.execute(select(User).where(User.opportunity_digest.is_(True), User.email.is_not(None)))).scalars().all()
     sent = 0
+    now = datetime.now()
     if settings.SMTP_PASSWORD:
         for reader in readers:
-            theirs = [o for o in new if wanted(reader, o)]
-            if not theirs:
+            recs, starred = await featured(db, reader, today)
+            shown = {r.opportunity_id for r in recs} | {o.id for o in starred}
+            theirs = [o for o in new if wanted(reader, o) and o.id not in shown]
+            if not theirs and not recs:   # starred ones closing soon only come along with something else
                 continue
-            body = digest_text(theirs, [o for o in soon if wanted(reader, o)],
-                               chosen=bool(reader.digest_field_list or reader.digest_audience_list))
-            subject = f"Oportunidades / Opportunities ({len(theirs)})"
+            body = digest_text(theirs, [o for o in soon if wanted(reader, o) and o.id not in shown],
+                               chosen=bool(reader.digest_field_list or reader.digest_audience_list),
+                               recs=recs, starred=starred)
+            subject = f"Oportunidades / Opportunities ({len(theirs) + len(recs) + len(starred)})"
             try:
                 await send_email(reader.email, subject, body)
                 sent += 1
             except Exception as exc:
                 log.warning("Could not send the opportunities digest to %s: %s", reader.username, exc)
-    now = datetime.now()
+                continue
+            for r in recs:
+                r.in_digest_at = now
     for o in new:
         o.in_digest_at = now
     await db.commit()
@@ -278,7 +449,9 @@ async def run_once(now: datetime | None = None) -> None:
         await check_sources(db)
     if now.weekday() == 0 and now.hour >= 8:   # Monday morning, once
         async with AsyncSessionLocal() as db:
-            last = (await db.execute(select(func.max(Opportunity.in_digest_at)))).scalar()
+            stamps = [(await db.execute(select(func.max(Opportunity.in_digest_at)))).scalar(),
+                      (await db.execute(select(func.max(OpportunityRecommendation.in_digest_at)))).scalar()]
+            last = max((x for x in stamps if x), default=None)
             if last is None or last < now - timedelta(days=6):
                 await send_digest(db, now.date())
 

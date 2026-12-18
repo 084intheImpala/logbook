@@ -84,6 +84,10 @@ async def require_login(
         if user.reviews_opportunities or not reviewers_chosen:
             user.opportunity_badge = (await db.execute(
                 select(func.count()).select_from(Opportunity).where(Opportunity.status == "pending"))).scalar() or 0
+    user.opportunity_unread = 0
+    if user.has_area("opportunities"):   # not read yet, and recommended to them (backend/opportunities.py)
+        from backend import opportunities as opps   # imported here, as access above
+        user.opportunity_unread = await opps.badge_count(db, user)
     area = access.area_of(request.url.path)
     if area is not None and not user.has_area(area):
         raise NoAccessException(user, area)

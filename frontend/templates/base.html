@@ -279,6 +279,7 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.42a12.08 12.08 0 01.66 6.48A11.95 11.95 0 0012 20.06a11.95 11.95 0 00-6.82-2.94 12.08 12.08 0 01.66-6.48L12 14z"/></svg>
           {{ _("Opportunities") }}
           {% if current_user and current_user.opportunity_badge %}<span class="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center" title="{{ _('Opportunities waiting for review') }}">{{ current_user.opportunity_badge }}</span>{% endif %}
+          {% if current_user and current_user.opportunity_unread %}<span class="{% if not current_user.opportunity_badge %}ml-auto {% endif %}min-w-5 h-5 px-1.5 rounded-full bg-gray-600 text-white text-[11px] font-bold flex items-center justify-center" title="{{ _('Opportunities you have not read yet') }}">{{ current_user.opportunity_unread }}</span>{% endif %}
         </a>
         {% endif %}
         {% if current_user %}

@@ -223,6 +223,9 @@ OpportunitySource (where the logbook looks for opportunities: a feed, iCal, Indi
  └── Opportunity  (a school, fellowship, call or access programme: deadline, dates, place, funding;
                    who it's for and its fields (fixed lists, several of each), free tags;
                    pending / published / dismissed; also from newsletters or added by people)
+ ├── OpportunityMark (one person's marks on it: read (off their New list), starred)
+ └── OpportunityRecommendation (someone pointing it out to one person, perhaps through a team, with a note;
+                   pinned on their list until "Got it", featured once in their weekly e-mail)
 ApiKey            (someone's key for the JSON API: name, start of the key, its SHA-256, scopes (topic → read/write),
                    can_delete, last used, expiry, revoked)
 User              (username, name, initials, e-mail, admin; access: the areas they may use, lab / calendar /
@@ -1124,6 +1127,28 @@ a line there plus its Portuguese). Stored as comma-separated keys in
 each card (click one to filter by it) and in the review list. Free **tags** are
 for whatever the lists miss.
 
+**Read, starred, recommended.** Each person works through the list their own way
+(`opportunity_marks`, `opportunity_recommendations`, migration `0048`; rules in `backend/opportunities.py`):
+
+- **Views** (`?show=`): **New** (the default: open ones they haven't marked read), **Starred**, **All** (the
+  closed ones are folded away at the bottom of All and Starred). The filters work in each.
+- **Mark these N as read** at the bottom of New marks exactly the cards that were shown (`POST
+  /opportunities/read` with their ids), so one published while reading stays new. Each card also has
+  **Mark as read** / **Mark as unread** and **Star**; read ones stay under All, starred ones under Starred.
+- **Recommend…** on a card: people (anyone else who uses Opportunities) and/or teams (expanded to their
+  members, not the sender, nor someone it already waits for) and a note. The recipients see it pinned at the
+  top of every view (**Recommended to you**, who sent it, through which team, the note) until **Got it**
+  (which also marks it read), and get an e-mail (`email_utils.send_opportunity_recommendation_email`).
+- The sidebar counts, next to Opportunities, the open ones the person hasn't read plus those recommended to
+  them (`opportunities.badge_count`); a reviewer's amber count of what waits for review comes first.
+- The weekly e-mail ignores what was read (read in the e-mail can't be marked), but starts with **Featured
+  for you**: what was recommended to them since the last one (with who and the note; each once) and their
+  starred ones whose deadline is in the next 14 days. Neither is filtered by their chosen fields. Starred
+  ones only come along with something else: on their own they don't make an e-mail.
+- The API does the same: `GET /api/v1/opportunities?status=published&show=new|starred|recommended|all`
+  (each published one says `read`, `starred`, `recommended_by`), `POST /api/v1/opportunities/read` (`ids`),
+  `/{id}/read`, `/{id}/star`, `/{id}/seen`, `/{id}/recommend` (`users`, `teams`, `note`).
+
 **Where they come from.** Three ways, and all of them wait for a reviewer
 (status *pending*) before they are shown:
 
@@ -1211,8 +1236,9 @@ http(s) links are kept.
 **The weekly e-mail.** **Send me the weekly e-mail** on the page (and **Stop
 it**) sets `users.opportunity_digest`. On Monday morning, everyone who asked
 gets one e-mail (Portuguese and English) with what was published since the last
-one, and the deadlines coming up in the next 14 days. With nothing new, nothing
-is sent.
+one, and the deadlines coming up in the next 14 days, after what is featured for
+them (recommended to them, their starred ones closing soon: see above). With
+nothing new nor recommended, nothing is sent.
 
 Each person can choose what it brings: under the button, **Everything: choose
 fields** opens tick boxes for the **fields** and **who it's for** (several of
@@ -1269,7 +1295,8 @@ Reviewers and mail**, under *How to add more sources*.
 The tables are `opportunity_sources` and `opportunities`, plus
 `users.opportunity_digest` (migration `0029`) and `users.reviews_opportunities`
 / `users.forwards_mail` (migration `0030`); `0031` and `0032` add sources; `0034` adds
-`opportunities.audience` and `opportunities.fields`, `0035` `users.digest_fields` / `users.digest_audience`. Opportunities aren't in
+`opportunities.audience` and `opportunities.fields`, `0035` `users.digest_fields` / `users.digest_audience`,
+`0048` the tables `opportunity_marks` and `opportunity_recommendations`. Opportunities aren't in
 `sample.json`. The mailbox status is kept in memory only (it starts empty
 when the app restarts).
 
