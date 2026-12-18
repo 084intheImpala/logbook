@@ -1,16 +1,32 @@
-{# One opportunity: `o`, `today`, `soon_days`; `closed` greys it out. #}
+{# One opportunity: `o`, `today`, `soon_days`; `closed` greys it out. The reader's marks: `read(o)`, `starred(o)`;
+   `recs`: the recommendations of it to them (pinned at the top). Actions go back to `back` (the list as it was). #}
 {% set days_left = (o.deadline - today).days if o.deadline else none %}
-<div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 {% if closed %}opacity-60{% endif %}">
+{% set is_read = read(o) %}{% set is_starred = starred(o) %}
+<div id="o{{ o.id }}" class="scroll-mt-4 bg-white rounded-xl border {% if recs %}border-blue-300 ring-1 ring-blue-200{% else %}border-gray-200{% endif %} shadow-sm p-4 {% if closed %}opacity-60{% elif is_read and show == 'all' %}opacity-80{% endif %}">
+  {% if recs %}
+  <div class="mb-2 -mt-1 flex flex-wrap items-start justify-between gap-2 text-sm bg-blue-50 text-blue-900 rounded-lg px-3 py-2">
+    <ul class="min-w-0 space-y-0.5">
+      {% for r in recs %}
+      <li>👉 {{ _("Recommended by {name}", name=r.from_user.display_name if r.from_user else _("someone")) }}{% if r.team %} <span class="text-blue-700">({{ _("to the team {team}", team=r.team.name) }})</span>{% endif %}{% if r.note %}: <span class="italic">{{ r.note }}</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    <form method="post" action="/opportunities/{{ o.id }}/seen" class="shrink-0">
+      <input type="hidden" name="back" value="{{ back }}">
+      <button class="text-xs bg-blue-600 text-white px-2.5 py-1 rounded-lg hover:bg-blue-700" title="{{ _('Stop pinning it, and mark it as read') }}">{{ _("Got it") }}</button>
+    </form>
+  </div>
+  {% endif %}
   <div class="flex items-start gap-3">
     <div class="min-w-0 flex-1">
       <div class="flex flex-wrap items-center gap-2 text-xs mb-1">
         <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-medium">{{ _(o.kind_label) }}</span>
-        {% for k in o.field_list %}<a href="/opportunities/?field={{ k }}" class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100">{{ _(fields[k]) }}</a>{% endfor %}
-        {% for k in o.audience_list %}<a href="/opportunities/?audience={{ k }}" class="px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 hover:bg-violet-100">{{ _(audiences[k]) }}</a>{% endfor %}
+        {% for k in o.field_list %}<a href="/opportunities/?show=all&amp;field={{ k }}" class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100">{{ _(fields[k]) }}</a>{% endfor %}
+        {% for k in o.audience_list %}<a href="/opportunities/?show=all&amp;audience={{ k }}" class="px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 hover:bg-violet-100">{{ _(audiences[k]) }}</a>{% endfor %}
         {% if o.organiser %}<span class="text-gray-500">{{ o.organiser }}</span>{% endif %}
-        {% for x in o.tag_list %}<a href="/opportunities/?tag={{ x|urlencode }}" class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 hover:bg-gray-200">{{ x }}</a>{% endfor %}
+        {% for x in o.tag_list %}<a href="/opportunities/?show=all&amp;tag={{ x|urlencode }}" class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 hover:bg-gray-200">{{ x }}</a>{% endfor %}
       </div>
       <h3 class="font-semibold text-gray-900">
+        {% if is_starred %}<span class="text-amber-500" title="{{ _('Starred') }}">★</span> {% endif %}
         {% if o.url %}<a href="{{ o.url }}" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ o.title }} <span class="text-gray-400 text-xs">↗</span></a>{% else %}{{ o.title }}{% endif %}
       </h3>
       <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-600 mt-1">
@@ -35,5 +51,43 @@
       {% endif %}
       {% if can_edit(o) %}<a href="/opportunities/{{ o.id }}/edit" class="block text-xs text-blue-600 hover:underline mt-2">{{ _("Edit") }}</a>{% endif %}
     </div>
+  </div>
+  <div class="opp-actions flex flex-wrap items-center gap-x-4 gap-y-2 mt-3 pt-2 border-t border-gray-100 text-xs text-gray-600">
+    <form method="post" action="/opportunities/{{ o.id }}/star">
+      <input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="starred" value="{{ '0' if is_starred else '1' }}">
+      <button class="hover:text-amber-600">{% if is_starred %}<span class="text-amber-500">★</span> {{ _("Starred") }}{% else %}☆ {{ _("Star") }}{% endif %}</button>
+    </form>
+    {% if not closed %}
+    <form method="post" action="/opportunities/{{ o.id }}/read">
+      <input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="read" value="{{ '0' if is_read else '1' }}">
+      <button class="hover:text-blue-700">{% if is_read %}↺ {{ _("Mark as unread") }}{% else %}✓ {{ _("Mark as read") }}{% endif %}</button>
+    </form>
+    {% endif %}
+    {% if not closed and (people or teams) %}
+    <details class="opp-recommend open:basis-full">
+      <summary class="cursor-pointer hover:text-blue-700">✉ {{ _("Recommend…") }}</summary>
+      <form method="post" action="/opportunities/{{ o.id }}/recommend" class="mt-2 bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-2 w-full max-w-md text-sm">
+        <input type="hidden" name="back" value="{{ back }}">
+        <p class="text-xs text-gray-500">{{ _("They see it pinned at the top of their opportunities, and get an e-mail.") }}</p>
+        {% if people %}
+        <label class="block text-xs font-medium text-gray-700">{{ _("People") }}
+          <select name="users" multiple size="5" class="mt-1 block w-full border border-gray-300 rounded px-2 py-1 text-sm bg-white">
+            {% for u in people %}<option value="{{ u.id }}">{{ u.display_name }}</option>{% endfor %}
+          </select>
+          <span class="font-normal text-gray-400">{{ _("Ctrl or ⌘ + click to choose several.") }}</span>
+        </label>
+        {% endif %}
+        {% if teams %}
+        <fieldset><legend class="text-xs font-medium text-gray-700">{{ _("Teams") }}</legend>
+          <div class="flex flex-wrap gap-x-4">
+          {% for team in teams %}<label class="flex items-center gap-1.5"><input type="checkbox" name="teams" value="{{ team.id }}"> {{ team.name }}</label>{% endfor %}
+          </div>
+        </fieldset>
+        {% endif %}
+        <textarea name="note" rows="2" maxlength="2000" placeholder="{{ _('A note (optional): why it is worth a look') }}" class="block w-full border border-gray-300 rounded px-2 py-1 text-sm bg-white"></textarea>
+        <button class="bg-blue-600 text-white text-xs px-3 py-1.5 rounded-lg hover:bg-blue-700">{{ _("Recommend") }}</button>
+      </form>
+    </details>
+    {% endif %}
   </div>
 </div>

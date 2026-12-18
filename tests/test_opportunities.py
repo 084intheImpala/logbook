@@ -595,7 +595,7 @@ def test_list_order_closed_and_filters(world):
     _add(boss, title="ZZ sooner deadline", deadline=sooner, kind="school", funding="all covered")
     _add(boss, title="ZZ closed one", deadline=past)
     boss.get("/opportunities/")   # shows (and clears) the "published" message
-    page = boss.get("/opportunities/").text
+    page = boss.get("/opportunities/?show=all").text   # closed ones are listed under All
     open_part, closed_part = page.split('<details class="mt-8">')
     assert open_part.index("ZZ sooner deadline") < open_part.index("ZZ later deadline") < open_part.index("ZZ no deadline")
     assert "ZZ closed one" in closed_part and "ZZ closed one" not in open_part

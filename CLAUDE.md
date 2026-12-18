@@ -8,7 +8,7 @@
   changes also go in the README's data model / `sample.json` table (bump `FORMAT` in `backend/sample_backup.py`).
 - Every user-visible string is translated: English in the code/templates, Portuguese in `backend/translations/`.
   In templates, don't put `"` inside a `_("...")` string.
-- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0048`).
+- Schema changes are Alembic migrations in `backend/migrations/versions` (next number: `0049`).
 - Add tests in `tests/` for new behaviour. They run on a throwaway SQLite DB; never touch the real DB or `uploads/`.
   This machine isn't the DB host: say what needs running there (e.g. migrations).
 - Each new feature gets its own branch, always branched from `main`; commit on that branch. Only commit when asked.
@@ -152,6 +152,10 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   each, comma-separated keys in `audience` / `fields`) are filters next to kind; tags stay free. Each reader picks fields/audience for the digest
   (`User.digest_fields` / `digest_audience`, none = all; `opportunities.wanted`). The hourly `opportunities.loop` starts in `main.lifespan`; `OPPORTUNITIES_FETCH=false` in tests, which stub
   `opportunities_fetch._get` and `inbox.connect`.
+  Each person's marks (`OpportunityMark`: read, starred) and recommendations (`OpportunityRecommendation`, to people or
+  a team, e-mailed, pinned until "Got it"): list views `show=new|starred|all` (New = open + unread, the default), "Mark
+  these N as read" posts the ids shown; sidebar `opportunity_unread` (`opportunities.badge_count`); the digest's
+  "Featured for you" (recommended once, starred closing soon, never alone). Also in the API.
 - **API** (`routers/api.py`, gate in `api_keys.py`, `models.ApiKey`): JSON at `/api/v1`. Keys are personal, for
   anyone: made at `/profile/api-keys` (`routers/api_keys.py`, `profile/api_keys.html`), only the owner sees them;
   admins' `/admin/api-keys` shows who has keys and how many (no names) and "Revoke all". A key's rights = its
