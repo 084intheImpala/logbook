@@ -13,7 +13,7 @@ from backend.api_keys import TOPICS, hash_key, new_key
 from backend.database import AsyncSessionLocal
 from backend.main import app
 from backend.models import (AccessRequest, ActivityLog, ApiKey, Opportunity, OpportunitySource, ProcessStep,
-                            ProcessStepType, Sample, SampleShare, User)
+                            ProcessStepType, Sample, SampleShare, Study, StudyOwner, StudySample, User)
 from tests.loop import run
 
 
@@ -141,6 +141,57 @@ def test_finding_samples_and_reading_one(world, key):
     record = c.get(f"/api/v1/samples/{tb.id}").json()
     assert record["code"] == tb.code and record["film_material"] == "Tb:SiO2-api" and "timeline" in record
     assert c.get("/api/v1/samples/999999").status_code == 404
+
+
+def _study(owner: User, samples, visibility: str) -> Study:
+    async def make():
+        async with AsyncSessionLocal() as db:
+            st = Study(title=f"Study of {owner.username} ({visibility})", visibility=visibility)
+            st.owners = [StudyOwner(user_id=owner.id)]
+            db.add(st)
+            await db.flush()
+            db.add_all(StudySample(study_id=st.id, sample_id=s.id) for s in samples)
+            await db.commit()
+            return st
+    return run(make())
+
+
+def test_analyses_and_studies_of_every_sample_at_once(world):
+    """`include=analyses,studies`: a piece's analyses include those done on its parent before the cut;
+    studies only the ones the key's owner can see, as in the sample's own record."""
+    owner, other = world.user("inclowner"), world.user("inclother")
+    mother = world.sample(owner, visibility="public")
+    analysis_id, _ = world.step(mother, "before the cut", analysis=True)
+
+    async def cut():
+        async with AsyncSessionLocal() as db:
+            kind = (await db.execute(select(ProcessStepType).where(ProcessStepType.name == "Cut"))).scalar_one()
+            step = ProcessStep(sample_id=mother.id, step_type_id=kind.id, position=2)
+            db.add(step)
+            await db.flush()
+            piece = Sample(code=f"{mother.code}-A", owner_id=owner.id, cut_step_id=step.id, visibility="public")
+            db.add(piece)
+            await db.commit()
+            return piece
+    piece = run(cut())
+    seen = _study(owner, [mother, piece], "public")
+    hidden = _study(other, [mother], "personal")
+    c = _api(_make_key(owner, scopes={"samples": "read"}))
+
+    rows = {s["code"]: s for s in c.get("/api/v1/samples", params={"q": mother.code,
+                                                                   "include": "analyses,studies"}).json()["samples"]}
+    assert [(a["id"], a["inherited_from"]) for a in rows[mother.code]["analyses"]] == [(analysis_id, None)]
+    assert [(a["id"], a["inherited_from"]) for a in rows[piece.code]["analyses"]] == [(analysis_id, mother.code)]
+    assert [st["id"] for st in rows[mother.code]["studies"]] == [seen.id]
+    assert [st["id"] for st in rows[piece.code]["studies"]] == [seen.id]
+    plain = c.get("/api/v1/samples", params={"q": mother.code}).json()["samples"]
+    assert all("analyses" not in s and "studies" not in s for s in plain)
+    assert c.get("/api/v1/samples", params={"include": "timeline"}).status_code == 400
+
+    # The record lists only the studies its reader can see; the other study's owner sees both
+    assert [st["id"] for st in c.get(f"/api/v1/samples/{mother.id}").json()["studies"]] == [seen.id]
+    both = _api(_make_key(other)).get(f"/api/v1/samples/{mother.id}").json()["studies"]
+    assert sorted(st["id"] for st in both) == sorted([seen.id, hidden.id])
 
 
 def test_manifesto_link(world, key):

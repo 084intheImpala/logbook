@@ -41,7 +41,7 @@ from backend.auth import (can_edit, can_edit_entry, can_view, coordinates_user, 
 from backend.config import settings
 from backend.database import get_db
 from backend.import_guide import guide
-from backend.lineage import pieces_of
+from backend.lineage import Item, pieces_of
 from backend.activity import ACTIONS
 from backend.email_utils import send_recoded_email
 from backend.models import (OPPORTUNITY_AUDIENCES, OPPORTUNITY_FIELDS, OPPORTUNITY_KINDS, SAMPLE_CONDITIONS, STUDY_STATUS,
@@ -50,7 +50,7 @@ from backend.models import (OPPORTUNITY_AUDIENCES, OPPORTUNITY_FIELDS, OPPORTUNI
 from backend.routers import studies as study_routes
 from backend.routers.samples import _ask_to_confirm, _hand_over, _set_share
 from backend.sample_ids import next_code
-from backend.studies import NOTE_FILES, load_study, place_note, visible_studies
+from backend.studies import NOTE_FILES, can_view_study, load_study, place_note, visible_studies
 from backend.routers import files as file_routes
 from backend.routers import opportunities as opportunity_routes
 from backend.routers import sample_import as import_routes
@@ -95,15 +95,46 @@ async def me(request: Request, user: User = Depends(scope(None))):
 
 # ── Samples ──────────────────────────────────────────────────────────────────
 
+# What `include` can add to each sample found by GET /samples
+INCLUDES = ("analyses", "studies")
+
+
+def _analysis(item: Item, sample: Sample) -> dict:
+    """An analysis on a sample's timeline; `inherited_from`: the ID of the sample it was done on
+    before this piece was cut from it (None: done on this sample)."""
+    a = item.entry
+    devices = {d.id: d.label for d in item.source.devices}
+    return {"id": a.id, "type": item.technique, "performed_at": a.performed_at,
+            "device": devices.get(a.device_id),
+            "inherited_from": None if item.source is sample else item.source.code}
+
+
 @router.get("/samples")
 async def find_samples(q: str = "", investigator: str = "", sample_type: str = "", material: str = "",
-                       technique: str = "", tag: str = "", study: str = "",
+                       technique: str = "", tag: str = "", study: str = "", include: str = "",
                        db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples"))):
     """As the Search tab: `q` is words found anywhere (ID, label, materials, tags, notes,
-    parameters…); the others are exact (any case). `study` is a study's id."""
-    results, _, _ = await _search(db, user, q, investigator, sample_type, material, technique, tag, study)
+    parameters…); the others are exact (any case). `study` is a study's id. `include=analyses,studies`
+    adds to each sample its analyses (`id`, `type`, `performed_at`, `device`, and `inherited_from`, the
+    sample a piece inherited it from; planned and unapproved ones left out) and the studies it is in that
+    you can see (`id`, `title`): all samples' in one request.
+
+    With no filter it lists every sample you can see."""
+    wanted = [w.strip() for w in include.split(",") if w.strip()]
+    if unknown := [w for w in wanted if w not in INCLUDES]:
+        raise HTTPException(status_code=400, detail=f"include is a comma-separated list of: {', '.join(INCLUDES)} "
+                                                    f"(not {', '.join(unknown)})")
+    results, options, family = await _search(db, user, q, investigator, sample_type, material, technique, tag, study)
     results.sort(key=lambda s: s.code or "")
-    return {"count": len(results), "samples": [_sample(s) for s in results]}
+    samples = []
+    for s in results:
+        row = _sample(s)
+        if "analyses" in wanted:
+            row["analyses"] = [_analysis(i, s) for i in family.timeline(s) if i.kind == "analysis"]
+        if "studies" in wanted:
+            row["studies"] = [{"id": st.id, "title": st.title} for st in options["studies_of"].get(s.id, [])]
+        samples.append(row)
+    return {"count": len(results), "samples": samples}
 
 
 @router.get("/samples/options")
@@ -117,12 +148,20 @@ async def search_options(db: AsyncSession = Depends(get_db), user: User = Depend
 
 @router.get("/samples/{sample_id}")
 async def sample_record(sample_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples"))):
-    """The sample's whole record: the same document as its sample.json backup."""
+    """The sample's whole record: the same document as its sample.json backup, but `studies` lists only
+    the studies you can see. A piece's `timeline` has only its own entries: what it inherits is in the
+    record of the sample it was cut from (`cut_from`); GET /samples?include=analyses gives both."""
     await _one(db, sample_id, user)
     found = await documents(db, [sample_id])
     if not found:
         raise HTTPException(status_code=404, detail="Sample not found")
-    return found[0][1]
+    record = found[0][1]
+    if record["studies"]:
+        seen = {st.id: st for st in (await db.execute(
+            select(Study).where(Study.id.in_([st["id"] for st in record["studies"]])))).scalars()}
+        record["studies"] = [st for st in record["studies"]
+                             if st["id"] in seen and can_view_study(user, seen[st["id"]])]
+    return record
 
 
 # ── Corrections ──────────────────────────────────────────────────────────────

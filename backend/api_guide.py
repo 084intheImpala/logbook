@@ -63,6 +63,8 @@ file is in English.
 - **Ask the person before anything that deletes, or changes someone else's things**, and before sending many
   changes at once. Deletes ask for a `confirm` value (the sample's ID, the study's id…) on purpose: don't
   work it out to skip the question.
+- To see what many samples went through, ask once: `GET /api/v1/samples?include=analyses,studies` gives each
+  sample's analyses (a piece's inherited ones too) and studies, without reading every record.
 - To bring in many samples, or change many at once, use the import: check first (`POST /api/v1/import/check`,
   nothing saved), show the person the result, then import with the token. How to write the files:
   `GET /api/v1/import/guide`.
