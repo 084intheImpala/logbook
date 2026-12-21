@@ -1536,7 +1536,8 @@ API is used from outside the lab network: the key travels in a header.
 **AGENTS.md** (`GET /profile/api-keys/AGENTS.md`, `backend/api_guide.py`):
 instructions for an AI assistant using the API with the person's key: keep it
 in `LOGBOOK_API_KEY` and never in a file, how requests and errors work, ask
-before deleting, use the import for many samples, then **every route** the
+before deleting, use the import for many samples, ask `/samples?include=…` rather
+than reading every record, then **every route** the
 person could give a key, by topic, with its level and the first paragraph of
 its docstring. It is read off the routers themselves, so it never falls behind.
 
@@ -1556,9 +1557,9 @@ lists the routes; which scope each needs is in the AGENTS.md.
 | Request | |
 |---|---|
 | `GET /api/v1/me` | whose key it is, its `scopes` and `can_delete`, and its owner's `areas` |
-| `GET /api/v1/samples?q=&material=&investigator=&sample_type=&technique=&tag=&study=` | samples found as when searching on the Samples page, among all samples (as there, what is inside a sample you can't see isn't searched; `q`: words anywhere; the rest exact, any case; `study`: its id) |
+| `GET /api/v1/samples?q=&material=&investigator=&sample_type=&technique=&tag=&study=&include=` | samples found as when searching on the Samples page, among all samples (as there, what is inside a sample you can't see isn't searched; `q`: words anywhere; the rest exact, any case; `study`: its id). `include=analyses,studies` adds to each sample its analyses (`id`, `type`, `performed_at`, `device`, `inherited_from`: the sample a piece inherited it from; planned and unapproved ones left out) and the studies it is in that you can see: what every sample went through in one request |
 | `GET /api/v1/samples/options` | the values those filters can take (researchers, materials, techniques, tags, studies) |
-| `GET /api/v1/samples/{id}` | the sample's whole record: the same document as its `sample.json` |
+| `GET /api/v1/samples/{id}` | the sample's whole record: the same document as its `sample.json`, except that `studies` lists only the studies you can see. A piece's `timeline` has only its own entries (what it inherits is in the record of the sample in `cut_from`) |
 | `GET /api/v1/manifesto?ids=1&ids=2&title=` | the link to the manifesto of those samples, to open and print (the browser lays it out) |
 | `GET /api/v1/import/guide` | the import `AGENTS.md` (the format, with this logbook's names) |
 | `POST /api/v1/import/check` | files as `files` (multipart; `.json` or `.zip`), `update` (default true), `new`: a dry run, nothing saved; the report (samples and IDs, changes with their ids, errors, warnings) and a `token` |
