@@ -452,3 +452,32 @@ Your profile: {settings.BASE_URL}/profile
 """
     await send_email(to, f"CTN Logbook — acesso {'aprovado' if approved else 'recusado'} / access "
                          f"{'approved' if approved else 'declined'}", _bilingual(pt, en))
+
+
+async def send_opportunity_recommendation_email(to: str, sender: str, o, note: str | None) -> None:
+    """Sent to someone an opportunity was recommended to (Opportunities → Recommend)."""
+    link = f"{settings.BASE_URL.rstrip('/')}/opportunities/#o{o.id}"
+    deadline_pt = f"\nPrazo: {o.deadline:%Y-%m-%d}" if o.deadline else ""
+    deadline_en = f"\nDeadline: {o.deadline:%Y-%m-%d}" if o.deadline else ""
+    page = f"\n{o.url}" if o.url else ""
+    said_pt = f"\nMensagem: {note}\n" if note else ""
+    said_en = f"\nMessage: {note}\n" if note else ""
+    pt = f"""\
+Olá,
+
+{sender} recomendou-lhe uma oportunidade no CTN Logbook:
+
+{o.title}{deadline_pt}{page}
+{said_pt}
+Fica em destaque no topo das suas oportunidades até carregar em "Entendido": {link}
+"""
+    en = f"""\
+Hello,
+
+{sender} recommended an opportunity to you in the CTN Logbook:
+
+{o.title}{deadline_en}{page}
+{said_en}
+It stays pinned at the top of your opportunities until you click "Got it": {link}
+"""
+    await send_email(to, f"CTN Logbook — {sender} recomenda / recommends: {o.title}"[:250], _bilingual(pt, en))

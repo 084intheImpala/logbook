@@ -1022,6 +1022,40 @@ class Opportunity(Base):
         return [k for k in OPPORTUNITY_FIELDS if k in given]
 
 
+class OpportunityMark(Base):
+    """One person's marks on one opportunity: read (off their New list) and starred (interesting).
+    No row: unread and not starred (backend/opportunities.py)."""
+    __tablename__ = "opportunity_marks"
+    __table_args__ = (UniqueConstraint("user_id", "opportunity_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    opportunity_id: Mapped[int] = mapped_column(ForeignKey("opportunities.id", ondelete="CASCADE"), index=True, nullable=False)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime)
+    starred: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+
+
+class OpportunityRecommendation(Base):
+    """Someone pointing an opportunity out to someone else (one row per recipient; a team is expanded
+    to its members, `team_id` only says it was sent to the team). Pinned on the recipient's list until
+    they say "Got it" (`seen_at`); the next weekly e-mail features it (`in_digest_at`)."""
+    __tablename__ = "opportunity_recommendations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    opportunity_id: Mapped[int] = mapped_column(ForeignKey("opportunities.id", ondelete="CASCADE"), index=True, nullable=False)
+    from_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    to_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id", ondelete="SET NULL"))
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime)
+    in_digest_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    opportunity: Mapped["Opportunity"] = relationship("Opportunity", lazy="selectin")
+    from_user: Mapped["User | None"] = relationship("User", lazy="selectin", foreign_keys=[from_user_id])
+    team: Mapped["Team | None"] = relationship("Team", lazy="selectin")
+
+
 class ApiKey(Base):
     """A personal key for the JSON API (/api/v1, backend/routers/api.py), made by its
     owner at /profile/api-keys. Only its SHA-256 is kept; the key itself is shown once.

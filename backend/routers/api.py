@@ -431,27 +431,66 @@ async def deny_area_request(request: Request, request_id: int, note: str = Form(
 
 # ── Opportunities ────────────────────────────────────────────────────────────
 
-def _opportunity(o: Opportunity) -> dict:
-    return {"id": o.id, "title": o.title, "kind": o.kind, "organiser": o.organiser, "url": o.url,
-            "deadline": o.deadline, "starts_on": o.starts_on, "ends_on": o.ends_on, "location": o.location,
-            "funding": o.funding, "description": o.description, "tags": o.tag_list,
-            "audience": o.audience_list, "fields": o.field_list, "status": o.status,
-            "from_newsletter": o.from_newsletter, "source": o.source.name if o.source else None,
-            "created_at": o.created_at}
+def _opportunity(o: Opportunity, mark=None, recs=None) -> dict:
+    """`mark`: the caller's OpportunityMark (read, starred); `recs`: the recommendations of it to them."""
+    out = {"id": o.id, "title": o.title, "kind": o.kind, "organiser": o.organiser, "url": o.url,
+           "deadline": o.deadline, "starts_on": o.starts_on, "ends_on": o.ends_on, "location": o.location,
+           "funding": o.funding, "description": o.description, "tags": o.tag_list,
+           "audience": o.audience_list, "fields": o.field_list, "status": o.status,
+           "from_newsletter": o.from_newsletter, "source": o.source.name if o.source else None,
+           "created_at": o.created_at}
+    if o.status == "published":
+        out |= {"read": bool(mark and mark.read_at), "starred": bool(mark and mark.starred),
+                "recommended_by": [{"name": r.from_user.display_name if r.from_user else None,
+                                    "team": r.team.name if r.team else None, "note": r.note} for r in recs or ()]}
+    return out
 
 
 @router.get("/opportunities")
-async def list_opportunities(status: str = "pending", db: AsyncSession = Depends(get_db),
+async def list_opportunities(status: str = "pending", show: str = "all", db: AsyncSession = Depends(get_db),
                              user: User = Depends(scope("opportunities"))):
     """Opportunities by status: pending (the review queue), published or dismissed. Someone who isn't
-    a reviewer sees the published ones, and of the others only those they added."""
+    a reviewer sees the published ones, and of the others only those they added. Published ones say
+    whether the caller has `read` / `starred` them and who `recommended_by`; `show` picks among them as
+    the page does: `new` (open, not read), `starred`, `recommended` (to the caller, not yet "got"), `all`."""
     if status not in ("pending", "published", "dismissed"):
         raise HTTPException(status_code=400, detail="status is pending, published or dismissed")
+    if show not in ("new", "starred", "recommended", "all"):
+        raise HTTPException(status_code=400, detail="show is new, starred, recommended or all")
     query = select(Opportunity).where(Opportunity.status == status)
     if status != "published" and not user.can_review_opportunities:
         query = query.where(Opportunity.added_by_id == user.id)
-    found = (await db.execute(query.order_by(Opportunity.id.desc()))).scalars()
-    return {"opportunities": [_opportunity(o) for o in found]}
+    found = (await db.execute(query.order_by(Opportunity.id.desc()))).scalars().all()
+    marks = await opps.marks_for(db, user)
+    recs: dict[int, list] = {}
+    for r in await opps.recommended_to(db, user):
+        recs.setdefault(r.opportunity_id, []).append(r)
+    today = date.today()
+    if status == "published" and show == "new":
+        found = [o for o in found if not (marks.get(o.id) and marks[o.id].read_at) and not opps.is_closed(o, today)]
+    elif status == "published" and show == "starred":
+        found = [o for o in found if marks.get(o.id) and marks[o.id].starred]
+    elif status == "published" and show == "recommended":
+        found = [o for o in found if o.id in recs]
+    return {"opportunities": [_opportunity(o, marks.get(o.id), recs.get(o.id)) for o in found]}
+
+
+def _ids(text: str) -> list[int]:
+    try:
+        return [int(x) for x in str(text or "").replace(" ", "").split(",") if x]
+    except ValueError:
+        raise HTTPException(status_code=400, detail="ids are numbers, comma-separated")
+
+
+@router.post("/opportunities/read")
+async def read_opportunities(request: Request, db: AsyncSession = Depends(get_db),
+                             user: User = Depends(scope("opportunities", "write"))):
+    """Mark published opportunities read for the caller (`ids`, comma-separated), as "Mark these as
+    read" on the page; `read=false` makes them unread again."""
+    form = await request.form()
+    n = await opps.set_read(db, user, _ids(form.get("ids")), read=str(form.get("read") or "true").lower() != "false")
+    await db.commit()
+    return {"ok": True, "marked": n}
 
 
 def _keys(text: str, allowed: dict, name: str) -> str | None:
@@ -556,6 +595,64 @@ async def dismiss_opportunity(request: Request, opportunity_id: int, db: AsyncSe
     opportunity_routes._dismiss(db, user, o, note=via_api(request))
     await db.commit()
     return {"ok": True, "dismissed": o.title}
+
+
+async def _published_opportunity(db: AsyncSession, opportunity_id: int) -> Opportunity:
+    o = await opportunity_routes._get(db, opportunity_id)
+    if o.status != "published":
+        raise HTTPException(status_code=404, detail="Only published opportunities are read, starred or recommended.")
+    return o
+
+
+@router.post("/opportunities/{opportunity_id}/read")
+async def read_opportunity(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
+                           user: User = Depends(scope("opportunities", "write"))):
+    """Mark one read for the caller (`read=false`: unread again)."""
+    form = await request.form()
+    o = await _published_opportunity(db, opportunity_id)
+    await opps.set_read(db, user, [o.id], read=str(form.get("read") or "true").lower() != "false")
+    await db.commit()
+    return {"ok": True, "read": str(form.get("read") or "true").lower() != "false"}
+
+
+@router.post("/opportunities/{opportunity_id}/star")
+async def star_opportunity(request: Request, opportunity_id: int, db: AsyncSession = Depends(get_db),
+                           user: User = Depends(scope("opportunities", "write"))):
+    """Star it for the caller (`starred=false` takes the star off; not sent: the other way round)."""
+    form = await request.form()
+    o = await _published_opportunity(db, opportunity_id)
+    given = form.get("starred")
+    starred = await opps.set_star(db, user, o.id, None if given is None else str(given).lower() != "false")
+    await db.commit()
+    return {"ok": True, "starred": starred}
+
+
+@router.post("/opportunities/{opportunity_id}/seen")
+async def seen_opportunity(opportunity_id: int, db: AsyncSession = Depends(get_db),
+                           user: User = Depends(scope("opportunities", "write"))):
+    """"Got it" on one recommended to the caller: no longer pinned, and read."""
+    o = await _published_opportunity(db, opportunity_id)
+    n = await opps.seen(db, user, o.id)
+    await opps.set_read(db, user, [o.id])
+    await db.commit()
+    return {"ok": True, "recommendations": n}
+
+
+@router.post("/opportunities/{opportunity_id}/recommend")
+async def recommend_opportunity(opportunity_id: int, db: AsyncSession = Depends(get_db),
+                                user: User = Depends(scope("opportunities", "write")),
+                                users: str = Form(""), teams: str = Form(""), note: str = Form("")):
+    """Recommend it, as on the page: to people (`users`, user ids) and teams (`teams`, team ids), both
+    comma-separated, with a `note`. Pinned on their list and e-mailed; not to the caller, nor to someone
+    it already waits for, nor to people without Opportunities. Returns who got it."""
+    o = await _published_opportunity(db, opportunity_id)
+    user_ids, team_ids = _ids(users), _ids(teams)
+    if not user_ids and not team_ids:
+        raise HTTPException(status_code=400, detail="Give users and/or teams (ids, comma-separated).")
+    got = await opps.recommend(db, user, o, user_ids, team_ids, note)
+    await db.commit()
+    await opportunity_routes.send_recommendations(user, o, got, note.strip() or None)
+    return {"ok": True, "recommended_to": [{"id": u.id, "name": u.display_name} for u in got]}
 
 
 def _reviewer(user: User) -> None:
