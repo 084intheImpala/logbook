@@ -1,37 +1,40 @@
 {% extends "base.html" %}
-{% block title %}{{ _("Documentation") }} — Logbook{% endblock %}
-{% macro card(title, about, url, action, file=None, download=False) %}
-<div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-  <h3 class="font-semibold text-gray-900">{{ title }}</h3>
-  <p class="text-sm text-gray-500 mt-1 mb-3">{{ about }}</p>
-  <div class="flex flex-wrap items-center gap-3 text-sm">
-    <a href="{{ url }}" {% if download %}download{% else %}target="_blank" rel="noopener"{% endif %} class="bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700">{{ action }}</a>
-    {% if file %}<a href="{{ url }}" download class="text-blue-600 hover:underline">{{ _("Download") }}</a>
-    <span class="text-xs text-gray-500">PDF · {{ "%.1f"|format(file.size / 1048576) }} MB · {{ file.updated }}</span>{% endif %}
-  </div>
-</div>
-{% endmacro %}
+{% block title %}{{ _(topic.title) if topic else _("Quick start") }} — Logbook{% endblock %}
 {% block content %}
+{# The quick start (numbered) or one topic; texts and who sees what: backend/routers/documentation.py #}
 <div class="mb-6">
-  <h1 class="text-2xl font-bold text-gray-900">{{ _("Documentation") }}</h1>
-  <p class="text-sm text-gray-500 mt-1">{{ _("How to use the logbook. Something missing or unclear?") }}
-    <a href="/suggestions?page=/documentation" class="text-blue-600 hover:underline">{{ _("Tell us in Suggestions") }}</a>.</p>
+  {% if topic %}<a href="/documentation" class="text-sm text-gray-500 hover:underline">← {{ _("Quick start") }}</a>{% endif %}
+  <h1 class="text-2xl font-bold text-gray-900 {% if topic %}mt-1{% endif %}">{{ _(topic.title) if topic else _("Quick start") }}</h1>
+  <p class="text-sm text-gray-500 mt-1">{{ _(topic.about) if topic else _("The first things to do in the logbook.") }}</p>
 </div>
 
-{% if manual or slides %}
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-8 max-w-5xl">
-  {% if manual %}{{ card(_("User manual"), _("Everything the logbook does, step by step, with a table of contents. In Portuguese."), manual.url, _("Open the manual"), manual) }}{% endif %}
-  {% if slides %}{{ card(_("Presentation"), _("A quick tour of the logbook in slides, good for starting out. In Portuguese."), slides.url, _("Open the slides"), slides) }}{% endif %}
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-100 max-w-3xl mb-8">
+  {% for p in points %}
+  <div class="p-4 flex gap-3 doc-point">
+    {% if not topic %}<span class="w-6 h-6 shrink-0 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center">{{ loop.index }}</span>{% endif %}
+    <div class="min-w-0">
+      <h2 class="font-semibold text-gray-900">{{ _(p.title) }}</h2>
+      <p class="text-sm text-gray-600 mt-0.5">{{ _(p.text) }}</p>
+      {% if p.links %}<p class="text-sm mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+        {% for l in p.links %}<a href="{{ l.url }}" {% if l.download %}download {% elif l.url.startswith("http") %}target="_blank" rel="noopener" {% endif %}class="text-blue-600 hover:underline">{{ _(l.label) }}{% if l.download %} ↓{% else %} →{% endif %}</a>{% endfor %}
+      </p>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
 </div>
-{% else %}
-<p class="mb-8 text-sm text-gray-500">{{ _("The manual isn't available on this server.") }}</p>
-{% endif %}
 
-<h2 class="text-lg font-semibold mb-1">{{ _("For AI assistants") }}</h2>
-<p class="text-sm text-gray-500 mb-3 max-w-3xl">{{ _("Instruction files for an assistant such as Claude Code or Codex. Put the file in the folder you work in and tell the assistant to read it.") }}</p>
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-5xl">
-  {{ card("AGENTS-API.md", _("To use the logbook through its API with your key: every request you can make, and what to send."), "/profile/api-keys/AGENTS-API.md", _("Download"), download=True) }}
-  {% if current_user.has_area("lab") %}{{ card("AGENTS-IMPORT.md", _("To turn old records into files for Import: the format, with this logbook's types, parameters and substrates."), "/samples/import/AGENTS-IMPORT.md", _("Download"), download=True) }}{% endif %}
+<h2 class="text-lg font-semibold mb-3">{{ _("More about") }}</h2>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-w-5xl mb-6">
+  {% for k, x in topics.items() if k != key %}
+  <a href="/documentation/{{ k }}" class="block bg-white rounded-xl border border-gray-200 shadow-sm p-4 hover:border-blue-300">
+    <span class="font-semibold text-gray-900">{{ _(x.title) }}</span>
+    <span class="block text-sm text-gray-500 mt-0.5">{{ _(x.about) }}</span>
+  </a>
+  {% endfor %}
 </div>
-<p class="text-sm mt-3"><a href="/profile/api-keys" class="text-blue-600 hover:underline">{{ _("Make an API key") }}</a></p>
+
+<p class="text-xs text-gray-500">{{ _("Every detail is in the full manual, on GitHub (in Portuguese):") }}
+  <a href="{{ full_manual }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">{{ _("full manual") }}</a> ·
+  <a href="{{ slides }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">{{ _("slides") }}</a>.
+  {{ _("Something unclear?") }} <a href="/suggestions?page=/documentation" class="text-blue-600 hover:underline">{{ _("Tell us in Suggestions") }}</a>.</p>
 {% endblock %}

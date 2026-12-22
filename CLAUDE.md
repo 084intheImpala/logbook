@@ -205,8 +205,9 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   material), or into another value of the list = merge; remove unused. Logged `list_value_renamed`/`_removed`.
   Opportunities (`opportunities/_tabs.html`, reviewers only): Published, Review (badge), Sources, Reviewers and mail.
   Suggestions (`suggestions/_tabs.html`, admins): the sidebar item opens the Inbox `/admin/suggestions`; Your suggestions.
-- **Documentation** (`/documentation`, `routers/documentation.py`, `documentation.html`; the **?** button by the language and dark mode ones; any account): the manual and slides PDFs
-  (`FILES`, from `docs/`, mounted in Docker) and links to `AGENTS-API.md` / `AGENTS-IMPORT.md`.
+- **Documentation** (`/documentation`, `routers/documentation.py`, `documentation.html`; the **?** button by the language and dark mode
+  ones; any account): a quick start and short topic pages with links (`QUICK_START`, `TOPICS`), each `needs` an area, `coordinator` or
+  `admin` (hidden and 403 for the rest). Kept short on purpose; the full manual is linked on GitHub. Update a topic when its feature changes.
 - **Home-screen app** (README "On a phone"): `frontend/static/manifest.webmanifest` + `static/icons/` (the sidebar's film-stack
   mark, PNGs from `rsvg-convert`), linked in `base.html`'s head; no service worker. Phones reach the lab PC over the institution's VPN.
 - **Backup**: each sample's `sample.json` is rewritten next to its files in `uploads/` (`sample_backup.py`).

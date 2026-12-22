@@ -27,14 +27,13 @@ docker compose exec app python -m backend.create_admin
 
 That's it. Tables and seed data are created automatically on first run.
 
-`backend/`, `frontend/` and `docs/` (the PDFs of the Documentation page) are mounted into the container and uvicorn runs
+`backend/` and `frontend/` are mounted into the container and uvicorn runs
 with `--reload`, so a `git pull` takes effect by itself: pages straight away,
 Python code once uvicorn notices the change. Through a bind mount from a
 Windows drive (WSL) it can't be told about changes, so `WATCHFILES_FORCE_POLLING`
 makes it look every so often. If new code still doesn't seem to run (e.g. a new
 page answers "Input should be a valid integer"), `docker compose restart app`.
-Rebuild (`docker compose up -d --build`) only when `requirements.txt` changes; after a change to
-`docker-compose.yml` itself, run `docker compose up -d`.
+Rebuild (`docker compose up -d --build`) only when `requirements.txt` changes.
 
 > **Note:** `docker-compose.yml` is set up for **Docker running inside WSL2 with
 > mirrored networking** (see below). On any other setup, make the changes in
@@ -1840,9 +1839,11 @@ the shared reference lists, Substrates and Partners, a tab each), **Lab**
 **Manage** (My team for coordinators, Activity log, Configurations for
 admins). At the bottom, what is personal: **Approvals** (everything waiting
 for you, with a badge) and **Suggestions** (for admins, the Inbox). Under them, next
-to the language and dark mode buttons, **?** opens the documentation (`/documentation`, `routers/documentation.py`: the user
-manual and slides, PDFs served from `docs/`, and the `AGENTS-API.md` and
-`AGENTS-IMPORT.md` guides; open to every account). New
+to the language and dark mode buttons, **?** opens the documentation (`/documentation`, `routers/documentation.py`): a
+quick start and a short page per topic, with links to the pages and the
+`AGENTS-API.md` / `AGENTS-IMPORT.md` downloads. Each account sees only what it
+can use; the coordinators' and admins' pages answer 403 to the rest. The full
+manual and slides stay on GitHub, linked at the end. New
 Sample, Import and Add files are buttons at the top of the Samples page. On a
 phone (narrower than 768 px) the sidebar is hidden behind the **☰** button
 in a bar at the top; it slides in over the page, and a link, a tap beside it
