@@ -667,7 +667,7 @@ def test_every_api_route_needs_a_key_and_names_its_scope():
                "/api/v1/procedures/{procedure_id}/owners/{user}/delete",
                "/api/v1/studies/{study_id}/samples/{sample_id}/delete"}
     # Any key may reach these: /me, and a file's routes, which check the topic of what the file hangs off
-    any_key = {"/api/v1/me", "/api/v1/files/{file_id}", "/api/v1/files/{file_id}/thumb",
+    any_key = {"/api/v1/guide", "/api/v1/me", "/api/v1/files/{file_id}", "/api/v1/files/{file_id}/thumb",
                "/api/v1/files/{file_id}/delete", "/api/v1/files/{file_id}/rename"}
     assert {r.path for r in routes if next(iter(scopes(r.dependant)))[0] is None} == any_key
     for r in routes:

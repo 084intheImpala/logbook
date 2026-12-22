@@ -343,7 +343,9 @@
                     class="px-2 py-0.5 {% if get_lang(request) == code %}bg-gray-700 text-white{% else %}text-gray-400 hover:text-gray-200{% endif %}">{{ code|upper }}</button>
             {% endfor %}
           </form>
-          <button type="button" id="theme-toggle" class="ml-auto px-2 py-0.5 rounded-md border border-gray-700 text-gray-300 hover:text-white"
+          {% if current_user %}<a href="/documentation" title="{{ _('Documentation') }}" aria-label="{{ _('Documentation') }}"
+             class="ml-auto px-2 py-0.5 rounded-md border border-gray-700 hover:text-white {% if request.url.path.startswith('/documentation') %}bg-gray-700 text-white{% else %}text-gray-300{% endif %}">?</a>{% endif %}
+          <button type="button" id="theme-toggle" class="{% if not current_user %}ml-auto {% endif %}px-2 py-0.5 rounded-md border border-gray-700 text-gray-300 hover:text-white"
                   title="{{ _('Dark / light mode') }}" aria-label="{{ _('Dark / light mode') }}"></button>
         </div>
         <script>

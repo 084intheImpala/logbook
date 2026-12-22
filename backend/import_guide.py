@@ -1,8 +1,8 @@
-"""An AGENTS.md for preparing an import: the fixed instructions in import_guide.md (the format,
+"""The AGENTS-IMPORT.md for preparing an import: the fixed instructions in import_guide.md (the format,
 how to lay out the zip, what to ask) followed by this logbook's names, so an AI assistant writes
 types, parameter keys and substrates exactly as the import expects them. The names are
 those the import itself looks up (sample_import.Lookups), as the downloading user sees them.
-Downloaded from the Import page (GET /samples/import/AGENTS.md; the old CLAUDE.md redirects there).
+Downloaded from the Import page (GET /samples/import/AGENTS-IMPORT.md; the old AGENTS.md and CLAUDE.md redirect there).
 """
 from datetime import datetime
 from pathlib import Path

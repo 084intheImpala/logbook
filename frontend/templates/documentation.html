@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ _(topic.title) if topic else _("Quick start") }} — Logbook{% endblock %}
+{% block content %}
+{# The quick start (numbered) or one topic; texts and who sees what: backend/routers/documentation.py #}
+<div class="mb-6">
+  {% if topic %}<a href="/documentation" class="text-sm text-gray-500 hover:underline">← {{ _("Quick start") }}</a>{% endif %}
+  <h1 class="text-2xl font-bold text-gray-900 {% if topic %}mt-1{% endif %}">{{ _(topic.title) if topic else _("Quick start") }}</h1>
+  <p class="text-sm text-gray-500 mt-1">{{ _(topic.about) if topic else _("The first things to do in the logbook.") }}</p>
+</div>
+
+<form method="get" action="/documentation" role="search" class="max-w-3xl mb-4">
+  <input type="search" name="q" value="{{ q }}" maxlength="100" autocomplete="off" placeholder="{{ _('Search the documentation') }}" aria-label="{{ _('Search the documentation') }}"
+         hx-get="/documentation" hx-trigger="input changed delay:200ms, search" hx-target="#doc-body" hx-select="#doc-body" hx-swap="outerHTML" hx-sync="this:replace"
+         class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+</form>
+
+<div id="doc-body" aria-live="polite">
+{% if q %}
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-100 max-w-3xl mb-8">
+  {% for r in results %}
+  <a href="{{ r.url }}" class="block p-4 hover:bg-gray-50 doc-result">
+    <span class="font-semibold text-gray-900">{{ _(r.point.title) }}</span> <span class="text-xs text-gray-500">· {{ _(r.page) }}</span>
+    <span class="block text-sm text-gray-600 mt-0.5">{{ _(r.point.text) }}</span>
+  </a>
+  {% else %}
+  <p class="p-4 text-sm text-gray-500">{{ _("Nothing here about that. Try another word, or look in the full manual.") }}</p>
+  {% endfor %}
+</div>
+{% else %}
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-100 max-w-3xl mb-8">
+  {% for p in points %}
+  <div class="p-4 flex gap-3 doc-point target:bg-blue-50" id="p{{ loop.index }}">
+    {% if not topic %}<span class="w-6 h-6 shrink-0 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center">{{ loop.index }}</span>{% endif %}
+    <div class="min-w-0">
+      <h2 class="font-semibold text-gray-900">{{ _(p.title) }}</h2>
+      <p class="text-sm text-gray-600 mt-0.5">{{ _(p.text) }}</p>
+      {% if p.links %}<p class="text-sm mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+        {% for l in p.links %}<a href="{{ l.url }}" {% if l.download %}download {% elif l.url.startswith("http") %}target="_blank" rel="noopener" {% endif %}class="text-blue-600 hover:underline">{{ _(l.label) }}{% if l.download %} ↓{% else %} →{% endif %}</a>{% endfor %}
+      </p>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+</div>
+
+<h2 class="text-lg font-semibold mb-3">{{ _("More about") }}</h2>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-w-5xl mb-6">
+  {% for k, x in topics.items() if k != key %}
+  <a href="/documentation/{{ k }}" class="block bg-white rounded-xl border border-gray-200 shadow-sm p-4 hover:border-blue-300">
+    <span class="font-semibold text-gray-900">{{ _(x.title) }}</span>
+    <span class="block text-sm text-gray-500 mt-0.5">{{ _(x.about) }}</span>
+  </a>
+  {% endfor %}
+</div>
+
+<p class="text-xs text-gray-500">{{ _("Every detail is in the full manual, on GitHub (in Portuguese):") }}
+  <a href="{{ full_manual }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">{{ _("full manual") }}</a> ·
+  <a href="{{ slides }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">{{ _("slides") }}</a>.
+  {{ _("Something unclear?") }} <a href="/suggestions?page=/documentation" class="text-blue-600 hover:underline">{{ _("Tell us in Suggestions") }}</a>.</p>
+{% endblock %}

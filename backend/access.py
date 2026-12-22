@@ -21,7 +21,7 @@ from backend.models import ACCESS_AREAS, AreaRequest, User
 
 # Open to anyone logged in, whatever their areas
 ALWAYS = ("/profile", "/change-password", "/logout", "/suggestions", "/admin/suggestions", "/approvals", "/lang",
-          "/team")
+          "/team", "/documentation")
 AREA_PATHS = {
     "calendar": ("/calendar",),
     "opportunities": ("/opportunities", "/admin/opportunities"),

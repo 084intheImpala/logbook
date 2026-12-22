@@ -3,7 +3,7 @@
 /profile/api-keys: anyone's own keys. Make one (shown once) with what it may touch, per topic
 (none / read / write; the admin topic for admins only) and whether it may delete; see when each
 was last used; revoke one. Only your own keys are listed: nobody else sees their names.
-Also the AGENTS.md for an AI assistant using the API (backend/api_guide.py).
+Also the AGENTS-API.md for an AI assistant using the API (backend/api_guide.py).
 
 /admin/api-keys (Configurations): for admins, who has working keys, how many, whether any reaches
 the admin topic or can delete, and when one was last used; no names or prefixes. An admin can
@@ -52,11 +52,17 @@ async def keys_page(request: Request, db: AsyncSession = Depends(get_db), user: 
     return await _page(request, db, user)
 
 
-@router.get("/AGENTS.md", response_class=PlainTextResponse)
+@router.get("/AGENTS-API.md", response_class=PlainTextResponse)
 async def agents_md(user: User = Depends(require_login)):
     """Instructions for an AI assistant using the API in this person's name (backend/api_guide.py)."""
     return PlainTextResponse(guide(user), media_type="text/markdown; charset=utf-8",
-                             headers={"Content-Disposition": 'attachment; filename="AGENTS.md"'})
+                             headers={"Content-Disposition": 'attachment; filename="AGENTS-API.md"'})
+
+
+@router.get("/AGENTS.md")
+async def old_agents_md(user: User = Depends(require_login)):
+    """Its old name, for links kept from before."""
+    return RedirectResponse("/profile/api-keys/AGENTS-API.md", status_code=301)
 
 
 @router.post("/new", response_class=HTMLResponse)

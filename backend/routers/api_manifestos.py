@@ -140,6 +140,23 @@ async def list_places(db: AsyncSession = Depends(get_db), user: User = Depends(s
                        for p in await manifestos.places(db)]}
 
 
+@router.get("/storage-places/{place_id}")
+async def place_contents(place_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(scope("catalogue"))):
+    """What is kept in a place, as its box sheet: a section for the place, then one for each box or drawer in it, with
+    the `bulk_sets` there (pieces in the box, IDs of those out), the `manifestos` and the loose `samples` (those you
+    can't see only counted, `hidden`)."""
+    place = await db.get(StoragePlace, place_id)
+    if place is None:
+        raise HTTPException(status_code=404, detail="Place not found")
+    return {"id": place.id, "label": place.label, "url": f"{_base()}/manifestos/places/{place.id}", "sections": [{
+        "place_id": s["place"].id, "label": s["place"].label,
+        "bulk_sets": [{"id": r["set"].id, "code": r["set"].code, "storage_note": r["set"].storage_note,
+                       "in_box": r["in_box"], "out": [p.code for p in r["out"]]} for r in s["sets"]],
+        "manifestos": [{"id": r["manifesto"].id, "title": r["manifesto"].title, "samples": r["count"]} for r in s["manifestos"]],
+        "samples": [{"id": x.id, "code": x.code, "label": x.label} for x in s["samples"]], "hidden": s["hidden"],
+    } for s in await manifestos.contents(db, user, place)]}
+
+
 @router.post("/storage-places")
 async def add_place(name: str = Form(""), parent: str | None = Form(None), db: AsyncSession = Depends(get_db),
                     user: User = Depends(scope("catalogue", "write"))):

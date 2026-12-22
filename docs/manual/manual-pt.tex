@@ -179,7 +179,10 @@ A barra lateral à esquerda está arrumada por temas:
 \end{tabularx}
 \end{center}
 
-No fundo da barra lateral estão o seletor de idioma \ui{PT / EN} e o botão
+No fundo da barra lateral estão o seletor de idioma \ui{PT / EN}, o botão
+\ui{?}, que abre a documentação (os primeiros passos e páginas curtas por tema, com pesquisa, com ligações
+para as páginas do logbook, os ficheiros \texttt{AGENTS-API.md} e \texttt{AGENTS-IMPORT.md} e, para
+coordenadores e administradores, a parte deles), e o botão
 lua/sol para o modo escuro (começa como o do sistema e fica memorizado em
 cada browser; se uma página aparecer meio clara meio escura, veja se o
 browser ou uma extensão, como o Dark Reader, está a escurecer as páginas por
@@ -978,9 +981,9 @@ que o servidor está a verificar os ficheiros (com o tempo decorrido); e
 exemplo, um ficheiro grande demais para a memória dele), a página avisa: divida o
 zip, por exemplo uma amostra por zip. Um zip pode ter no máximo 2~GB descomprimido.
 
-\textbf{Com a ajuda de um assistente de IA.} No topo da página, \ui{Descarregar um
-AGENTS.md} dá um ficheiro de instruções para um assistente como o Claude Code ou o
-Codex (para o Claude Code, chame-lhe \texttt{CLAUDE.md}): ponha-o na pasta com os registos antigos (cadernos passados a computador, folhas de
+\textbf{Com a ajuda de um assistente de IA.} No topo da página, \ui{Descarregar o
+AGENTS-IMPORT.md} dá um ficheiro de instruções para um assistente como o Claude Code ou o
+Codex (diga ao assistente para o ler): ponha-o na pasta com os registos antigos (cadernos passados a computador, folhas de
 cálculo, fotografias, ficheiros de medidas) e peça-lhe que prepare o zip. O ficheiro
 explica o logbook, o formato e como organizar o zip, e diz ao assistente para
 perguntar o que não souber em vez de inventar. Termina com os nomes deste logbook,
@@ -1768,8 +1771,8 @@ quando foi criada (como os \emph{tokens} do GitHub). No seu perfil (clique no
 seu nome, no fundo da barra lateral) $\rightarrow$ \ui{Chaves da API} dê um nome à chave (para que serve, por exemplo
 ``Claude no meu portátil''), escolha, se quiser, quando expira, e escolha
 \ui{O que pode tocar}: para cada tema (Amostras, Aprovações, Estudos,
-Procedimentos, Calendário, Catálogo, Oportunidades, Sugestões e, só para
-administradores, Administração), \ui{Nada}, \ui{Ler} ou \ui{Escrever}.
+Procedimentos, Calendário, Catálogo, Oportunidades, Sugestões, O seu perfil, só para
+coordenadores, A sua equipa e, só para administradores, Administração), \ui{Nada}, \ui{Ler} ou \ui{Escrever}.
 \ui{Ler tudo} e \ui{Tudo o que eu posso fazer} preenchem a tabela. Para apagar
 (amostras, entradas, ficheiros, estudos\ldots) é preciso também marcar
 \ui{Esta chave pode apagar}; deixe desligado se o programa não tiver de apagar.
@@ -1782,16 +1785,25 @@ pessoais}: ninguém mais as vê. Os administradores veem em \menu{Configuraçõe
 $\rightarrow$ \ui{Chaves da API} só quem tem chaves e quantas, e podem
 \ui{Revogar todas} as de uma pessoa.
 
-Uma chave nunca serve para entrar nas páginas do logbook. O tema Administração
+Os coordenadores podem gerir a sua equipa com uma chave que tenha o tema
+\ui{A sua equipa} (uma chave antiga não o tem: crie outra). Também se pode pedir acesso a uma
+amostra, mudar o nome no perfil, escolher o e-mail semanal de oportunidades, ver
+o que está guardado num sítio e procurar a caixa de uma peça bulk.
+
+Uma chave nunca serve para entrar nas páginas do logbook; por isso o seu e-mail
+e a sua palavra-passe só se mudam nas páginas. O tema Administração
 deixa de funcionar assim que o dono deixa de ser administrador (o resto
 continua, com os direitos que tem). O que as páginas registam na atividade
 também fica registado quando feito com a chave, com o nome dela; e ainda o que
 se apaga, muda de nome ou mexe em pessoas e permissões.
 
-\ui{Descarregar um AGENTS.md}, na mesma página, dá um ficheiro de instruções
+\ui{Descarregar o AGENTS-API.md}, na mesma página, dá um ficheiro de instruções
 para um assistente de IA que use a API com a sua chave: como enviar a chave
 (numa variável de ambiente, nunca num ficheiro), as regras, e todas as rotas
-que pode usar, por tema. Os pedidos e um exemplo estão também no README, em
+que pode usar, por tema, com os campos de cada uma: os obrigatórios, os valores
+por omissão e os valores aceites. O próprio
+assistente pode atualizar o ficheiro com a chave (\texttt{GET /api/v1/guide}); se tiver um
+ficheiro anterior a esta opção, descarregue-o de novo. Os pedidos e um exemplo estão também no README, em
 \emph{The API}.
 
 \subsection{Esquemas de parâmetros}

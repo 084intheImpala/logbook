@@ -82,14 +82,7 @@ async def request_access(request: Request, sample_id: int, level: str = Form("vi
     if (can_edit(current_user, sample) if level == "edit" else can_view(current_user, sample)):
         request.session["flash"] = t(request, "You already have that access.")
         return back
-    req = (await db.execute(select(AccessRequest).where(
-        AccessRequest.sample_id == sample_id, AccessRequest.user_id == current_user.id,
-        AccessRequest.level == level, AccessRequest.status == "pending"))).scalar_one_or_none()
-    if req is None:
-        req = AccessRequest(sample_id=sample_id, user_id=current_user.id, level=level)
-        db.add(req)
-    req.message = message.strip() or None
-    await db.commit()
+    req = await approvals.ask_access(db, current_user, sample, level, message)
     request.session["flash"] = t(request, "Request sent to {name}.", name=sample.owner.display_name)
     await approvals.tell_owner_of_request(request, req)
     return back

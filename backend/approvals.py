@@ -163,6 +163,19 @@ async def approve_request(db: AsyncSession, user: User, request_id: int, note: s
     return req
 
 
+async def ask_access(db: AsyncSession, user: User, sample: Sample, level: str, message: str) -> AccessRequest:
+    """Ask the sample's owner for view or edit access; a request still waiting gets the new message. Commits."""
+    req = (await db.execute(select(AccessRequest).where(
+        AccessRequest.sample_id == sample.id, AccessRequest.user_id == user.id,
+        AccessRequest.level == level, AccessRequest.status == "pending"))).scalar_one_or_none()
+    if req is None:
+        req = AccessRequest(sample_id=sample.id, user_id=user.id, level=level)
+        db.add(req)
+    req.message = message.strip() or None
+    await db.commit()
+    return req
+
+
 async def deny_request(db: AsyncSession, user: User, request_id: int, note: str | None = None,
                        allow_requester: bool = True) -> tuple[AccessRequest, bool]:
     """(the request, whether its author withdrew it rather than someone declining it)."""
