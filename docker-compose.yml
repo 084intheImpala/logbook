@@ -29,6 +29,7 @@ services:
       - ./uploads:/app/uploads
       - ./backend:/app/backend
       - ./frontend:/app/frontend
+      - ./docs:/app/docs:ro   # the manual and slides on the Documentation page
     # Docker's port publishing isn't reachable from Windows under WSL mirrored
     # networking, so bind uvicorn directly on the WSL host network instead.
     network_mode: host
