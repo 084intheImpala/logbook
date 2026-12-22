@@ -3,13 +3,16 @@ each with links to the pages it talks about. Everyone sees only what they can us
 `needs` an area or a role (coordinator, admin) isn't shown to the others, and its page answers 403.
 
 Kept short on purpose: the full manual and slides (docs/) are on GitHub, linked at the end. The texts are English,
-translated on the page (backend/translations/documentation.py)."""
+translated on the page (backend/translations/documentation.py). The search (?q=) looks in what the person can
+see, in the page's language."""
+import unicodedata
 from typing import NamedTuple
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from backend.auth import require_login
+from backend.i18n import t
 from backend.models import ACCESS_AREAS, User
 from backend.templating import templates
 
@@ -136,16 +139,38 @@ def _points(user: User, points) -> list[Point]:
     return [p._replace(links=tuple(x for x in p.links if opens(x))) for p in points if allowed(user, p.needs)]
 
 
-def _page(request: Request, user: User, points, topic: str | None = None) -> HTMLResponse:
+def _fold(text: str) -> str:
+    """Lower case without accents: "analise" finds "Análise"."""
+    return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))
+
+
+def search(request: Request, user: User, q: str) -> list[dict]:
+    """The points `user` can see that have every word of `q` (in their title, text, links or topic's title), in the
+    page's language: those with all of them in the title first. `url` leads to the point on its page."""
+    words = _fold(q).split()
+    pages = [("/documentation", "Quick start", QUICK_START)] + [
+        (f"/documentation/{key}", x.title, x.points) for key, x in TOPICS.items() if allowed(user, x.needs)]
+    found = []
+    for url, page, points in pages:
+        for n, p in enumerate(_points(user, points), 1):
+            title = _fold(t(request, p.title))
+            text = " ".join([title, *(_fold(t(request, x)) for x in (p.text, page, *(link.label for link in p.links)))])
+            if words and all(w in text for w in words):
+                found.append((not all(w in title for w in words), {"point": p, "page": page, "url": f"{url}#p{n}"}))
+    return [r for _, r in sorted(found, key=lambda x: x[0])]
+
+
+def _page(request: Request, user: User, points, topic: str | None = None, q: str = "") -> HTMLResponse:
     return templates.TemplateResponse("documentation.html", {
         "request": request, "current_user": user, "topic": TOPICS[topic] if topic else None, "key": topic,
+        "q": q, "results": search(request, user, q) if q else [],
         "points": _points(user, points), "topics": {k: x for k, x in TOPICS.items() if allowed(user, x.needs)},
         "full_manual": FULL_MANUAL, "slides": SLIDES})
 
 
 @router.get("", response_class=HTMLResponse)
-async def quick_start(request: Request, current_user: User = Depends(require_login)):
-    return _page(request, current_user, QUICK_START)
+async def quick_start(request: Request, q: str = "", current_user: User = Depends(require_login)):
+    return _page(request, current_user, QUICK_START, q=q.strip()[:100])
 
 
 @router.get("/{topic}", response_class=HTMLResponse)

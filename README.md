@@ -1840,7 +1840,8 @@ the shared reference lists, Substrates and Partners, a tab each), **Lab**
 admins). At the bottom, what is personal: **Approvals** (everything waiting
 for you, with a badge) and **Suggestions** (for admins, the Inbox). Under them, next
 to the language and dark mode buttons, **?** opens the documentation (`/documentation`, `routers/documentation.py`): a
-quick start and a short page per topic, with links to the pages and the
+quick start and a short page per topic, with a search box over all of them (accents
+don't matter), links to the pages and the
 `AGENTS-API.md` / `AGENTS-IMPORT.md` downloads. Each account sees only what it
 can use; the coordinators' and admins' pages answer 403 to the rest. The full
 manual and slides stay on GitHub, linked at the end. New

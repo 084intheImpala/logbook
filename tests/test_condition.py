@@ -63,7 +63,7 @@ def test_importing_and_updating_the_condition(world):
     _confirm(client, _upload(client, item))
     [s] = _samples(label="COND I1")
     assert (s.condition, s.condition_on, s.condition_note) == ("destroyed", date(2025, 2, 1), "broke")
-    [a] = _samples(label="A", cut_step_id=_samples(label="B")[0].cut_step_id)
+    [a] = _samples(label="A", cut_step_id=_samples(label="B")[-1].cut_step_id)
     assert a.condition == "missing" and a.condition_on == date.today()
     assert _samples(label="B")[-1].condition is None
 

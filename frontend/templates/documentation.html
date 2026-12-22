@@ -8,9 +8,28 @@
   <p class="text-sm text-gray-500 mt-1">{{ _(topic.about) if topic else _("The first things to do in the logbook.") }}</p>
 </div>
 
+<form method="get" action="/documentation" role="search" class="max-w-3xl mb-4">
+  <input type="search" name="q" value="{{ q }}" maxlength="100" autocomplete="off" placeholder="{{ _('Search the documentation') }}" aria-label="{{ _('Search the documentation') }}"
+         hx-get="/documentation" hx-trigger="input changed delay:200ms, search" hx-target="#doc-body" hx-select="#doc-body" hx-swap="outerHTML" hx-sync="this:replace"
+         class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+</form>
+
+<div id="doc-body" aria-live="polite">
+{% if q %}
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-100 max-w-3xl mb-8">
+  {% for r in results %}
+  <a href="{{ r.url }}" class="block p-4 hover:bg-gray-50 doc-result">
+    <span class="font-semibold text-gray-900">{{ _(r.point.title) }}</span> <span class="text-xs text-gray-500">· {{ _(r.page) }}</span>
+    <span class="block text-sm text-gray-600 mt-0.5">{{ _(r.point.text) }}</span>
+  </a>
+  {% else %}
+  <p class="p-4 text-sm text-gray-500">{{ _("Nothing here about that. Try another word, or look in the full manual.") }}</p>
+  {% endfor %}
+</div>
+{% else %}
 <div class="bg-white rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-100 max-w-3xl mb-8">
   {% for p in points %}
-  <div class="p-4 flex gap-3 doc-point">
+  <div class="p-4 flex gap-3 doc-point target:bg-blue-50" id="p{{ loop.index }}">
     {% if not topic %}<span class="w-6 h-6 shrink-0 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center">{{ loop.index }}</span>{% endif %}
     <div class="min-w-0">
       <h2 class="font-semibold text-gray-900">{{ _(p.title) }}</h2>
@@ -21,6 +40,8 @@
     </div>
   </div>
   {% endfor %}
+</div>
+{% endif %}
 </div>
 
 <h2 class="text-lg font-semibold mb-3">{{ _("More about") }}</h2>

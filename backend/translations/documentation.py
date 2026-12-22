@@ -4,6 +4,9 @@ PT = {
     "Quick start": "Primeiros passos",
     "The first things to do in the logbook.": "As primeiras coisas a fazer no logbook.",
     "More about": "Mais sobre",
+    "Search the documentation": "Pesquisar na documentação",
+    "Nothing here about that. Try another word, or look in the full manual.":
+        "Não há aqui nada sobre isso. Tente outra palavra, ou veja o manual completo.",
     "Every detail is in the full manual, on GitHub (in Portuguese):": "Todos os pormenores estão no manual completo, no GitHub:",
     "full manual": "manual completo",
     "slides": "slides",

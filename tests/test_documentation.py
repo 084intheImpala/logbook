@@ -60,6 +60,35 @@ def test_the_button_is_by_the_language_and_dark_mode_ones(people, world):
     assert people["admin"].get("/documentation/nothing").status_code == 404
 
 
+def _results(client, q: str) -> list[str]:
+    return re.findall(r'<a href="([^"]+)" class="[^"]*doc-result"', _main(client.get("/documentation", params={"q": q})))
+
+
+def test_the_search_finds_points_in_the_pages_language_and_leads_to_them(people, world):
+    c = people["member"]
+    found = _results(c, "analise")   # without the accent
+    assert found and all(x.startswith("/documentation") for x in found)
+    [cut] = _results(c, "DIVIDIR pedacos")
+    url, anchor = cut.split("#")
+    assert re.search(rf'id="{anchor}">.*?Dividir em pedaços', _main(c.get(url)), re.S)
+    assert _results(c, "xyzzy") == [] and "Não há aqui nada" in c.get("/documentation?q=xyzzy").text
+    assert "Preencha o seu perfil" in _main(c.get("/documentation?q=%20"))   # nothing typed: the quick start
+    page = c.get("/documentation", params={"q": '"><script>alert(1)</script>'}).text
+    assert "<script>alert(1)" not in page
+    english = world.client(world.user("docs-english"))
+    english.post("/lang", data={"lang": "en", "back": "/documentation"})
+    assert _results(english, "cut pieces") and not _results(english, "pedaços")
+
+
+def test_the_search_only_looks_in_what_the_person_can_see(people):
+    assert any("/admin#" in x for x in _results(people["admin"], "chaves"))
+    for who in ("member", "coordinator", "calendar"):
+        assert not any("/admin#" in x for x in _results(people[who], "chaves"))
+    assert any("/coordinators#" in x for x in _results(people["coordinator"], "membros"))
+    assert not any("/coordinators#" in x for x in _results(people["member"], "membros"))
+    assert _results(people["calendar"], "substratos") == []
+
+
 def test_every_text_is_translated():
     points = [*QUICK_START, *(p for x in TOPICS.values() for p in x.points)]
     texts = {t for p in points for t in (p.title, p.text, *(link.label for link in p.links))}
