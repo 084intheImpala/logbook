@@ -20,10 +20,11 @@ from backend.activity import log as log_activity
 from backend.api_keys import require_api_key, scope, via_api
 from backend.auth import can_edit_entry, can_view, load_sample
 from backend.database import get_db
+from backend.deposition_rate import CONDITION_KEYS, DEPOSITION_TYPE_NAME, all_samples, last_rate
 from backend.entry_forms import ANALYSIS, STEP, EntryError, Kind, run_entries, save_entry
 from backend.lineage import SPECIAL_STEP_TYPES
-from backend.models import Analysis, Attachment, Sample, User
-from backend.params import parse_date
+from backend.models import Analysis, Attachment, ProcessStepType, Sample, User
+from backend.params import parse_date, parse_form
 from backend.routers.analyses import remove_analysis
 from backend.routers.api import _find_user
 from backend.routers.steps import remove_step
@@ -228,6 +229,27 @@ def _sent(type=None, date=None, parameters=None, notes=None, location=None, perf
             "planned": planned} | extra
 
 
+@router.get("/deposition-rate")
+async def last_known_rate(machine: str = "", target: str = "", atmosphere: str = "", gas_flow: str = "", power: str = "",
+                          db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples"))):
+    """The rate (nm/min) of the latest deposition with these conditions, among those you can see, as the Deposition
+    form's "Use the last known rate": at least one of the conditions, spelled as in their lists; those not given match
+    anything. `how`: measured or typed; `rate` null if there is none."""
+    schema = (await db.execute(select(ProcessStepType.parameter_schema).where(
+        ProcessStepType.name == DEPOSITION_TYPE_NAME))).scalar_one()
+    given = dict(zip(CONDITION_KEYS, (machine, target, atmosphere, gas_flow, power)))
+    params, _ = parse_form({f"p::{k}": v for k, v in given.items()}, [f for f in schema or [] if f["key"] in CONDITION_KEYS])
+    if not params:
+        raise HTTPException(status_code=400, detail=f"Give at least one of: {', '.join(CONDITION_KEYS)}.")
+    point = last_rate(user, await all_samples(db), params)
+    if point is None:
+        return {"rate": None}
+    return {"rate": point.rate, "how": "measured" if point.n else "typed", "measurements": point.n,
+            "sample": point.sample.code, "sample_id": point.sample.id, "step_id": point.step.id,
+            "performed_at": point.step.performed_at,
+            "conditions": {k: v for k, v in (point.step.parameters or {}).items() if k in CONDITION_KEYS}}
+
+
 @router.post("/samples/{sample_id}/steps")
 async def add_step(request: Request, sample_id: int, type: str | None = Form(None), date: str | None = Form(None),
                    parameters: str | None = Form(None), notes: str | None = Form(None),
@@ -239,7 +261,9 @@ async def add_step(request: Request, sample_id: int, type: str | None = Form(Non
                    db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples", "write"))):
     """Add a process step, as the sample's "Add a step" form does: if you can edit the sample; someone in
     the owner's team who can't proposes it instead, and it waits for the owner's approval. `also_on`: the
-    other samples of the run (those you can edit)."""
+    other samples of the run (those you can edit; ids).
+    `type` (needed) is a step type's id or name (/types), `parameters` JSON text such as {"rate": 2.5}, with that
+    type's keys; `performer` an id or username, or `performed_by` a name; `layer_on` / `layer_partial` for a Deposition."""
     sample = await load_sample(db, sample_id, user, "propose")
     sent = _sent(type, date, parameters, notes, location, performer, performed_by, procedure_id, planned,
                  layer_on=layer_on, layer_partial=layer_partial)
@@ -255,7 +279,8 @@ async def add_analysis(request: Request, sample_id: int, type: str | None = Form
                        device: str | None = Form(None), also_on: str = Form(""),
                        photos: list[UploadFile | str] = File([]), files: list[UploadFile | str] = File([]),
                        db: AsyncSession = Depends(get_db), user: User = Depends(scope("samples", "write"))):
-    """Add an analysis, as the sample's "Add an analysis" form does (who may: as for a step)."""
+    """Add an analysis, as the sample's "Add an analysis" form does (who may, and the fields: as
+    for a step); `device`: the one it was measured on."""
     sample = await load_sample(db, sample_id, user, "propose")
     sent = _sent(type, date, parameters, notes, location, performer, performed_by, procedure_id, planned,
                  device=device)

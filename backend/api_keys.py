@@ -41,21 +41,26 @@ TOPICS = {
     "catalogue": ("Catalogue", "Substrates, partners, step and analysis types, dropdown lists."),
     "opportunities": ("Opportunities", "Schools, fellowships and calls: read, add, and review if you are a reviewer."),
     "suggestions": ("Suggestions", "Suggestions for the logbook."),
+    "profile": ("Your profile", "Your name and initials, and asking for more of the logbook. Your e-mail and password are "
+                                "only changed on the pages."),
+    "team": ("Your team", "Coordinators only: your team's members, their accounts, access and passwords."),
     "admin": ("Administration", "Admins only: people and teams, types, dropdown lists, equipment, opportunity "
                                 "sources, the activity log, CSV exports, IDs, any sample's owner."),
 }
 ADMIN_TOPIC = "admin"
+TEAM_TOPIC = "team"   # for coordinators, as the My team page
 LEVELS = ("read", "write")
 
 
-# The access area (models.ACCESS_AREAS, backend/access.py) each topic needs; suggestions need none, admin is for admins
+# The access area (models.ACCESS_AREAS, backend/access.py) each topic needs; suggestions and profile need none, team is for
+# coordinators, admin for admins
 TOPIC_AREAS = {"samples": "lab", "approvals": "lab", "studies": "lab", "procedures": "lab", "catalogue": "lab",
                "calendar": "calendar", "opportunities": "opportunities"}
 
 
 def topics_for(user: User) -> list[str]:
     """The topics this person can give a key (and that a key of theirs works for, checked on each call)."""
-    return [t for t in TOPICS if (user.is_admin if t == ADMIN_TOPIC
+    return [t for t in TOPICS if (user.is_admin if t == ADMIN_TOPIC else user.is_coordinator if t == TEAM_TOPIC
                                   else t not in TOPIC_AREAS or user.has_area(TOPIC_AREAS[t]))]
 
 
@@ -123,6 +128,8 @@ def scope(topic: str | None, level: str = "read", delete: bool = False):
             return user
         if topic == ADMIN_TOPIC and not user.is_admin:
             _refuse(403, "This is for admins only.")
+        if topic == TEAM_TOPIC and not user.is_coordinator:
+            _refuse(403, "This is for team coordinators only.")
         if topic not in topics_for(user):   # an access area its owner doesn't have (any more)
             _refuse(403, f"Your account can't use {topic}: ask for access on your profile.")
         if not allows(api_key, topic, level):

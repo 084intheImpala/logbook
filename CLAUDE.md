@@ -118,7 +118,7 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   their files; checked as a dry run (rolled back) and previewed, then imported from `uploads/.imports/<token>/`.
   Codes per prefix/year in date order; owner (hand-over), team, or the uploader; cuts with pieces; Deposition
   `ref`/`on`. Messages are English templates put through `tr` (translated in `translations/sample_import.py`).
-  The page offers a generated `AGENTS.md` (`/samples/import/AGENTS.md`; the old `CLAUDE.md` URL redirects) for an AI
+  The page offers a generated `AGENTS-IMPORT.md` (`/samples/import/AGENTS-IMPORT.md`; the old `AGENTS.md`/`CLAUDE.md` URLs redirect) for an AI
   assistant preparing the files (`import_guide.py` + `import_guide.md`, with this logbook's types/parameter
   keys/substrates; no people): update it with the format.
 - **Updating samples already here** (`sample_update.py`, an `Updater` plugged into `Importer.run`; routes in
@@ -160,13 +160,14 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   anyone: made at `/profile/api-keys` (`routers/api_keys.py`, `profile/api_keys.html`), only the owner sees them;
   admins' `/admin/api-keys` shows who has keys and how many (no names) and "Revoke all". A key's rights = its
   scopes ∩ its owner's rights: `ApiKey.scopes` per topic (`api_keys.TOPICS`: samples, approvals, studies,
-  procedures, calendar, catalogue, opportunities, suggestions, admin (admins only)) read/write, plus `can_delete`.
+  procedures, calendar, catalogue, opportunities, suggestions, profile, team (coordinators only), admin (admins only)) read/write, plus `can_delete`.
   `require_api_key` on every router (`Authorization: Bearer lbk_…`, only the SHA-256 stored, 401
   unknown/revoked/expired; the session never counts); each route declares exactly one `scope(topic, level,
   delete=)` (tested), then checks the person's rights as its page does (`load_sample`, `load_study`,
   `load_procedure`, `can_edit_entry`, `can_decide`, `bookings.can_change`, `files.writable_attachment`…; a new route
-  must too). File routes use `scope(None)` and check the file's topic. `/profile/api-keys/AGENTS.md`
-  (`api_guide.py`) lists every route by topic, read off the routers. Samples (search via `search._search`, record = `sample_backup.documents`), manifesto link,
+  must too). File routes use `scope(None)` and check the file's topic. `/profile/api-keys/AGENTS-API.md`
+  (`api_guide.py`, also `GET /api/v1/guide` with a key) lists every route by topic with its fields, read off the routers (fixed choices in `VALUES`; a route
+  that reads `request.form()` itself needs its fields in `FORM_FIELDS`; every API route needs a docstring). Samples (search via `search._search`, record = `sample_backup.documents`), manifesto link,
   import check/run (token `api<user id>x…`, `sample_import.finish_import`), approvals (`approvals.approve_entry` etc.,
   shared with the page), opportunities (add, review), their sources (list, `active` on/off), users/teams, a sample's
   owner (`_hand_over`, pieces, `recode.change`), ID, visibility, shares, the activity log, studies (`study_documents`,
@@ -174,7 +175,8 @@ and English. Pages are server-rendered from `frontend/templates`; routes in `bac
   calling the pages' own code (shared functions pulled out of the web routers): `api_entries.py` (steps/analyses via
   `entry_forms.save_entry`, done, duplicate, delete, reorder), `api_samples.py` (create/edit/cut, devices, hand-overs),
   `api_files.py` (files, study references/files, note order), `api_catalogue.py` (substrates, partners, equipment,
-  bookings, procedures, suggestions), `api_people.py` (users, teams, types, opportunity sources/people, CSV exports).
+  bookings, procedures, suggestions), `api_people.py` (users, teams, types, opportunity sources/people, CSV exports),
+  `api_mine.py` (own profile, a coordinator's team; never the owner's own e-mail or password: a key must not become a login).
   Activity log detail gets "API key “name”" (`api_keys.via_api`); deletes/renames/permission changes are logged even
   where the page doesn't log them.
 - **Deleting several samples** (`samples.delete_selected`): the confirm page asks to type the number of samples

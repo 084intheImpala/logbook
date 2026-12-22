@@ -3,7 +3,8 @@ PT = {
     "API keys": "Chaves da API",
     "A key lets a program (an AI assistant, a script) use the logbook's API in your name. Choose what each key may touch: it never does more than you can do on the pages, and only what you tick here. Only you see your keys. Everything done with a key is in the activity log, with the key's name.":
         "Uma chave deixa um programa (um assistente de IA, um script) usar a API do logbook em seu nome. Escolha o que cada chave pode tocar: nunca faz mais do que pode fazer nas páginas, e só o que assinalar aqui. Só o próprio vê as suas chaves. Tudo o que é feito com uma chave fica no registo de atividade, com o nome da chave.",
-    "Download an AGENTS.md": "Descarregar um AGENTS.md",
+    "Download AGENTS-API.md": "Descarregar o AGENTS-API.md",
+    "Download AGENTS-IMPORT.md": "Descarregar o AGENTS-IMPORT.md",
     "instructions for an AI assistant using the API with your key: how to send it, the rules, and every route it can use.":
         "instruções para um assistente de IA que use a API com a sua chave: como a enviar, as regras e todas as rotas que pode usar.",
     "Your new key {name}. Copy it now: it won't be shown again.":
@@ -54,6 +55,11 @@ PT = {
     "Schools, fellowships and calls: read, add, and review if you are a reviewer.":
         "Escolas, bolsas e concursos: ler, adicionar, e rever se for revisor.",
     "Suggestions for the logbook.": "Sugestões para o logbook.",
+    "Your name and initials, and asking for more of the logbook. Your e-mail and password are only changed on the pages.":
+        "O seu nome e iniciais, e pedir acesso a mais partes do logbook. O seu e-mail e a palavra-passe só se mudam nas páginas.",
+    "Your team": "A sua equipa",
+    "Coordinators only: your team's members, their accounts, access and passwords.":
+        "Só coordenadores: os membros da sua equipa, as suas contas, acessos e palavras-passe.",
     "Admins only: people and teams, types, dropdown lists, equipment, opportunity sources, the activity log, CSV exports, IDs, any sample's owner.":
         "Só administradores: pessoas e equipas, tipos, listas de opções, equipamento, fontes de oportunidades, o registo de atividade, exportações CSV, IDs, o dono de qualquer amostra.",
     # admins' overview

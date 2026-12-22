@@ -1,5 +1,6 @@
 """Personal, scoped API keys (backend/api_keys.py): what a key may do is its scopes and its owner's rights
-together; the keys pages (/profile/api-keys, the admins' /admin/api-keys) and the API's AGENTS.md."""
+together; the keys pages (/profile/api-keys, the admins' /admin/api-keys) and the API's AGENTS-API.md."""
+import inspect
 import re
 from datetime import datetime
 
@@ -26,7 +27,7 @@ def _sample(sample_id: int) -> Sample:
 
 
 ALL_BUT_ADMIN = {t: "write" for t in ("samples", "approvals", "studies", "procedures", "calendar", "catalogue",
-                                      "opportunities", "suggestions")}
+                                      "opportunities", "suggestions", "profile")}
 
 
 # ── Making keys ──────────────────────────────────────────────────────────────
@@ -185,16 +186,68 @@ def test_files_follow_the_topic_and_the_rights_of_what_they_hang_off(world):
         f"/api/v1/files/{att}/delete").status_code == 200
 
 
-# ── AGENTS.md ────────────────────────────────────────────────────────────────
+# ── AGENTS-API.md ────────────────────────────────────────────────────────────────
 
 def test_the_agents_md_lists_the_routes_the_person_could_use(world):
     user, admin = world.user("agentsuser"), world.user("agentsadmin", admin=True)
-    r = world.client(user).get("/profile/api-keys/AGENTS.md")
+    r = world.client(user).get("/profile/api-keys/AGENTS-API.md")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/markdown")
-    assert 'filename="AGENTS.md"' in r.headers["content-disposition"]
+    assert 'filename="AGENTS-API.md"' in r.headers["content-disposition"]
+    old = world.client(user).get("/profile/api-keys/AGENTS.md")   # its old name still leads there
+    assert old.status_code == 301 and old.headers["location"] == "/profile/api-keys/AGENTS-API.md"
     md = r.text
     assert md.startswith("# Using the Logbook's API") and "Authorization: Bearer $LOGBOOK_API_KEY" in md
     assert "`GET /api/v1/me`" in md and "`POST /api/v1/samples/{sample_id}/delete` · write + delete" in md
     assert "(`admin`)" not in md and "/api/v1/activity" not in md
-    assert "(`admin`)" in world.client(admin).get("/profile/api-keys/AGENTS.md").text
-    assert world.client(None).get("/profile/api-keys/AGENTS.md").status_code in (302, 303, 401)
+    assert "(`admin`)" in world.client(admin).get("/profile/api-keys/AGENTS-API.md").text
+    assert world.client(None).get("/profile/api-keys/AGENTS-API.md").status_code in (302, 303, 401)
+
+
+def test_the_agents_md_gives_each_routes_fields(world):
+    md = world.client(world.user("agentsfields", admin=True)).get("/profile/api-keys/AGENTS-API.md").text
+    lines = md.splitlines()
+
+    def takes(route: str) -> str:
+        [i] = [i for i, line in enumerate(lines) if line.startswith(f"- `{route}`")]
+        return lines[i + 1]
+
+    study = takes("POST /api/v1/studies")
+    assert study.startswith("  - Form: `title` (needed), ")
+    assert "`visibility` (default `team`; one of: personal, team, public)" in study
+    assert "`status` (default `ongoing`; one of: todo, ongoing, concluded)" in study and "`owners`" in study
+    assert takes("GET /api/v1/samples").startswith("  - In the address: `q`")
+    assert "`recode` (default `false`; true / false)" in takes("POST /api/v1/samples/{sample_id}/owner")   # its name in the form
+    assert "`files` (a file, repeat it for several)" in takes("POST /api/v1/import/check")
+    # read by hand from the form, so written in the guide (FORM_FIELDS)
+    assert "`title` (needed)" in takes("POST /api/v1/opportunities") and "euraxess" in takes("POST /api/v1/opportunity-sources")
+    assert "never as a JSON body" in md and "422" in md
+    assert "_KINDS" not in md   # no names from the code
+
+
+def test_every_route_is_explained_and_no_field_read_by_hand_is_left_out():
+    """A route that reads request.form() itself must have its fields in api_guide.FORM_FIELDS."""
+    from fastapi.routing import APIRoute
+
+    from backend import api_guide
+    from backend.routers import bulk_sets as bulk_set_routes
+    from backend.routers.api import OPPORTUNITY_TEXT
+
+    assert [f"{method} {path}" for method, path, _, doc, _ in api_guide.routes() if not doc] == []
+    by_hand = {r.path.removeprefix(api_guide.API) for router in api_guide._routers() for r in router.routes
+               if isinstance(r, APIRoute) and re.search(r"request\.form\(\)|_fields\(request", inspect.getsource(r.endpoint))}
+    assert by_hand == set(api_guide.FORM_FIELDS)
+    for path in ("/opportunities", "/opportunities/{opportunity_id}"):
+        assert set(OPPORTUNITY_TEXT) <= set(api_guide.FORM_FIELDS[path])
+    given_by_name = {"substrate_id", "team_id"}   # sent as `substrate` and `team`
+    for path in ("/bulk-sets", "/bulk-sets/{set_id}"):
+        assert set(bulk_set_routes.FIELDS) - given_by_name <= set(api_guide.FORM_FIELDS[path])
+
+
+def test_a_study_made_as_the_agents_md_says(world):
+    user = world.user("agentsstudy")
+    c = _api(_make_key(user, name="study"))
+    made = c.post("/api/v1/studies", data={"title": "Annealing of Ga2O3", "visibility": "team"})
+    assert made.status_code == 200 and made.json()["title"] == "Annealing of Ga2O3"
+    # what the guide warns about: a JSON body isn't read
+    refused = c.post("/api/v1/studies", json={"title": "As JSON"})
+    assert refused.status_code == 422 and refused.json()["detail"][0]["loc"] == ["body", "title"]

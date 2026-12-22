@@ -150,24 +150,30 @@ async def found(request: Request, set_id: int, label: str = Form(""), db: AsyncS
     return RedirectResponse(f"/samples/{piece.id}", status_code=303)
 
 
-@router.post("/find/new")
-async def unplaced(request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
-    """No set fits: a bulk sample of the team (WBS), tagged, with what is known about it in its description."""
-    from backend.routers.samples import _form_fields, _tr, add_sample
-    form = await request.form()
-    q = {k: str(form.get(k, "")).strip() for k in FIND_FIELDS}
-    label = str(form.get("label", "")).strip()
+async def add_unplaced(db: AsyncSession, user: User, q: dict, label: str, tr) -> tuple[Sample | None, Team, str | None]:
+    """No set fits: a bulk sample of the team (WBS), tagged, with what is known about it (`q`, FIND_FIELDS) in its
+    description. (the sample, the team, why not); the caller commits. `tr` words the messages."""
+    from backend.routers.samples import _form_fields, add_sample
     teams = await _teams(db)
-    team = next((t for t in teams if t.id == _default_team(teams, current_user)), None)
-    if team is None or not (current_user.is_admin or any(m.team_id == team.id for m in current_user.memberships)):
+    team = next((t for t in teams if t.id == _default_team(teams, user)), None)
+    if team is None or not (user.is_admin or any(m.team_id == team.id for m in user.memberships)):
         raise HTTPException(status_code=403, detail="Only members of a team can add a bulk sample of their team here.")
-    known = [f"{t(request, k_label)}: {q[k]}" for k, k_label in (
+    known = [f"{tr(k_label)}: {q[k]}" for k, k_label in (
         ("dopant", "Material / dopant"), ("orientation", "Orientation"), ("thickness_um", "Thickness (µm)"),
         ("written", "Written on it or its box")) if q[k]]
-    description = "\n".join([t(request, "Bulk set not known: none fitted what was known about it.")] + known)
+    description = "\n".join([tr("Bulk set not known: none fitted what was known about it.")] + known)
     sample, _, error = await add_sample(
-        db, current_user, _form_fields("bulk", label, "", "", "", "", q["written"], "", description,
-                                       bulk_sets.UNKNOWN_SET_TAG), "team", None, _tr(request), team=team)
+        db, user, _form_fields("bulk", label, "", "", "", "", q["written"], "", description,
+                                       bulk_sets.UNKNOWN_SET_TAG), "team", None, tr, team=team)
+    return sample, team, error
+
+
+@router.post("/find/new")
+async def unplaced(request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
+    from backend.routers.samples import _tr
+    form = await request.form()
+    q = {k: str(form.get(k, "")).strip() for k in FIND_FIELDS}
+    sample, team, error = await add_unplaced(db, current_user, q, str(form.get("label", "")).strip(), _tr(request))
     if error:
         request.session["flash_error"] = error
         return RedirectResponse("/bulk-sets/find?" + "&".join(f"{k}={v}" for k, v in q.items()), status_code=303)

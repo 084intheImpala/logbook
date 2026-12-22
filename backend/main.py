@@ -9,7 +9,7 @@ from backend.config import settings
 from backend.database import AsyncSessionLocal, get_db
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.migrate import migrate
-from backend.routers import samples, steps, analyses, files, attach, admin, search, substrates, suggestions, projects, teams, approvals, team, activity, devices, studies, procedures, sample_import, sleeve, calendar, equipment, sample_files, opportunities, api, api_keys, lists, api_entries, api_samples, api_files, api_catalogue, api_people, api_bulk_sets, api_manifestos, bulk_sets, membranes, manifestos
+from backend.routers import samples, steps, analyses, files, attach, admin, search, substrates, suggestions, projects, teams, approvals, team, activity, devices, studies, procedures, sample_import, sleeve, calendar, equipment, sample_files, opportunities, api, api_keys, lists, api_entries, api_samples, api_files, api_catalogue, api_people, api_bulk_sets, api_manifestos, api_mine, bulk_sets, membranes, manifestos
 from backend.routers import auth as auth_router
 from backend.auth import get_current_user, NoAccessException, RequiresLoginException, RequiresProfileException
 from backend.seed import seed_types
@@ -59,7 +59,7 @@ app.mount("/static", StaticFiles(directory="frontend/static"), name="static")
 
 app.include_router(auth_router.router, tags=["auth"])
 app.include_router(api.router)   # /api/v1: API keys only, never the session (backend/api_keys.py)
-for _api_part in (api_entries, api_samples, api_files, api_catalogue, api_people, api_bulk_sets, api_manifestos):   # the rest of /api/v1, by topic
+for _api_part in (api_entries, api_samples, api_files, api_catalogue, api_people, api_bulk_sets, api_manifestos, api_mine):   # the rest of /api/v1, by topic
     app.include_router(_api_part.router)
 app.include_router(api_keys.router)
 app.include_router(api_keys.admin_router)   # before admin, like the others below

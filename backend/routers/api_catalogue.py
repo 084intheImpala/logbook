@@ -424,6 +424,7 @@ async def list_bookings(start: str = "", end: str = "", equipment: list[str] = Q
 
 @router.get("/bookings/{booking_id}")
 async def get_booking(booking_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(scope("calendar"))):
+    """One booking."""
     return _booking(await calendar_routes._booking(db, booking_id))
 
 

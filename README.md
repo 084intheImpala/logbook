@@ -763,10 +763,10 @@ says it's saving. If the server stops answering (a file too big for its
 memory, for instance) the page says so: split the zip, e.g. one sample per zip.
 A zip may unpack to at most 2 GB.
 
-**With an AI assistant.** **Download an AGENTS.md** at the top of the page
-(`GET /samples/import/AGENTS.md`, `backend/import_guide.py`; the old
-`/samples/import/CLAUDE.md` redirects there) gives an
-instruction file for an assistant such as Claude Code or Codex (name it `CLAUDE.md` for Claude Code): put it in the folder
+**With an AI assistant.** **Download AGENTS-IMPORT.md** at the top of the page
+(`GET /samples/import/AGENTS-IMPORT.md`, `backend/import_guide.py`; the old
+`/samples/import/AGENTS.md` and `CLAUDE.md` redirect there) gives an
+instruction file for an assistant such as Claude Code or Codex (tell the assistant to read it, or say so in the folder's `AGENTS.md` / `CLAUDE.md`): put it in the folder
 with the old records (typed-up notebooks, spreadsheets, photos, data files)
 and ask it to prepare the zip. The fixed part (`backend/import_guide.md`)
 explains the logbook, the format below (people are not listed: it
@@ -1492,7 +1492,7 @@ is shown **once**; only its SHA-256 is stored (`api_keys` table, migration
 `0033`; scopes and `can_delete` since `0038`, which gave every key made before
 all topics and deleting, as admins' keys could do everything). Nobody else sees
 a person's keys, their names or starts. Making and revoking a key are in the
-activity log. The page also offers **Download an AGENTS.md** (below).
+activity log. The page also offers **Download AGENTS-API.md** (below).
 
 **Admins** see under **Configurations → API keys** (`/admin/api-keys`) who
 has working keys: how many, whether any can write, reach Administration or
@@ -1513,6 +1513,8 @@ needs the delete tick.
 | `catalogue` | substrates, bulk sets, partners, step and analysis types and dropdown lists to read |
 | `opportunities` | read, add; publish, dismiss and restore for reviewers |
 | `suggestions` | your suggestions (an admin: the inbox) |
+| `profile` | your name and initials, asking for more of the logbook (not your e-mail or password: a key must never become a login) |
+| `team` | **coordinators only**: your team's members, accounts, access and passwords; a key made before this topic existed doesn't have it |
 | `admin` | **admins only**: people and teams, types, dropdown lists, equipment, opportunity sources and people, the activity log, CSV exports, new IDs, any sample's owner, a suggestion's status |
 
 **How a request is let in** (`backend/api_keys.py`): `require_api_key` is set
@@ -1533,17 +1535,23 @@ topic of what the file hangs off. `GET /api/v1/me` says whose key it is, its
 and a key never logs anyone into the pages. Serve the site over HTTPS if the
 API is used from outside the lab network: the key travels in a header.
 
-**AGENTS.md** (`GET /profile/api-keys/AGENTS.md`, `backend/api_guide.py`):
+**AGENTS-API.md** (`GET /profile/api-keys/AGENTS-API.md`, the old `AGENTS.md` there
+redirects; `backend/api_guide.py`; not the import's `AGENTS-IMPORT.md`):
 instructions for an AI assistant using the API with the person's key: keep it
 in `LOGBOOK_API_KEY` and never in a file, how requests and errors work, ask
 before deleting, use the import for many samples, ask `/samples?include=…` rather
 than reading every record, then **every route** the
-person could give a key, by topic, with its level and the first paragraph of
-its docstring. It is read off the routers themselves, so it never falls behind.
+person could give a key, by topic, with its level, its docstring and its fields:
+which are needed, their defaults, and the values those with fixed choices take
+(`VALUES`). It is read off the routers themselves, so it never falls behind; only
+routes that read their form by hand have their fields written in `FORM_FIELDS`
+(a test checks none is missing). It also says to send forms, never a JSON body
+(422, or nothing changed). `GET /api/v1/guide` gives the same file to any working
+key, and the file says so, so that an assistant can bring its copy up to date.
 
 **What it does.** What the pages do, split by topic
 (`routers/api.py` and `api_entries`, `api_samples`, `api_files`,
-`api_catalogue`, `api_people`, each sharing the pages' own code), within the
+`api_catalogue`, `api_people`, `api_mine`, each sharing the pages' own code), within the
 key's scopes and its owner's rights. Actions the
 pages log go in the activity log, with "API key “name”" in the details; so do
 deletions, renames and changes to people or permissions that the pages don't
@@ -1551,17 +1559,19 @@ log (files, entries, devices, substrates, partners, procedures and their
 co-owners, types, opportunity sources); e-mails are sent as from the pages.
 Inputs are form fields, people are given by id or username, and errors are
 `400` (bad input), `401` (no working key), `403` (not this key, or not this
-person), `404`, or `409` (a clash, a duplicate, something in use). The table
-lists the routes; which scope each needs is in the AGENTS.md.
+person), `404`, `409` (a clash, a duplicate, something in use) or `422` (a needed field
+missing, or a JSON body sent instead of a form). The table
+lists the routes; which scope and fields each takes is in AGENTS-API.md.
 
 | Request | |
 |---|---|
+| `GET /api/v1/guide` | AGENTS-API.md as it is now, for the key's owner (any key) |
 | `GET /api/v1/me` | whose key it is, its `scopes` and `can_delete`, and its owner's `areas` |
 | `GET /api/v1/samples?q=&material=&investigator=&sample_type=&technique=&tag=&study=&include=` | samples found as when searching on the Samples page, among all samples (as there, what is inside a sample you can't see isn't searched; `q`: words anywhere; the rest exact, any case; `study`: its id). `include=analyses,studies` adds to each sample its analyses (`id`, `type`, `performed_at`, `device`, `inherited_from`: the sample a piece inherited it from; planned and unapproved ones left out) and the studies it is in that you can see: what every sample went through in one request |
 | `GET /api/v1/samples/options` | the values those filters can take (researchers, materials, techniques, tags, studies) |
 | `GET /api/v1/samples/{id}` | the sample's whole record: the same document as its `sample.json`, except that `studies` lists only the studies you can see. A piece's `timeline` has only its own entries (what it inherits is in the record of the sample in `cut_from`) |
 | `GET /api/v1/manifesto?ids=1&ids=2&title=` | the link to the manifesto of those samples, to open and print (the browser lays it out) |
-| `GET /api/v1/import/guide` | the import `AGENTS.md` (the format, with this logbook's names) |
+| `GET /api/v1/import/guide` | the `AGENTS-IMPORT.md` (the format, with this logbook's names) |
 | `POST /api/v1/import/check` | files as `files` (multipart; `.json` or `.zip`), `update` (default true), `new`: a dry run, nothing saved; the report (samples and IDs, changes with their ids, errors, warnings) and a `token` |
 | `POST /api/v1/import/{token}` | imports a checked upload; `change` = ids of the changes to make to samples already here; the token works only for the person who checked it, once, for a day |
 | `GET /api/v1/approvals` | proposed entries, access requests and (`area_requests`) requests for access areas waiting |
@@ -1589,6 +1599,31 @@ lists the routes; which scope each needs is in the AGENTS.md.
 | `POST /api/v1/studies/{id}/samples` · `/samples/{sample id}/delete` | add samples (`samples`: ids or IDs, comma-separated; reports those already in or not found); take one out |
 | `POST /api/v1/studies/{id}/owners` · `/owners/{user}/delete` | add a co-owner; remove one (never the last) |
 | `POST /api/v1/studies/{id}/notes` · `/notes/{note id}` · `/notes/{note id}/delete` | a note (`noted_on`, `title`, `text` in Markdown, `about`: `sample:<id>` / `step:<id>` / `analysis:<id>` / `reference:<id>`, files as `photos` / `files`, a photo shown where the text has `![alt](pasted:<file name>)`); change what is sent and add files; delete |
+
+**Your profile and your team.** `routers/api_mine.py`.
+
+| Request | |
+|---|---|
+| `GET /api/v1/profile` | the key owner's account, areas and latest access requests |
+| `POST /api/v1/profile` | `name`, `initials` (409 once they have samples); e-mail and password only on the pages |
+| `POST /api/v1/profile/access-request` · `/{id}/withdraw` | ask for `areas` with a `message`; withdraw it |
+| `GET /api/v1/my-teams` | the teams the key's owner coordinates, and the people without a team |
+| `POST /api/v1/my-teams/{team}/members` · `/members/{user}/delete` | add `user` (409 if already in a team); take out a member (not a coordinator) |
+| `POST /api/v1/my-teams/{team}/users` | a new account in the team: `username`, `name`, `email`, `initials`, `areas` |
+| `POST /api/v1/my-teams/{team}/members/{user}/access` · `/reset-password` | set their `areas`; a new temporary password (not a coordinator's, an admin's or your own) |
+
+**What the pages' helpers do.**
+
+| Request | |
+|---|---|
+| `POST /api/v1/samples/{id}/request-access` | ask its owner for `level` view / edit, with a `message`; e-mailed; 409 if you have it |
+| `POST /api/v1/samples/{id}/update/check` · `/update/{token}` | compare one chosen sample with a file of it, whatever ID or label the file has; then make the ticked `change` ids |
+| `GET /api/v1/deposition-rate?machine=&target=&atmosphere=&gas_flow=&power=` | the last known rate with those conditions |
+| `GET /api/v1/bulk-sets/find?dopant=&orientation=&thickness_um=&written=` | the sets a piece you can't place could be from, and why |
+| `POST /api/v1/bulk-sets/{id}/found` · `/bulk-sets/find/new` | record it as a piece of that set; or, if none fits, as a tagged bulk sample of the team |
+| `GET /api/v1/storage-places/{id}` | what is kept in a place and its boxes, as its box sheet |
+| `GET /api/v1/opportunities/similar?title=&organiser=&url=&exclude=` | what is already here that a new one may repeat |
+| `GET /api/v1/digest` · `POST` | your weekly e-mail: `on`, `fields`, `audience` |
 
 **Timeline entries.** `routers/api_entries.py`: saved through the entry form's own code (`entry_forms.save_entry`), so runs, inheritance, positions, layers and dropdown spellings behave as on the pages.
 

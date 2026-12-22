@@ -20,7 +20,7 @@ from backend.models import BulkSet, ProcessStep, ProcessStepType, Sample, Substr
 from backend.params import parse_date
 from backend.performers import apply_performer
 from backend.routers import bulk_sets as bulk_set_routes
-from backend.routers.api import _base, _find_user, _one, _person
+from backend.routers.api import _base, _find_user, _one, _person, _sample
 from backend.sample_backup import bulk_set_documents
 from backend.sample_import import _english as _tr   # messages in English, the API's language
 from backend.utils import chosen_files, save_upload
@@ -50,6 +50,55 @@ async def list_sets(db: AsyncSession = Depends(get_db), user: User = Depends(sco
         "team": s.team.name if s.team else None, "initial_count": s.initial_count, "count_known": s.count_known, "missing": s.missing_count,
         "in_box": bulk_sets.in_box(s, counts.get(s.id, {}).get("out", 0)),
         "url": f"{_base()}/bulk-sets/{s.id}"} for s in sets]}
+
+
+@router.get("/bulk-sets/find")
+async def find_set(dopant: str = "", orientation: str = "", thickness_um: str = "", written: str = "",
+                   db: AsyncSession = Depends(get_db), user: User = Depends(scope("catalogue"))):
+    """The sets a bulk piece you can't place could be from, best first, with why: what is known about it, at least one of
+    `dopant` (e.g. Fe, undoped), `orientation`, `thickness_um` and `written` (what can be read on it or its box)."""
+    if not any(x.strip() for x in (dopant, orientation, thickness_um, written)):
+        raise HTTPException(status_code=400, detail="Give at least one of: dopant, orientation, thickness_um, written.")
+    sets = list((await db.execute(select(BulkSet).order_by(BulkSet.code))).scalars())
+    counts = await bulk_sets.counts(db)
+    return {"matches": [{"id": s.id, "code": s.code, "material": s.material, "orientation": s.orientation,
+                         "thickness_um": s.thickness_um, "why": why, "missing": s.missing_count,
+                         "in_box": bulk_sets.in_box(s, counts.get(s.id, {}).get("out", 0)),
+                         "can_use": bulk_sets.can_use(user, s)}
+                        for s, why in bulk_sets.suggest(sets, dopant, orientation, thickness_um, written)]}
+
+
+@router.post("/bulk-sets/find/new")
+async def add_unplaced(dopant: str = Form(""), orientation: str = Form(""), thickness_um: str = Form(""),
+                       written: str = Form(""), label: str = Form(""), db: AsyncSession = Depends(get_db),
+                       user: User = Depends(scope("samples", "write"))):
+    """A bulk piece none of the sets fits: a bulk sample of your team, tagged as from an unknown set, with what is known
+    about it (as for /bulk-sets/find) in its description. Members of the team."""
+    q = {"dopant": dopant.strip(), "orientation": orientation.strip(), "thickness_um": thickness_um.strip(),
+         "written": written.strip()}
+    sample, _, error = await bulk_set_routes.add_unplaced(db, user, q, label.strip(), _tr)
+    if error:
+        raise HTTPException(status_code=400, detail=error)
+    await db.commit()
+    return _sample(await _one(db, sample.id, user))
+
+
+@router.post("/bulk-sets/{set_id}/found")
+async def found_piece(set_id: int, label: str = Form(""), db: AsyncSession = Depends(get_db),
+                      user: User = Depends(scope("samples", "write"))):
+    """A piece that turned up is one of this set's: recorded as a bulk sample of the set's team, off the missing ones.
+    Members of the set's team and admins."""
+    bulk_set = await bulk_set_routes.get_set(db, set_id)
+    if not bulk_sets.can_use(user, bulk_set):
+        forbid("Only the set's team can add pieces to it.")
+    try:
+        piece = await bulk_sets.found(db, user, bulk_set)
+    except bulk_sets.BulkError as e:
+        await db.rollback()
+        raise _error(e)
+    piece.label = label.strip()[:200] or None
+    await db.commit()
+    return _sample(await _one(db, piece.id, user))
 
 
 @router.get("/bulk-sets/{set_id}")

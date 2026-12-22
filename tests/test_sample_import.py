@@ -272,13 +272,14 @@ def test_the_import_page_offers_a_claude_md_with_this_logbook_s_names(world):
     team = world.team("GDE", members=[user])
     sub = world.substrate()
     client = world.client(user)
-    assert 'href="/samples/import/AGENTS.md"' in client.get("/samples/import").text
-    old = client.get("/samples/import/CLAUDE.md", follow_redirects=False)   # its old name still leads there
-    assert old.status_code == 301 and old.headers["location"] == "/samples/import/AGENTS.md"
+    assert 'href="/samples/import/AGENTS-IMPORT.md"' in client.get("/samples/import").text
+    for name in ("AGENTS.md", "CLAUDE.md"):   # its old names still lead there
+        old = client.get(f"/samples/import/{name}", follow_redirects=False)
+        assert old.status_code == 301 and old.headers["location"] == "/samples/import/AGENTS-IMPORT.md"
 
-    r = client.get("/samples/import/AGENTS.md")
+    r = client.get("/samples/import/AGENTS-IMPORT.md")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/markdown")
-    assert 'filename="AGENTS.md"' in r.headers["content-disposition"]
+    assert 'filename="AGENTS-IMPORT.md"' in r.headers["content-disposition"]
     md = r.text
     assert md.startswith("# Preparing samples for the Logbook's Import")
     assert "{generated}" not in md and date.today().isoformat() in md
@@ -295,7 +296,7 @@ def test_the_import_page_offers_a_claude_md_with_this_logbook_s_names(world):
 
 
 def test_the_agents_md_needs_a_login(world):
-    r = world.client(None).get("/samples/import/AGENTS.md", follow_redirects=False)
+    r = world.client(None).get("/samples/import/AGENTS-IMPORT.md", follow_redirects=False)
     assert r.status_code in (302, 303, 401)
 
 

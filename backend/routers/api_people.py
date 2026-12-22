@@ -220,6 +220,7 @@ async def _team_record(db: AsyncSession, team_id: int) -> dict:
 @router.post("/teams", dependencies=[Depends(scope("admin", "write"))])
 async def create_team(request: Request, name: str = Form(""), db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_api_key)):
+    """A new team, by its `name`."""
     team, error = await team_routes.new_team(_english(), db, admin, name, note=via_api(request))
     if error:
         raise HTTPException(status_code=_status(error), detail=error)
@@ -229,6 +230,7 @@ async def create_team(request: Request, name: str = Form(""), db: AsyncSession =
 @router.post("/teams/{team}/rename", dependencies=[Depends(scope("admin", "write"))])
 async def rename_team(request: Request, team: str, name: str = Form(""), db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_api_key)):
+    """A new `name` for the team."""
     found = await _find_team(db, team)
     error = await team_routes.rename(_english(), db, admin, found, name, note=via_api(request))
     if error:
@@ -269,6 +271,7 @@ async def set_coordinator(request: Request, team: str, user: str, coordinator: s
 @router.post("/teams/{team}/members/{user}/delete", dependencies=[Depends(scope("admin", "write", delete=True))])
 async def remove_member(request: Request, team: str, user: str, db: AsyncSession = Depends(get_db),
                         admin: User = Depends(require_api_key)):
+    """Take someone out of the team (their account and samples stay)."""
     found, person = await _find_team(db, team), await _find_user(db, user)
     member = await team_routes._member(db, found.id, person.id)
     await team_routes.drop_member(db, admin, found, member, note=via_api(request))
@@ -418,7 +421,7 @@ def _source_form(form, source: OpportunitySource | None) -> MultiDict:
 
 @router.post("/opportunity-sources", dependencies=[Depends(scope("admin", "write"))])
 async def add_source(request: Request, db: AsyncSession = Depends(get_db)):
-    """A new source: `name`, `url`, `kind` (one of SOURCE_KINDS: feed, ical, indico, eu, page),
+    """A new source: `name`, `url`, `kind`,
     `keywords` (comma-separated: only entries with one are kept), `active` (default true)."""
     source = OpportunitySource()
     error = opportunity_routes._read_source(_source_form(await request.form(), None), _english(), source)

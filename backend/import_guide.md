@@ -1,7 +1,9 @@
 # Preparing samples for the Logbook's Import
 
 This file is for an AI assistant (Claude Code, Codex or similar). Put it in the folder holding the old sample
-records, named `AGENTS.md` (for Claude Code, `CLAUDE.md`), and ask the assistant to help turn them into files for the Logbook's **Samples → Import**.
+records, as `AGENTS-IMPORT.md`, and ask the assistant to read it and help turn them into files for the Logbook's **Samples → Import**.
+(Using the Logbook's API has a guide of its own, `AGENTS-API.md`. Assistants open only `AGENTS.md`, or `CLAUDE.md` for Claude
+Code, by themselves: a line there saying "Read AGENTS-IMPORT.md" saves asking each time.)
 Talk to the person in their own language (often Portuguese); this file is in English.
 
 ## What the Logbook is

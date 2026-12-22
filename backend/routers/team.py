@@ -49,6 +49,25 @@ async def _member(db: AsyncSession, team_id: int, user_id: int) -> TeamMember:
     return member
 
 
+def join(db: AsyncSession, actor: User, team: Team, user: User, note: str | None = None) -> bool:
+    """Put someone who has no team in this one (logged; the caller commits). False if they are in a team:
+    people normally belong to one, and an admin moves them between teams."""
+    if user.memberships:
+        return False
+    team.members.append(TeamMember(user_id=user.id))
+    log_activity(db, actor, "member_added", user.username, user, f"{team.name} · {note}" if note else team.name)
+    return True
+
+
+async def leave(db: AsyncSession, actor: User, team: Team, member: TeamMember, note: str | None = None) -> bool:
+    """Take a member out (logged; the caller commits). False for a coordinator, whom only an admin removes."""
+    if member.is_coordinator and not actor.is_admin:
+        return False
+    log_activity(db, actor, "member_removed", member.user.username, member.user, f"{team.name} · {note}" if note else team.name)
+    await db.delete(member)
+    return True
+
+
 @router.get("", response_class=HTMLResponse)
 async def my_team(request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_login)):
     if not current_user.is_coordinator:
@@ -76,12 +95,10 @@ async def add_member(request: Request, team_id: int, user_id: int = Form(...), d
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
-    if user.memberships:   # people normally belong to one team: an admin moves them between teams
+    if not join(db, current_user, team, user):
         request.session["flash_error"] = t(request, "{name} is already in a team; ask an admin to move them.",
                                            name=user.display_name)
     else:
-        team.members.append(TeamMember(user_id=user_id))
-        log_activity(db, current_user, "member_added", user.username, user, team.name)
         await db.commit()
     return RedirectResponse(BACK, status_code=303)
 
@@ -89,13 +106,10 @@ async def add_member(request: Request, team_id: int, user_id: int = Form(...), d
 @router.post("/{team_id}/members/{user_id}/remove")
 async def remove_member(request: Request, team_id: int, user_id: int, db: AsyncSession = Depends(get_db),
                         current_user: User = Depends(require_login)):
-    await _my_team(db, current_user, team_id)
-    member = await _member(db, team_id, user_id)
-    if member.is_coordinator and not current_user.is_admin:
+    team = await _my_team(db, current_user, team_id)
+    if not await leave(db, current_user, team, await _member(db, team_id, user_id)):
         request.session["flash_error"] = t(request, "Only an admin can remove a coordinator.")
     else:
-        log_activity(db, current_user, "member_removed", member.user.username, member.user, (await db.get(Team, team_id)).name)
-        await db.delete(member)
         await db.commit()
     return RedirectResponse(BACK, status_code=303)
 
